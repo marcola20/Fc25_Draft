@@ -491,25 +491,32 @@
                                         · média @NotaPes.Media(selecao.Average(j => j.Nota))
                                     </span>
                                 </div>
+                                @* Campo e lista lado a lado em tela larga; um embaixo do outro no celular. *@
                                 <div class="card-body p-2">
-                                    <CampoSelecao Jogadores="selecao" />
+                                    <div class="row g-3 align-items-center">
+                                        <div class="col-lg-6">
+                                            <CampoSelecao Jogadores="selecao" />
+                                        </div>
+                                        <div class="col-lg-6">
+                                            <ul class="list-group">
+                                                @foreach (var j in selecao)
+                                                {
+                                                    <li class="list-group-item d-flex align-items-center gap-2 py-1">
+                                                        <span class="sigla-posicao">@j.Posicao</span>
+                                                        <img src="@EscudoUrl(j.TimeNome)" alt="" width="20" height="20" style="object-fit:contain;flex-shrink:0" onerror="this.src='/images/escudos/escudo.png'" />
+                                                        <a class="fw-semibold text-body text-decoration-none text-truncate" href="/players/details/@j.JogadorId">@j.JogadorNome</a>
+                                                        <span class="text-muted small text-truncate d-none d-sm-inline">@j.TimeNome</span>
+                                                        @if (j.MelhorEmCampo)
+                                                        {
+                                                            <span title="Melhor em campo" aria-label="Melhor em campo"><Icone Nome="star" Tamanho="14" Classe="text-acento" /></span>
+                                                        }
+                                                        <span class="badge ms-auto @NotaPes.Cor(j.Nota)">@NotaPes.Texto(j.Nota)</span>
+                                                    </li>
+                                                }
+                                            </ul>
+                                        </div>
+                                    </div>
                                 </div>
-                                <ul class="list-group list-group-flush border-top">
-                                    @foreach (var j in selecao)
-                                    {
-                                        <li class="list-group-item d-flex align-items-center gap-2 py-1">
-                                            <span class="sigla-posicao">@j.Posicao</span>
-                                            <img src="@EscudoUrl(j.TimeNome)" alt="" width="20" height="20" style="object-fit:contain;flex-shrink:0" onerror="this.src='/images/escudos/escudo.png'" />
-                                            <a class="fw-semibold text-body text-decoration-none text-truncate" href="/players/details/@j.JogadorId">@j.JogadorNome</a>
-                                            <span class="text-muted small text-truncate d-none d-sm-inline">@j.TimeNome</span>
-                                            @if (j.MelhorEmCampo)
-                                            {
-                                                <span title="Melhor em campo" aria-label="Melhor em campo"><Icone Nome="star" Tamanho="14" Classe="text-acento" /></span>
-                                            }
-                                            <span class="badge ms-auto @NotaPes.Cor(j.Nota)">@NotaPes.Texto(j.Nota)</span>
-                                        </li>
-                                    }
-                                </ul>
                             </div>
                         </ShareableCard>
                         </div>
