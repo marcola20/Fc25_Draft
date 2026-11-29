@@ -193,6 +193,39 @@ window.fc25ShareImage = (function () {
         return comPrazo(todas, 6000);
     }
 
+    // O html2canvas ignora object-fit e object-position: a foto em "cover" (figurinha, rosto no campo) saía
+    // esticada até encher a caixa, e o escudo em "contain" saía achatado. Na cópia, a imagem vira um <span> do
+    // mesmo tamanho com ela de fundo (background-size faz o papel do object-fit).
+    function imagensSemEsticar(clonedDoc, clonedEl) {
+        const win = clonedDoc.defaultView || window;
+        clonedEl.querySelectorAll('img').forEach(function (img) {
+            const cs = win.getComputedStyle(img);
+            const fit = cs.objectFit;
+            if (fit !== 'cover' && fit !== 'contain' && fit !== 'scale-down') return;
+            const src = img.currentSrc || img.src;
+            if (!src) return;
+            const r = img.getBoundingClientRect();
+            if (!r.width || !r.height) return;
+            const span = clonedDoc.createElement('span');
+            // Mesmos atributos (classe e o atributo do CSS isolado do componente) menos os de imagem.
+            Array.from(img.attributes).forEach(function (a) {
+                if (!/^(src|srcset|sizes|alt|onerror|onload|loading|decoding|width|height|crossorigin)$/i.test(a.name)) {
+                    span.setAttribute(a.name, a.value);
+                }
+            });
+            const s = span.style;
+            s.setProperty('display', cs.display === 'inline' ? 'inline-block' : cs.display);
+            s.setProperty('width', r.width + 'px', 'important');
+            s.setProperty('height', r.height + 'px', 'important');
+            s.setProperty('border-radius', cs.borderRadius);
+            s.setProperty('background-image', 'url("' + src.replace(/"/g, '\\"') + '")');
+            s.setProperty('background-size', fit === 'cover' ? 'cover' : 'contain');
+            s.setProperty('background-position', cs.objectPosition || '50% 50%');
+            s.setProperty('background-repeat', 'no-repeat');
+            img.replaceWith(span);
+        });
+    }
+
     // Largura fixa (px) do cartão gerado — mantém a imagem no formato "print"
     // legível no WhatsApp, independente da largura da página (evita banner esticado).
     const RENDER_WIDTH = 700;
@@ -244,6 +277,7 @@ window.fc25ShareImage = (function () {
                         e.style.display = '';
                     });
                     clonedEl.classList.add('share-rendering');
+                    imagensSemEsticar(clonedDoc, clonedEl);
                 }
             }), 25000, 'A geração da imagem demorou demais.');
 

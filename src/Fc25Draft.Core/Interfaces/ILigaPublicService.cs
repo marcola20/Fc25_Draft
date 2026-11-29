@@ -26,7 +26,7 @@ public interface ILigaPublicService
     /// </summary>
     Task<IReadOnlyList<LigaRodadaComPartidasDto>> GetJogosExtrasAsync(Guid ligaId, CancellationToken ct);
 
-    /// <summary>Seleção de cada rodada da competição (4-3-3 pelas notas do PES), pela RodadaId.</summary>
+    /// <summary>Seleção de cada rodada da competição (a formação que soma mais nota do PES), pela RodadaId.</summary>
     Task<IReadOnlyDictionary<Guid, IReadOnlyList<SelecaoRodadaJogadorDto>>> GetSelecoesDasRodadasAsync(Guid ligaId, CancellationToken ct);
 
     /// <summary>Média das notas do PES de cada jogador na competição, da maior para a menor.</summary>

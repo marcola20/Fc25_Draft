@@ -191,7 +191,8 @@ public record ExtratoTimeDto(
     decimal SaldoAnterior,
     IReadOnlyList<ExtratoLancamentoDto> Lancamentos);
 
-/// <summary>Jogador da seleção da rodada, escolhido pela nota do PES.</summary>
+/// <summary>Jogador da seleção da rodada, escolhido pela nota do PES. Linha é onde ele entrou na formação
+/// (a contagem das linhas dá a formação: 3-4-3, 4-2-4...).</summary>
 public record SelecaoRodadaJogadorDto(
     int JogadorId,
     string JogadorNome,
@@ -199,7 +200,8 @@ public record SelecaoRodadaJogadorDto(
     Guid TimeId,
     string TimeNome,
     decimal Nota,
-    bool MelhorEmCampo);
+    bool MelhorEmCampo,
+    SelecaoDaRodada.Setor Linha);
 
 /// <summary>Média das notas do PES de um jogador numa competição.</summary>
 public record NotaMediaJogadorDto(

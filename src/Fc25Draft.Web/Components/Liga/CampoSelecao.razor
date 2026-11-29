@@ -1,0 +1,107 @@
+@using System.Globalization
+@using Fc25Draft.Core.DTOs
+@using Fc25Draft.Core.Utilities
+@inject EscudoService Escudos
+
+@* A seleção da rodada no campo, atacando para cima: goleiro embaixo e cada linha da formação escolhida pelas
+   notas (4-3-3, 3-4-3, 4-2-4...). Dentro da linha, quem é da esquerda (LE, ME, PE) fica à esquerda e quem é da
+   direita, à direita; volante um pouco atrás do meio, meia atacante e segundo atacante um pouco à frente. *@
+@if (Jogadores is { Count: > 0 })
+{
+    <div class="campo">
+        @* Cores nos atributos, e não só no CSS: a imagem de compartilhar desenha o SVG sem a folha de estilo. *@
+        <svg class="linhas" viewBox="0 0 100 130" preserveAspectRatio="none" aria-hidden="true"
+             fill="none" stroke="#ffffff" stroke-opacity=".55" stroke-width="1.5" vector-effect="non-scaling-stroke">
+            <rect x="3" y="3" width="94" height="124" vector-effect="non-scaling-stroke" />
+            <ellipse cx="50" cy="3" rx="13" ry="9" vector-effect="non-scaling-stroke" />
+            <rect x="22" y="108" width="56" height="19" vector-effect="non-scaling-stroke" />
+            <rect x="36" y="120" width="28" height="7" vector-effect="non-scaling-stroke" />
+        </svg>
+
+        @foreach (var (j, x, y) in Posicionar(Jogadores))
+        {
+            <a class="jogador" href="/players/details/@j.JogadorId" style="left: @Pct(x); top: @Pct(y);"
+               title="@j.JogadorNome · @j.Posicao · @j.TimeNome · nota @NotaPes.Texto(j.Nota)">
+                <div class="rosto">
+                    <FotoJogador PlayerId="@j.JogadorId" Tamanho="48" Alt="@j.JogadorNome" />
+                    @if (j.MelhorEmCampo)
+                    {
+                        <span class="melhor" title="Melhor em campo"><Icone Nome="star" Tamanho="12" /></span>
+                    }
+                    <span class="nota badge @NotaPes.Cor(j.Nota)">@NotaPes.Texto(j.Nota)</span>
+                </div>
+                <div class="nome">
+                    <img src="@Escudos.GetEscudo(j.TimeNome)" alt="" onerror="this.src='/images/escudos/escudo.png'" />
+                    <span>@NomeCurto(j.JogadorNome)</span>
+                </div>
+            </a>
+        }
+    </div>
+}
+
+@code {
+    [Parameter] public IReadOnlyList<SelecaoRodadaJogadorDto>? Jogadores { get; set; }
+
+    private static string Pct(double v) => v.ToString("0.##", CultureInfo.InvariantCulture) + "%";
+
+    // Altura de cada linha (em % do campo, de cima para baixo).
+    private static double AlturaDaLinha(SelecaoDaRodada.Setor linha) => linha switch
+    {
+        SelecaoDaRodada.Setor.Ataque => 17,
+        SelecaoDaRodada.Setor.Meio => 44,
+        SelecaoDaRodada.Setor.Defesa => 68,
+        _ => 88
+    };
+
+    // Ajuste dentro da linha: volante mais atrás, meia atacante e segundo atacante mais à frente.
+    private static double Ajuste(SelecaoRodadaJogadorDto j) => (j.Linha, j.Posicao) switch
+    {
+        (SelecaoDaRodada.Setor.Meio, "VOL") => 5,
+        (SelecaoDaRodada.Setor.Meio, "MEI") => -5,
+        (SelecaoDaRodada.Setor.Ataque, "SA") => 5,
+        _ => 0
+    };
+
+    // 0 esquerda, 1 centro, 2 direita.
+    private static int Lado(string posicao) => posicao switch
+    {
+        "LE" or "ME" or "PE" => 0,
+        "LD" or "MD" or "PD" => 2,
+        _ => 1
+    };
+
+    private static double[] Espalhar(int n) => n switch
+    {
+        1 => new double[] { 50 },
+        2 => new double[] { 33, 67 },
+        3 => new double[] { 20, 50, 80 },
+        4 => new double[] { 13, 38, 62, 87 },
+        _ => Enumerable.Range(0, n).Select(i => 10 + 80.0 * i / (n - 1)).ToArray()
+    };
+
+    private static IEnumerable<(SelecaoRodadaJogadorDto J, double X, double Y)> Posicionar(IReadOnlyList<SelecaoRodadaJogadorDto> jogadores)
+    {
+        foreach (var linha in jogadores.GroupBy(j => j.Linha))
+        {
+            // Os do centro: volante e segundo atacante à esquerda do parceiro, como no campo das escalações.
+            var ordem = linha
+                .OrderBy(j => Lado(j.Posicao))
+                .ThenBy(j => j.Posicao is "VOL" or "SA" ? 0 : 1)
+                .ThenByDescending(j => j.Nota)
+                .ToList();
+            var xs = Espalhar(ordem.Count);
+            for (var i = 0; i < ordem.Count; i++)
+                yield return (ordem[i], xs[i], AlturaDaLinha(linha.Key) + Ajuste(ordem[i]));
+        }
+    }
+
+    /// <summary>Nome que cabe embaixo da foto: o inteiro se for curto; senão o último nome (dois, se o último for "Jr.").</summary>
+    private static string NomeCurto(string nome)
+    {
+        if (nome.Length <= 11) return nome;
+        var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (partes.Length < 2) return nome;
+        var ultimo = partes[^1];
+        return ultimo.Length <= 3 ? $"{partes[^2]} {ultimo}" : ultimo;
+    }
+}

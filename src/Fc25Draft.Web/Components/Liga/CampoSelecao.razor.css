@@ -1,0 +1,93 @@
+/* Meio campo de pé, atacando para cima, com as mesmas faixas de grama do campo das escalações. Tudo dentro
+   cresce com a largura do campo (cqw): o mesmo desenho serve no celular e na imagem de compartilhar. */
+.campo {
+    container-type: inline-size;
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    margin: 0 auto;
+    aspect-ratio: 100 / 130;
+    border-radius: .75rem;
+    overflow: hidden;
+    /* Faixas uma a uma (e não repeating-linear-gradient): o html2canvas da imagem de compartilhar não desenha o repeating. */
+    background-color: #2f7d35;
+    background-image: linear-gradient(to bottom,
+        #2f7d35 0.0%, #2f7d35 7.69%,
+        #37893d 7.69%, #37893d 15.38%,
+        #2f7d35 15.38%, #2f7d35 23.08%,
+        #37893d 23.08%, #37893d 30.77%,
+        #2f7d35 30.77%, #2f7d35 38.46%,
+        #37893d 38.46%, #37893d 46.15%,
+        #2f7d35 46.15%, #2f7d35 53.85%,
+        #37893d 53.85%, #37893d 61.54%,
+        #2f7d35 61.54%, #2f7d35 69.23%,
+        #37893d 69.23%, #37893d 76.92%,
+        #2f7d35 76.92%, #2f7d35 84.62%,
+        #37893d 84.62%, #37893d 92.31%,
+        #2f7d35 92.31%, #2f7d35 100.0%);
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .25);
+}
+
+.linhas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: rgba(255, 255, 255, .55);
+    stroke-width: 1.5px;
+    vector-effect: non-scaling-stroke;
+}
+
+.linhas * { vector-effect: non-scaling-stroke; }
+
+.jogador {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 7em;
+    text-align: center;
+    z-index: 2;
+    font-size: clamp(8px, 2.6cqw, 13px);
+    color: #fff;
+    text-decoration: none;
+}
+
+.rosto { position: relative; line-height: 0; }
+
+.rosto ::deep .foto-jogador {
+    width: 3.6em !important;
+    height: 3.6em !important;
+    box-shadow: 0 0 0 2px #fff, 0 2px 6px rgba(0, 0, 0, .45);
+}
+
+.melhor { position: absolute; top: -.5em; left: -.5em; font-size: .9em; line-height: 1; color: #f5c518; filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .6)); }
+
+.nota {
+    position: absolute;
+    right: -1em;
+    bottom: -.25em;
+    font-size: .78em;
+    line-height: 1;
+    padding: .22em .38em;
+}
+
+.nome {
+    display: flex;
+    align-items: center;
+    gap: .25em;
+    margin-top: .3em;
+    max-width: 100%;
+    padding: 0 .4em 0 .25em;
+    border-radius: .3em;
+    background: rgba(0, 0, 0, .55);
+    font-weight: 500;
+    line-height: 1.45;
+}
+
+.nome img { width: 1.15em; height: 1.15em; object-fit: contain; flex-shrink: 0; }
+.nome span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.jogador:hover .nome { background: rgba(0, 0, 0, .75); }

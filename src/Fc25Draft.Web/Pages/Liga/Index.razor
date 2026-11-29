@@ -486,24 +486,14 @@
                             <div class="card">
                                 <div class="card-header fw-semibold">
                                     Seleção da rodada
-                                    <span class="text-muted small fw-normal">· 4-3-3 pelas notas</span>
+                                    <span class="text-muted small fw-normal" title="Monta cada formação (4-3-3, 4-4-2, 3-4-3, 4-2-4, 3-5-2, 3-3-4...) com as maiores notas de cada posição e fica a que soma mais">
+                                        · @SelecaoDaRodada.NomeDaFormacao(selecao.Select(j => j.Linha)), a formação que mais soma nas notas
+                                        · média @NotaPes.Media(selecao.Average(j => j.Nota))
+                                    </span>
                                 </div>
-                                <ul class="list-group list-group-flush">
-                                    @foreach (var j in selecao)
-                                    {
-                                        <li class="list-group-item d-flex align-items-center gap-2 py-1">
-                                            <span class="sigla-posicao">@j.Posicao</span>
-                                            <img src="@EscudoUrl(j.TimeNome)" alt="" width="20" height="20" style="object-fit:contain;flex-shrink:0" onerror="this.src='/images/escudos/escudo.png'" />
-                                            <a class="fw-semibold text-body text-decoration-none text-truncate" href="/players/details/@j.JogadorId">@j.JogadorNome</a>
-                                            <span class="text-muted small text-truncate d-none d-sm-inline">@j.TimeNome</span>
-                                            @if (j.MelhorEmCampo)
-                                            {
-                                                <span title="Melhor em campo" aria-label="Melhor em campo"><Icone Nome="star" Tamanho="14" Classe="text-acento" /></span>
-                                            }
-                                            <span class="badge ms-auto @NotaPes.Cor(j.Nota)">@NotaPes.Texto(j.Nota)</span>
-                                        </li>
-                                    }
-                                </ul>
+                                <div class="card-body p-2">
+                                    <CampoSelecao Jogadores="selecao" />
+                                </div>
                             </div>
                         </ShareableCard>
                         </div>

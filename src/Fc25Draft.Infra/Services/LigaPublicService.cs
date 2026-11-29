@@ -705,8 +705,9 @@ public class LigaPublicService : ILigaPublicService
                 g => g.Key,
                 g => (IReadOnlyList<SelecaoRodadaJogadorDto>)SelecaoDaRodada
                     .Montar(g.Select(n => new NotaDoJogo(n.JogadorId, n.Name, n.PositionId, n.TimeId, n.TimeNome, n.Nota, n.MelhorEmCampo)))
-                    .Select(n => new SelecaoRodadaJogadorDto(
-                        n.JogadorId, n.Nome, n.PositionId.ToPositionSigla(), n.TimeId, n.TimeNome, n.Nota, n.MelhorEmCampo))
+                    .Select(e => new SelecaoRodadaJogadorDto(
+                        e.Jogador.JogadorId, e.Jogador.Nome, e.Jogador.PositionId.ToPositionSigla(), e.Jogador.TimeId,
+                        e.Jogador.TimeNome, e.Jogador.Nota, e.Jogador.MelhorEmCampo, e.Linha))
                     .ToList());
     }
 
@@ -1666,8 +1667,14 @@ public class LigaPublicService : ILigaPublicService
             var encerrada = liga.Status == LigaStatus.Encerrada;
             var lider = (encerrada && liga.CampeaoTimeId is Guid campeao ? tabela.FirstOrDefault(c => c.TimeId == campeao) : null)
                         ?? tabela.FirstOrDefault();
-            if (lider is not null && lider.Jogos > 0)
-                lideres.Add(new DestaqueLiderDto(liga.LigaId, liga.Nome, lider.TimeId, lider.TimeNome, lider.Pontos, lider.Jogos, encerrada));
+            if (lider is null || lider.Jogos == 0) continue;
+            // Ponta empatada em tudo (Pts, V, SG e GP) não tem líder sozinho: aparecem todos, como na tabela.
+            List<LigaClassificacaoItemDto> times = encerrada
+                ? [lider]
+                : tabela.Where(c => c.Pontos == lider.Pontos && c.Vitorias == lider.Vitorias
+                                    && c.SaldoGols == lider.SaldoGols && c.GolsPro == lider.GolsPro).ToList();
+            lideres.Add(new DestaqueLiderDto(liga.LigaId, liga.Nome,
+                times.Select(c => new DestaqueTimeDto(c.TimeId, c.TimeNome)).ToList(), lider.Pontos, lider.Jogos, encerrada));
         }
 
         // Melhor fase: maior invencibilidade atual; empatados aparecem todos, mais vitórias primeiro.

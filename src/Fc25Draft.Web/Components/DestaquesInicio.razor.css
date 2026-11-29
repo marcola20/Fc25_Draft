@@ -65,6 +65,9 @@ a.capa-item:focus-visible {
     color: var(--cbfv-acento-texto);
 }
 
+a.capa-rotulo { text-decoration: none; }
+a.capa-rotulo:hover { text-decoration: underline; }
+
 .capa-nome {
     overflow: hidden;
     margin: 0.125rem 0;

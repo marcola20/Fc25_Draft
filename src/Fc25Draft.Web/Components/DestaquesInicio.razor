@@ -19,14 +19,41 @@
                 <div class="capa-linha">
                     @foreach (var lider in _dados.Lideres)
                     {
-                        <a href="/liga?liga=@lider.LigaId" class="capa-item capa-lider">
-                            <img src="@Escudos.GetEscudo(lider.TimeNome)" alt="" class="capa-escudo" width="44" height="44" />
-                            <span class="capa-texto">
-                                <span class="capa-rotulo">@(lider.Campeao ? "Campeão" : "Líder") · @lider.LigaNome</span>
-                                <span class="capa-nome">@lider.TimeNome</span>
-                                <span class="capa-meta"><span class="numero">@lider.Pontos</span> pontos em <span class="numero">@lider.Jogos</span> jogos</span>
-                            </span>
-                        </a>
+                        var jogos = lider.Jogos == 1 ? "jogo" : "jogos";
+                        if (lider.Times.Count == 1)
+                        {
+                            var t = lider.Times[0];
+                            <a href="/liga?liga=@lider.LigaId" class="capa-item capa-lider">
+                                <img src="@Escudos.GetEscudo(t.TimeNome)" alt="" class="capa-escudo" width="44" height="44" />
+                                <span class="capa-texto">
+                                    <span class="capa-rotulo">@(lider.Campeao ? "Campeão" : "Líder") · @lider.LigaNome</span>
+                                    <span class="capa-nome">@t.TimeNome</span>
+                                    <span class="capa-meta"><span class="numero">@lider.Pontos</span> pontos em <span class="numero">@lider.Jogos</span> @jogos</span>
+                                </span>
+                            </a>
+                        }
+                        else
+                        {
+                            @* Ponta empatada em tudo: ninguém lidera sozinho, aparecem todos (como os artilheiros empatados). *@
+                            <div class="capa-item capa-lider">
+                                <span class="capa-empilhado">
+                                    @foreach (var t in lider.Times.Take(FotosNoEmpate))
+                                    {
+                                        <img src="@Escudos.GetEscudo(t.TimeNome)" alt="" class="capa-escudo" width="36" height="36" />
+                                    }
+                                </span>
+                                <span class="capa-texto">
+                                    <a class="capa-rotulo" href="/liga?liga=@lider.LigaId">Líderes · @lider.LigaNome</a>
+                                    <span class="capa-nomes">
+                                        @foreach (var t in lider.Times)
+                                        {
+                                            <a href="/teams/details/@t.TimeId">@t.TimeNome</a>
+                                        }
+                                    </span>
+                                    <span class="capa-meta"><span class="numero">@lider.Pontos</span> pontos em <span class="numero">@lider.Jogos</span> @jogos cada</span>
+                                </span>
+                            </div>
+                        }
                     }
 
                     @if (_dados.MelhorFase.Count > 0)
