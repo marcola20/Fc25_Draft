@@ -690,25 +690,15 @@ public class LigaPublicService : ILigaPublicService
 
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<SelecaoRodadaJogadorDto>>> GetSelecoesDasRodadasAsync(Guid ligaId, CancellationToken ct)
     {
-        var notas = await _db.LigaNotasJogadores.AsNoTracking()
-            .Where(n => n.Partida.Rodada.LigaId == ligaId)
-            .Select(n => new
-            {
-                n.Partida.RodadaId, n.JogadorId, n.Jogador.Name, n.Jogador.PositionId,
-                n.TimeId, TimeNome = n.Time.TeamName, n.Nota, n.MelhorEmCampo
-            })
-            .ToListAsync(ct);
-
-        return notas
-            .GroupBy(n => n.RodadaId)
-            .ToDictionary(
-                g => g.Key,
-                g => (IReadOnlyList<SelecaoRodadaJogadorDto>)SelecaoDaRodada
-                    .Montar(g.Select(n => new NotaDoJogo(n.JogadorId, n.Name, n.PositionId, n.TimeId, n.TimeNome, n.Nota, n.MelhorEmCampo)))
-                    .Select(e => new SelecaoRodadaJogadorDto(
-                        e.Jogador.JogadorId, e.Jogador.Nome, e.Jogador.PositionId.ToPositionSigla(), e.Jogador.TimeId,
-                        e.Jogador.TimeNome, e.Jogador.Nota, e.Jogador.MelhorEmCampo, e.Linha))
-                    .ToList());
+        // Posicao = onde ele jogou na partida (na regra nova); senão, a do cadastro.
+        var selecoes = await SelecoesDasRodadas.MontarAsync(_db, n => n.Partida.Rodada.LigaId == ligaId, ct);
+        return selecoes.ToDictionary(
+            s => s.Key,
+            s => (IReadOnlyList<SelecaoRodadaJogadorDto>)s.Value.Escolhidos
+                .Select(e => new SelecaoRodadaJogadorDto(
+                    e.Jogador.JogadorId, e.Jogador.Nome, e.Jogador.PositionId.ToPositionSigla(), e.Jogador.TimeId,
+                    e.Jogador.TimeNome, e.Jogador.Nota, e.Jogador.MelhorEmCampo, e.Linha, s.Value.RegraNova))
+                .ToList());
     }
 
     public async Task<IReadOnlyList<NotaMediaJogadorDto>> GetMediasNotasAsync(Guid ligaId, CancellationToken ct)

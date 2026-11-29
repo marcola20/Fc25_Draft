@@ -201,7 +201,9 @@ public record SelecaoRodadaJogadorDto(
     string TimeNome,
     decimal Nota,
     bool MelhorEmCampo,
-    SelecaoDaRodada.Setor Linha);
+    SelecaoDaRodada.Setor Linha,
+    // false: rodada de antes da regra nova (4-3-3 fixo, posição do cadastro).
+    bool RegraNova = true);
 
 /// <summary>Média das notas do PES de um jogador numa competição.</summary>
 public record NotaMediaJogadorDto(

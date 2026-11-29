@@ -63,6 +63,12 @@ public class PedidoArte
 
     public SituacaoPedidoArte Situacao { get; set; }
     public int Tentativas { get; set; }
+
+    /// <summary>
+    /// Quantas vezes o admin mandou refazer. Vai para o agente junto com o id: ele guarda os pedidos que já
+    /// mandou no Telegram e, sem isso, só confirmava o pedido refeito em vez de desenhar de novo.
+    /// </summary>
+    public int Refeito { get; set; }
     public string? Erro { get; set; }
 
     public DateTime CriadoEmUtc { get; set; }

@@ -2977,6 +2977,9 @@ namespace Fc25Draft.Infra.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<int>("Refeito")
+                        .HasColumnType("integer");
+
                     b.Property<Guid>("ReferenciaId")
                         .HasColumnType("uuid");
 

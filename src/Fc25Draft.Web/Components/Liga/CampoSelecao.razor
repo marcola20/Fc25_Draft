@@ -28,7 +28,7 @@
                     {
                         <span class="melhor" title="Melhor em campo"><Icone Nome="star" Tamanho="12" /></span>
                     }
-                    <span class="nota badge @NotaPes.Cor(j.Nota)">@NotaPes.Texto(j.Nota)</span>
+                    <span class="nota @FaixaDaNota(j.Nota)">@NotaPes.Texto(j.Nota)</span>
                 </div>
                 <div class="nome">
                     <img src="@Escudos.GetEscudo(j.TimeNome)" alt="" onerror="this.src='/images/escudos/escudo.png'" />
@@ -41,6 +41,9 @@
 
 @code {
     [Parameter] public IReadOnlyList<SelecaoRodadaJogadorDto>? Jogadores { get; set; }
+
+    // Fundo branco e a cor da faixa no número: o verde do badge sumia no gramado.
+    private static string FaixaDaNota(decimal nota) => nota switch { >= 7m => "boa", >= 6m => "media", _ => "ruim" };
 
     private static string Pct(double v) => v.ToString("0.##", CultureInfo.InvariantCulture) + "%";
 
@@ -98,7 +101,7 @@
     /// <summary>Nome que cabe embaixo da foto: o inteiro se for curto; senão o último nome (dois, se o último for "Jr.").</summary>
     private static string NomeCurto(string nome)
     {
-        if (nome.Length <= 11) return nome;
+        if (nome.Length <= 9) return nome;
         var partes = nome.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (partes.Length < 2) return nome;
         var ultimo = partes[^1];

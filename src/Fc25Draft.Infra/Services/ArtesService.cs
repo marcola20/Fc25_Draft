@@ -80,7 +80,7 @@ public class ArtesService : IArtesService
 
             pedido.Tentativas++;
             pedido.EntregueEmUtc = AgoraUtc;
-            saida.Add(dto);
+            saida.Add(dto with { Refeito = pedido.Refeito });
         }
 
         await _db.SaveChangesAsync(ct);
@@ -350,19 +350,6 @@ public class ArtesService : IArtesService
             .FirstOrDefaultAsync(ct);
         if (rodada is null) return null;
 
-        var notas = await _db.LigaNotasJogadores.AsNoTracking()
-            .Where(n => n.Partida.RodadaId == pedido.ReferenciaId)
-            .Select(n => new
-            {
-                n.JogadorId,
-                n.TimeId,
-                n.Nota,
-                n.MelhorEmCampo,
-                Nome = n.Jogador.Name,
-                n.Jogador.PositionId,
-                Clube = n.Time.TeamName
-            })
-            .ToListAsync(ct);
         var partidas = await _db.LigaPartidas.AsNoTracking()
             .Where(p => p.RodadaId == pedido.ReferenciaId)
             .Select(p => p.PartidaId)
@@ -372,9 +359,9 @@ public class ArtesService : IArtesService
             .Select(e => new { e.JogadorId, e.AssistenteId })
             .ToListAsync(ct);
 
-        // A mesma seleção do site: a formação que mais soma na nota oficial (SelecaoDaRodada).
-        var escolhidos = SelecaoDaRodada.Montar(notas.Select(n =>
-            new NotaDoJogo(n.JogadorId, n.Nome, n.PositionId, n.TimeId, n.Clube, n.Nota, n.MelhorEmCampo)));
+        // A mesma seleção do site (formação e posição do jogo na regra nova; 4-3-3 nas rodadas de antes).
+        var escolhidos = (await SelecoesDasRodadas.MontarAsync(_db, n => n.Partida.RodadaId == pedido.ReferenciaId, ct))
+            .GetValueOrDefault(pedido.ReferenciaId)?.Escolhidos ?? [];
         if (escolhidos.Count < 11) return null;
 
         var usados = escolhidos.Select(e => e.Jogador.JogadorId).ToHashSet();
@@ -676,6 +663,7 @@ public class ArtesService : IArtesService
         var pedido = await AcharAsync(pedidoId, ct);
         pedido.Situacao = SituacaoPedidoArte.Pendente;
         pedido.Tentativas = 0;
+        pedido.Refeito++;
         pedido.Erro = null;
         pedido.ConcluidoEmUtc = null;
         await _db.SaveChangesAsync(ct);

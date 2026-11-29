@@ -16,7 +16,9 @@ public record PedidoArteDto(
     CampeaoArteDto? Campeao = null,
     AcessoArteDto? Acesso = null,
     ArtilhariaArteDto? Artilharia = null,
-    HallDaFamaArteDto? HallDaFama = null);
+    HallDaFamaArteDto? HallDaFama = null,
+    // Quantas vezes o admin mandou refazer: o agente desenha de novo mesmo já tendo mandado esse id.
+    int Refeito = 0);
 
 public record PremioArteDto(
     string Sigla,         // "MVP"

@@ -17,6 +17,11 @@ public sealed record EscolhidoDaSelecao(NotaDoJogo Jogador, SelecaoDaRodada.Seto
 /// e, se nem assim, com o melhor de linha (perde 1,0); goleiro só entra no gol. A penalidade é só para escolher a
 /// formação: a nota mostrada é a do jogo. Empate na soma fica com a que vem antes na lista.
 /// </para>
+/// <para>
+/// A posição é a que o jogador fez no jogo (registro do PES, <see cref="PosicaoDoPes"/>); sem registro, a do
+/// cadastro. Rodada encerrada antes de <see cref="RegraNovaDesdeUtc"/> fica como era: 4-3-3 pela posição do
+/// cadastro (quem monta as notas decide qual posição mandar).
+/// </para>
 /// </summary>
 public static class SelecaoDaRodada
 {
@@ -38,6 +43,35 @@ public static class SelecaoDaRodada
     private static readonly Vaga LateralEsquerdo = new(Setor.Defesa, p => p == (int)PositionType.LateralEsquerdo);
     private static readonly Vaga Meio = new(Setor.Meio, p => SetorDa(p) == Setor.Meio);
     private static readonly Vaga Ataque = new(Setor.Ataque, p => SetorDa(p) == Setor.Ataque);
+
+    /// <summary>
+    /// Formação pela soma e posição do jogo valem para a rodada cujo último jogo encerrou a partir daqui (a 1ª rodada
+    /// de 2011 já tinha saído em 4-3-3 e continua assim).
+    /// </summary>
+    public static readonly DateTime RegraNovaDesdeUtc = new(2026, 11, 29, 2, 0, 0, DateTimeKind.Utc);
+
+    /// <summary>Se a rodada que encerrou nesse momento usa a regra nova (sem data, ainda em andamento: usa).</summary>
+    public static bool RegraNova(DateTime? ultimoJogoEncerradoUtc) =>
+        ultimoJogoEncerradoUtc is not DateTime fim || fim >= RegraNovaDesdeUtc;
+
+    /// <summary>A posição do cadastro (PositionType) para a sigla do PES no registro do jogo: LE, ZC, MLG, PTD...</summary>
+    public static int? PosicaoDoPes(string? sigla) => sigla?.Trim().ToUpperInvariant() switch
+    {
+        "GO" or "GOL" => (int)PositionType.Goleiro,
+        "ZC" or "ZAG" => (int)PositionType.Zagueiro,
+        "LE" => (int)PositionType.LateralEsquerdo,
+        "LD" => (int)PositionType.LateralDireito,
+        "VOL" => (int)PositionType.Volante,
+        "MLG" or "MC" => (int)PositionType.MeiaLigacao,
+        "MAT" or "MEI" => (int)PositionType.MeiaAtacante,
+        "MLE" or "ME" => (int)PositionType.MeiaEsquerda,
+        "MLD" or "MD" => (int)PositionType.MeiaDireita,
+        "PTE" or "PE" => (int)PositionType.PontaEsquerda,
+        "PTD" or "PD" => (int)PositionType.PontaDireita,
+        "CA" => (int)PositionType.Centroavante,
+        "SA" => (int)PositionType.SegundoAtacante,
+        _ => null
+    };
 
     public static Setor SetorDa(int positionId) => (PositionType)positionId switch
     {
@@ -66,7 +100,8 @@ public static class SelecaoDaRodada
             .ToArray();
     }
 
-    public static IReadOnlyList<EscolhidoDaSelecao> Montar(IEnumerable<NotaDoJogo> notas)
+    /// <param name="regraNova">false: o 4-3-3 fixo de antes (ver <see cref="RegraNova"/>).</param>
+    public static IReadOnlyList<EscolhidoDaSelecao> Montar(IEnumerable<NotaDoJogo> notas, bool regraNova = true)
     {
         // Melhor nota de cada jogador; desempate: melhor em campo e depois o nome.
         var disponiveis = notas
@@ -76,6 +111,9 @@ public static class SelecaoDaRodada
             .ThenByDescending(n => n.MelhorEmCampo)
             .ThenBy(n => n.Nome)
             .ToList();
+
+        if (!regraNova)
+            return Preencher(Vagas((4, 3, 3)), disponiveis).Escolhidos;
 
         // A que preenche mais vagas; depois a de maior soma; depois a primeira da lista.
         return Formacoes
