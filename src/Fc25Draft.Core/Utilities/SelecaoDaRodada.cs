@@ -9,7 +9,7 @@ public sealed record NotaDoJogo(int JogadorId, string Nome, int PositionId, Guid
 public sealed record EscolhidoDaSelecao(NotaDoJogo Jogador, SelecaoDaRodada.Setor Linha);
 
 /// <summary>
-/// Seleção da rodada pelas notas do PES. Não tem formação fixa: cada formação da lista é montada com os de maior
+/// Seleção da rodada pela nota oficial (a da liga, ver NotasOficiais; a do PES só em jogo antigo sem registro). Não tem formação fixa: cada formação da lista é montada com os de maior
 /// nota de cada vaga e fica a que soma mais. Defesa com 4 é lateral-direito, 2 zagueiros e lateral-esquerdo; com
 /// 3, três zagueiros; com 5, os laterais e 3 zagueiros. Meio e ataque aceitam qualquer um do setor.
 /// <para>
