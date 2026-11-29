@@ -61,10 +61,11 @@ public record SelecaoArteDto(
     string Competicao,    // "Brasileirão — Série A 2010"
     int Rodada,
     int? Temporada,
-    IReadOnlyList<JogadorSelecaoDto> Jogadores);   // 11, na ordem das vagas do 4-3-3
+    IReadOnlyList<JogadorSelecaoDto> Jogadores,    // 11: goleiro, defesa, meio e ataque
+    string Formacao);                              // a que mais soma na nota oficial: "4-3-3", "3-4-3"...
 
 public record JogadorSelecaoDto(
-    string Vaga,          // GOL, LD, ZAG, ZAG, LE, MEI, MEI, MEI, PE, CA, PD
+    string Vaga,          // a posição do cadastro: GOL, LD, ZAG, LE, VOL, MC, MEI, ME, MD, PE, PD, CA, SA
     string Nome,
     string Clube,
     decimal Nota,
@@ -72,7 +73,8 @@ public record JogadorSelecaoDto(
     int Assistencias,
     bool Craque,          // a maior nota da seleção
     int? Numero,
-    string? FotoUrl);
+    string? FotoUrl,
+    int Linha);           // onde entrou na formação: 0 gol, 1 defesa, 2 meio, 3 ataque
 
 /// <param name="LendaDe">Clubes de que ele era ídolo: vira lenda deles (arte especial). Vazio = aposentadoria comum.</param>
 /// <param name="CamisaAposentada">Número aposentado no <paramref name="Clube"/> (ele era ídolo de lá e usava esse número).</param>

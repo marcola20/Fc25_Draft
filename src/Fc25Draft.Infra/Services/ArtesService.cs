@@ -1,6 +1,7 @@
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
 using Fc25Draft.Core.Enums;
+using Fc25Draft.Core.Extensions;
 using Fc25Draft.Core.Interfaces;
 using Fc25Draft.Core.Utilities;
 using Fc25Draft.Infra.Data;
@@ -341,38 +342,6 @@ public class ArtesService : IArtesService
             new DraftArteDto(draft.Name, draft.Temporada, lista));
     }
 
-    // As vagas do 4-3-3 e, para cada uma, de que posições (na ordem de preferência) sai o jogador.
-    private static readonly (string Vaga, string[] Grupos)[] VagasDaSelecao =
-    [
-        ("GOL", ["GOL"]),
-        ("LD", ["LD", "LAT", "ZAG", "MEI"]),
-        ("ZAG", ["ZAG", "LAT", "MEI"]),
-        ("ZAG", ["ZAG", "LAT", "MEI"]),
-        ("LE", ["LE", "LAT", "ZAG", "MEI"]),
-        ("MEI", ["MEI", "ATA", "LAT"]),
-        ("MEI", ["MEI", "ATA", "LAT"]),
-        ("MEI", ["MEI", "ATA", "LAT"]),
-        ("PE", ["PE", "ATA", "MEI"]),
-        ("CA", ["CA", "ATA", "MEI"]),
-        ("PD", ["PD", "ATA", "MEI"]),
-    ];
-
-    /// <summary>Os grupos de uma posição do cadastro ("Lateral Direito" → LD e LAT; "Volante" → MEI...).</summary>
-    private static string[] GruposDaPosicao(string? posicao)
-    {
-        var p = (posicao ?? "").ToLowerInvariant();
-        if (p.Contains("goleiro")) return ["GOL"];
-        if (p.Contains("lateral direito") || p.Contains("ala direito")) return ["LD", "LAT"];
-        if (p.Contains("lateral esquerdo") || p.Contains("ala esquerdo")) return ["LE", "LAT"];
-        if (p.Contains("lateral")) return ["LAT"];
-        if (p.Contains("zagueiro") || p.Contains("líbero")) return ["ZAG"];
-        if (p.Contains("ponta esquerda")) return ["PE", "ATA"];
-        if (p.Contains("ponta direita")) return ["PD", "ATA"];
-        if (p.Contains("centroavante")) return ["CA", "ATA"];
-        if (p.Contains("atacante")) return ["ATA", "CA"];
-        return ["MEI"];
-    }
-
     private async Task<PedidoArteDto?> MontarSelecaoAsync(PedidoArte pedido, CancellationToken ct)
     {
         var rodada = await _db.LigaRodadas.AsNoTracking()
@@ -386,58 +355,51 @@ public class ArtesService : IArtesService
             .Select(n => new
             {
                 n.JogadorId,
-                n.PartidaId,
                 n.TimeId,
                 n.Nota,
                 n.MelhorEmCampo,
                 Nome = n.Jogador.Name,
-                Posicao = n.Jogador.Position.Name,
+                n.Jogador.PositionId,
                 Clube = n.Time.TeamName
             })
             .ToListAsync(ct);
-        var partidas = notas.Select(n => n.PartidaId).Distinct().ToList();
+        var partidas = await _db.LigaPartidas.AsNoTracking()
+            .Where(p => p.RodadaId == pedido.ReferenciaId)
+            .Select(p => p.PartidaId)
+            .ToListAsync(ct);
         var eventos = await _db.LigaEventos.AsNoTracking()
             .Where(e => partidas.Contains(e.PartidaId) && e.Tipo == TipoEvento.Gol)
             .Select(e => new { e.JogadorId, e.AssistenteId })
             .ToListAsync(ct);
 
-        // a melhor nota de cada jogador na rodada (quem jogou duas vezes, no desempate, vale a maior)
-        var candidatos = notas
-            .GroupBy(n => n.JogadorId)
-            .Select(g => g.OrderByDescending(n => n.Nota).First())
-            .OrderByDescending(n => n.Nota).ThenByDescending(n => n.MelhorEmCampo)
-            .ThenByDescending(n => eventos.Count(e => e.JogadorId == n.JogadorId))
-            .ToList();
+        // A mesma seleção do site: a formação que mais soma na nota oficial (SelecaoDaRodada).
+        var escolhidos = SelecaoDaRodada.Montar(notas.Select(n =>
+            new NotaDoJogo(n.JogadorId, n.Nome, n.PositionId, n.TimeId, n.Clube, n.Nota, n.MelhorEmCampo)));
+        if (escolhidos.Count < 11) return null;
 
-        var escolhidos = new List<(string Vaga, int JogadorId)>();
-        var usados = new HashSet<int>();
-        foreach (var (vaga, grupos) in VagasDaSelecao)
-        {
-            var jogador = grupos
-                .Select(g => candidatos.FirstOrDefault(c => !usados.Contains(c.JogadorId) && GruposDaPosicao(c.Posicao).Contains(g)))
-                .FirstOrDefault(c => c is not null)
-                ?? candidatos.FirstOrDefault(c => !usados.Contains(c.JogadorId) && vaga != "GOL" && !GruposDaPosicao(c.Posicao).Contains("GOL"));
-            if (jogador is null) return null;
-            usados.Add(jogador.JogadorId);
-            escolhidos.Add((vaga, jogador.JogadorId));
-        }
-
+        var usados = escolhidos.Select(e => e.Jogador.JogadorId).ToHashSet();
         var comFoto = (await _db.FotosJogadores.AsNoTracking()
             .Where(f => usados.Contains(f.PlayerId)).Select(f => f.PlayerId).ToListAsync(ct)).ToHashSet();
-        // craque: o primeiro da seleção na ordem dos candidatos (nota, melhor em campo do PES, gols)
-        var craqueId = candidatos.First(c => usados.Contains(c.JogadorId)).JogadorId;
+        // craque: maior nota, depois melhor em campo, depois gols
+        var craqueId = escolhidos
+            .OrderByDescending(e => e.Jogador.Nota)
+            .ThenByDescending(e => e.Jogador.MelhorEmCampo)
+            .ThenByDescending(e => eventos.Count(ev => ev.JogadorId == e.Jogador.JogadorId))
+            .First().Jogador.JogadorId;
         var jogadores = new List<JogadorSelecaoDto>();
-        foreach (var (vaga, jogadorId) in escolhidos)
+        foreach (var e in escolhidos)
         {
-            var c = candidatos.First(x => x.JogadorId == jogadorId);
-            jogadores.Add(new JogadorSelecaoDto(vaga, c.Nome, c.Clube, c.Nota,
-                eventos.Count(e => e.JogadorId == jogadorId), eventos.Count(e => e.AssistenteId == jogadorId),
-                Craque: jogadorId == craqueId,
-                await NumeroAsync(jogadorId, c.TimeId, ct), comFoto.Contains(jogadorId) ? $"/fotos/jogadores/{jogadorId}" : null));
+            var j = e.Jogador;
+            jogadores.Add(new JogadorSelecaoDto(j.PositionId.ToPositionSigla(), j.Nome, j.TimeNome, j.Nota,
+                eventos.Count(ev => ev.JogadorId == j.JogadorId), eventos.Count(ev => ev.AssistenteId == j.JogadorId),
+                Craque: j.JogadorId == craqueId,
+                await NumeroAsync(j.JogadorId, j.TimeId, ct), comFoto.Contains(j.JogadorId) ? $"/fotos/jogadores/{j.JogadorId}" : null,
+                (int)e.Linha));
         }
 
         return new PedidoArteDto(pedido.PedidoArteId, "selecao", pedido.Titulo, null, null, null,
-            new SelecaoArteDto(rodada.Liga, rodada.Numero, rodada.Temporada, jogadores));
+            new SelecaoArteDto(rodada.Liga, rodada.Numero, rodada.Temporada, jogadores,
+                SelecaoDaRodada.NomeDaFormacao(escolhidos.Select(e => e.Linha))));
     }
 
     // ── Aposentadoria, hat-trick, campeão, acesso e artilharia ───────────────

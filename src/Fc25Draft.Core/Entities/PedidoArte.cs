@@ -10,7 +10,7 @@ public enum TipoPedidoArte
     DraftEscolha = 3,
     /// <summary>As escolhas 4 a 8 de um draft, numa arte só, quando a 8ª sai. ReferenciaId = DraftId.</summary>
     DraftGrupo = 4,
-    /// <summary>Seleção da rodada (4-3-3 pela nota do PES) de uma liga, quando todos os jogos dela encerram. ReferenciaId = RodadaId.</summary>
+    /// <summary>Seleção da rodada (a formação que mais soma na nota oficial) de uma liga, quando todos os jogos dela encerram. ReferenciaId = RodadaId.</summary>
     SelecaoRodada = 5,
     /// <summary>Jogador que se aposentou (na virada). ReferenciaId = PlayerGuid.</summary>
     Aposentadoria = 7,
