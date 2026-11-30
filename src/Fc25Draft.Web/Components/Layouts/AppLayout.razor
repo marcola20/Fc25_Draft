@@ -13,6 +13,7 @@
 @inject CopaSorteioAoVivoService SorteioDaCopa
 @inject AbasService Abas
 @inject AbasEscondidas AbasEscondidas
+@inject IJSRuntime JS
 @implements IDisposable
 
 <div class="app-shell @(isSidebarCollapsed ? "collapsed" : string.Empty)">
@@ -183,7 +184,18 @@
             return;
         }
 
+        // Medição de velocidade (wwwroot/js/medicao.js): a conexão do Blazor está de pé; a partir daqui conta o
+        // tempo até a tela sair do esqueleto. Sem esperar a resposta, para não atrasar a carga.
+        _ = AvisarMedicaoAsync();
+
         await InitializeAsync();
+    }
+
+    private async Task AvisarMedicaoAsync()
+    {
+        // Navegador sem medição (sem PerformanceObserver/sendBeacon) ou que já fechou: nada a fazer.
+        try { await JS.InvokeVoidAsync("cbfvMedicao.interativo"); }
+        catch (Exception) { }
     }
 
     private async Task InitializeAsync()

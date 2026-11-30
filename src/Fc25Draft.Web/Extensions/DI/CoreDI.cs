@@ -46,6 +46,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddComConexaoPropria<ICamisasService, CamisasService>();
             services.AddComConexaoPropria<ICatalogoEscalacaoService, CatalogoEscalacaoService>();
             services.AddComConexaoPropria<IAbasEscondidasService, AbasEscondidasService>();
+            services.AddComConexaoPropria<IMedicoesNavegadorService, MedicoesNavegadorService>();
             services.AddSingleton<AbasEscondidas>();
             services.AddComConexaoPropria<IComissaoService, ComissaoService>();
             services.AddComConexaoPropria<IPicksDoDraftService, PicksDoDraftService>();

@@ -2712,6 +2712,46 @@ namespace Fc25Draft.Infra.Migrations
                     b.ToTable("MarketTransactions");
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.MedicaoNavegador", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Aparelho")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)");
+
+                    b.Property<string>("Metrica")
+                        .IsRequired()
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<string>("Pagina")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("Quando")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Rede")
+                        .HasMaxLength(8)
+                        .HasColumnType("character varying(8)");
+
+                    b.Property<double>("Valor")
+                        .HasColumnType("double precision");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Quando");
+
+                    b.ToTable("MedicoesNavegador", (string)null);
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.MetaDiretoria", b =>
                 {
                     b.Property<Guid>("MetaId")

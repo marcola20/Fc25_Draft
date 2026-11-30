@@ -136,6 +136,7 @@ public class LayoutNavigationService
             new("Formações e Posições", "/admin/formacoes", "goal"),
             new("Configurações", "/admin/configuracoes", "settings"),
             new("Abas do Site", "/admin/abas", "eye"),
+            new("Velocidade do Site", "/admin/desempenho", "zap"),
             new("Administradores", "/admin/administradores", "key", RequiredRole: "AdminPrincipal")
         }, RequiredRole: "Admin", CollapseByDefault: true)
     };
@@ -515,6 +516,18 @@ public class LayoutNavigationService
                 new("Início", "/home"),
                 new("Admin"),
                 new("Abas do Site")
+            }
+        },
+        ["/admin/desempenho"] = new PageDefinition
+        {
+            Route = "/admin/desempenho",
+            Title = "Velocidade do Site",
+            Subtitle = "Quanto o site demora no aparelho de quem usa — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Velocidade do Site")
             }
         },
         ["/admin/venda-rapida"] = new PageDefinition

@@ -54,6 +54,8 @@ builder.Services.AddResponseCompression(o =>
 builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
 builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
 builder.Services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
+// O /medicao (velocidade medida no navegador) é público: no máximo 30 lotes por minuto de cada IP.
+builder.Services.AddRateLimiter(o => MedicaoEndpoints.ConfigurarLimite(o));
 
 var app = builder.Build();
 
@@ -283,6 +285,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseRouting();
+app.UseRateLimiter();
 app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<LimiteDeTentativasMiddleware>();
@@ -311,6 +314,7 @@ api.MapDraftEndpoints()
 
 app.MapFotosEndpoints();
 app.MapCalendarioEndpoints();
+app.MapMedicaoEndpoints();
 app.MapBlazorHub();
 app.MapFallbackToPage("/_Host");
 app.MapHealthChecks("/health");

@@ -1,0 +1,154 @@
+@page "/admin/desempenho"
+@attribute [Authorize(Roles = "Admin")]
+@inject IMedicoesNavegadorService Medicoes
+@inject LayoutState LayoutState
+@inject LayoutNavigationService NavigationService
+
+<PageTitle>Velocidade do Site — Admin</PageTitle>
+
+<div>
+    <p class="text-muted small mb-3">
+        Medido no navegador de quem usa o site, a cada visita (sem guardar quem foi). Cada número é o <b>p75</b>:
+        3 de cada 4 visitas foram mais rápidas que ele; embaixo, menor, o p95 (as visitas mais lentas). Verde é bom,
+        amarelo precisa melhorar, vermelho é ruim. Páginas com menos de @MinimoConfiavel medições aparecem apagadas.
+    </p>
+
+    <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <div class="btn-group btn-group-sm" role="group" aria-label="Aparelho">
+            @foreach (var a in new[] { "celular", "computador" })
+            {
+                var ap = a;
+                <button type="button" class="btn @(_aparelho == ap ? "btn-primary" : "btn-outline-secondary")"
+                        @onclick="() => _aparelho = ap">@(ap == "celular" ? "Celular" : "Computador")</button>
+            }
+        </div>
+        <div class="btn-group btn-group-sm" role="group" aria-label="Período">
+            @foreach (var d in new[] { 1, 7, 30 })
+            {
+                var dias = d;
+                <button type="button" class="btn @(_dias == dias ? "btn-primary" : "btn-outline-secondary")"
+                        @onclick="() => TrocarPeriodoAsync(dias)">@(dias == 1 ? "24 h" : $"{dias} dias")</button>
+            }
+        </div>
+    </div>
+
+    @if (_resumo is null)
+    {
+        <Esqueleto Formato="EsqueletoFormato.Tabela" Linhas="8" Rotulo="Carregando as medições" />
+    }
+    else
+    {
+        var linhas = Linhas();
+        if (linhas.Count == 0)
+        {
+            <div class="alert alert-info">Nenhuma medição de @(_aparelho) nesse período ainda.</div>
+        }
+        else
+        {
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle" style="font-size:0.875rem;">
+                    <thead class="table-dark">
+                        <tr>
+                            <th>Página</th>
+                            @foreach (var m in Colunas)
+                            {
+                                <th class="text-end" title="@m.Explicacao">@m.Titulo</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var (pagina, porMetrica) in linhas)
+                        {
+                            <tr class="@(pagina == "*" ? "fw-semibold table-active" : null)">
+                                <td class="text-nowrap">@(pagina == "*" ? "Site todo" : pagina)</td>
+                                @foreach (var m in Colunas)
+                                {
+                                    if (porMetrica.TryGetValue(m.Nome, out var r))
+                                    {
+                                        <td class="text-end text-nowrap @(r.Quantas < MinimoConfiavel ? "opacity-50" : null)"
+                                            title="@r.Quantas medições">
+                                            <span class="@Cor(m, r.P75)">@Formatar(m, r.P75)</span>
+                                            <div class="small text-muted">@Formatar(m, r.P95)</div>
+                                        </td>
+                                    }
+                                    else
+                                    {
+                                        <td class="text-end text-muted">—</td>
+                                    }
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        <details class="small text-muted mt-2">
+            <summary>O que é cada coluna</summary>
+            <ul class="mt-2 mb-0">
+                @foreach (var m in Colunas)
+                {
+                    <li><b>@m.Titulo</b>: @m.Explicacao Bom até @Formatar(m, m.Bom); ruim acima de @Formatar(m, m.Ruim).</li>
+                }
+                <li>O CLS e as métricas da carga (Pronta, LCP, FCP, TTFB) contam para a página em que o site foi aberto.</li>
+            </ul>
+        </details>
+    }
+</div>
+
+@code {
+    private const int MinimoConfiavel = 10;
+
+    private sealed record Coluna(string Nome, string Titulo, double Bom, double Ruim, string Explicacao);
+
+    // Metas do Google para LCP/INP/CLS/FCP/TTFB; Pronta e Troca são do site (Blazor), com meta nossa.
+    private static readonly Coluna[] Colunas =
+    [
+        new("PRONTA", "Pronta", 3000, 5000, "do link aberto até a página sair do esqueleto, já respondendo ao toque."),
+        new("TELA", "Troca", 1000, 2500, "de um clique no menu até a nova tela sair do esqueleto (só quando ela foi buscar dados)."),
+        new("LCP", "LCP", 2500, 4000, "quando o maior bloco da tela apareceu na carga."),
+        new("INP", "INP", 200, 500, "o toque mais demorado para o navegador redesenhar (não conta a ida ao servidor)."),
+        new("CLS", "CLS", 0.1, 0.25, "quanto a tela pulou enquanto carregava."),
+        new("FCP", "FCP", 1800, 3000, "quando apareceu a primeira coisa na tela."),
+        new("TTFB", "TTFB", 800, 1800, "quanto o servidor levou para começar a responder."),
+    ];
+
+    private IReadOnlyList<ResumoMedicao>? _resumo;
+    private string _aparelho = "celular";
+    private int _dias = 7;
+
+    protected override async Task OnInitializedAsync()
+    {
+        LayoutState.SetPage(NavigationService.GetPageDefinition("/admin/desempenho"));
+        await CarregarAsync();
+    }
+
+    private async Task TrocarPeriodoAsync(int dias)
+    {
+        if (_dias == dias) return;
+        _dias = dias;
+        _resumo = null;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync() =>
+        _resumo = await Medicoes.ResumoAsync(DateTime.UtcNow.AddDays(-_dias), CancellationToken.None);
+
+    // "Site todo" primeiro; depois as páginas, da mais vista para a menos.
+    private List<(string Pagina, Dictionary<string, ResumoMedicao> PorMetrica)> Linhas() =>
+        (_resumo ?? [])
+            .Where(r => r.Aparelho == _aparelho)
+            .GroupBy(r => r.Pagina)
+            .OrderBy(g => g.Key == "*" ? 0 : 1)
+            .ThenByDescending(g => g.Max(r => r.Quantas))
+            .Select(g => (g.Key, g.ToDictionary(r => r.Metrica)))
+            .ToList();
+
+    private static string Cor(Coluna m, double v) =>
+        v <= m.Bom ? "text-success" : v <= m.Ruim ? "text-warning" : "text-danger";
+
+    private static string Formatar(Coluna m, double v) =>
+        m.Nome == "CLS" ? v.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))
+        : v >= 1000 ? (v / 1000).ToString("0.0", System.Globalization.CultureInfo.GetCultureInfo("pt-BR")) + " s"
+        : $"{v:0} ms";
+}
