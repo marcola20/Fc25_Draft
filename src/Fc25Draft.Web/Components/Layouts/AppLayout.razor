@@ -166,6 +166,19 @@
         Abas.Mudou += OnAbasMudou;
         AbasEscondidas.Mudou += OnAbasEscondidasMudou;
         homeRoute = NavigationService.HasRoute("/home") ? Navigation.ToAbsoluteUri("/home").ToString() : null;
+
+        // Pede o token ao navegador já agora, junto com o primeiro desenho, em vez de esperar o navegador
+        // confirmar o desenho (OnAfterRender) para só então perguntar: uma ida e volta a menos (~0,25 s no
+        // celular) antes de a página começar a buscar os dados. No pré-render a leitura falha na hora e não
+        // guarda nada; o InitializeAsync, no OnAfterRender, espera esta mesma leitura em vez de fazer outra.
+        _ = LerLoginCedoAsync();
+    }
+
+    private async Task LerLoginCedoAsync()
+    {
+        // Erro aqui (conexão caiu no meio) não para nada: o InitializeAsync tenta de novo e trata.
+        try { await AdminAuth.EnsureInitializedAsync(); }
+        catch (Exception) { }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
