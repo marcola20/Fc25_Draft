@@ -104,8 +104,13 @@ public class AnuncioService : IAnuncioService
             .Select(a => new AnuncioPublicadoDto(a.AnuncioId, a.Titulo, a.Resumo, a.TextoSite, a.PublicadoEm!.Value))
             .FirstOrDefaultAsync(ct);
 
+    // O Plantão só mostra título e resumo: não traz o TextoSite (o texto longo da página do anúncio).
     public async Task<IReadOnlyList<PlantaoNoticiaDto>> GetNoticiasAsync(CancellationToken ct) =>
-        (await ListPublicadosAsync(ct))
+        (await _db.Anuncios.AsNoTracking()
+            .Where(a => a.PublicadoEm != null)
+            .OrderByDescending(a => a.PublicadoEm)
+            .Select(a => new { a.AnuncioId, a.Titulo, a.Resumo, PublicadoEm = a.PublicadoEm!.Value })
+            .ToListAsync(ct))
             .Select(a => new PlantaoNoticiaDto(a.PublicadoEm, PlantaoCategoria.Novidade, "📣",
                 $"Novidade no site: {a.Titulo}", a.Resumo, $"/anuncios/{a.AnuncioId}", null))
             .ToList();
