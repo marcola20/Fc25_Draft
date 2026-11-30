@@ -10,10 +10,27 @@ namespace Fc25Draft.Core.Utilities;
 /// </summary>
 public static class NomesPes
 {
-    public record Candidato(int Id, string Nome);
+    /// <summary>
+    /// Jogador que pode estar no jogo. <paramref name="PositionId"/> (posição do cadastro) e
+    /// <paramref name="Camisa"/> (número no time) só servem para separar homônimos em <see cref="CasarLista"/>.
+    /// </summary>
+    public record Candidato(int Id, string Nome, short PositionId = 0, short? Camisa = null);
 
-    /// <summary>Id nulo = não casou; Motivo explica por quê.</summary>
-    public record Casamento(int? Id, string? Motivo);
+    /// <summary>Id nulo = não casou; Motivo explica por quê. Empatados: os ids do "ambíguo".</summary>
+    public record Casamento(int? Id, string? Motivo, IReadOnlyList<int>? Empatados = null);
+
+    /// <summary>
+    /// Um nome lido do jogo e o que ajuda a separar homônimos: a camisa (aba de notas) e a posição em
+    /// campo na sigla do PES ("LD", "VOL"; registro individual).
+    /// </summary>
+    public record Leitura(string? Nome, int? Numero = null, string? Posicao = null);
+
+    // Sigla da posição em campo no PES 2021 (em português) → PositionType do cadastro.
+    private static readonly Dictionary<string, short> PosicoesPes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["GO"] = 1, ["ZC"] = 2, ["LE"] = 3, ["LD"] = 4, ["VOL"] = 5, ["MLG"] = 6, ["MAT"] = 7,
+        ["ME"] = 8, ["PTE"] = 9, ["MD"] = 10, ["PTD"] = 11, ["CA"] = 12, ["SA"] = 13,
+    };
 
     // Nome do time no PES → nome no cadastro, quando diferem (chaves já normalizadas).
     private static readonly Dictionary<string, string> ApelidosTimes = new()
@@ -67,9 +84,50 @@ public static class NomesPes
         var melhor = pontuados.Max(x => x.Pontos);
         var empatados = pontuados.Where(x => x.Pontos == melhor).Select(x => x.c).ToList();
         if (empatados.Count > 1)
-            return new Casamento(null, "ambíguo: " + string.Join(", ", empatados.Select(c => c.Nome).OrderBy(n => n)));
+            return new Casamento(null, "ambíguo: " + string.Join(", ", empatados.Select(c => c.Nome).OrderBy(n => n)),
+                empatados.Select(c => c.Id).ToList());
 
         return new Casamento(empatados[0].Id, null);
+    }
+
+    /// <summary>
+    /// Casa uma lista inteira de um time (as notas ou o registro individual), separando homônimos: o Vitória
+    /// tem dois "Paulinho" (o LD camisa 2 e o MLG camisa 8), e pelo nome os dois empatam. Entre os empatados,
+    /// na ordem: a camisa igual à do cadastro; a posição em campo igual à do cadastro; e, sobrando uma leitura
+    /// e um jogador, um é o outro. O que ainda empatar continua "ambíguo". Um jogador nunca casa com duas
+    /// leituras do mesmo grupo.
+    /// </summary>
+    public static List<Casamento> CasarLista(IReadOnlyList<Leitura> leituras, IReadOnlyCollection<Candidato> candidatos)
+    {
+        var saida = leituras.Select(l => Casar(l.Nome, candidatos)).ToList();
+
+        var grupos = Enumerable.Range(0, leituras.Count)
+            .Where(i => saida[i].Empatados is { Count: > 1 })
+            .GroupBy(i => string.Join(",", saida[i].Empatados!.OrderBy(id => id)));
+        foreach (var grupo in grupos)
+        {
+            var ids = saida[grupo.First()].Empatados!;
+            var livres = candidatos.Where(c => ids.Contains(c.Id)).DistinctBy(c => c.Id).ToList();
+            var pendentes = grupo.ToList();
+
+            void Separar(Func<Leitura, Candidato, bool> confere)
+            {
+                foreach (var i in pendentes.ToList())
+                {
+                    var certos = livres.Where(c => confere(leituras[i], c)).ToList();
+                    if (certos.Count != 1) continue;
+                    saida[i] = new Casamento(certos[0].Id, null);
+                    livres.Remove(certos[0]);
+                    pendentes.Remove(i);
+                }
+            }
+
+            Separar((l, c) => l.Numero is int n && c.Camisa == n);
+            Separar((l, c) => l.Posicao is string p && PosicoesPes.TryGetValue(p.Trim(), out var pos) && c.PositionId == pos);
+            if (pendentes.Count == 1 && livres.Count == 1)
+                saida[pendentes[0]] = new Casamento(livres[0].Id, null);
+        }
+        return saida;
     }
 
     /// <summary>

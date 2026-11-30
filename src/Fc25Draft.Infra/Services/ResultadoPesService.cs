@@ -538,15 +538,22 @@ public partial class ResultadoPesService : IResultadoPesService
             var notas = (lado == Casa ? r.Notas?.Casa : r.Notas?.Fora) ?? Array.Empty<ResultadoPesNota>();
             var titulares = new List<int>();
             var faltou = false;
-            foreach (var n in notas)
+            var casadas = NomesPes.CasarLista(LeiturasDasNotas(r, lado), elenco[lado]);
+            for (var i = 0; i < notas.Count; i++)
             {
+                var n = notas[i];
                 // Reserva que entrou pode aparecer nas notas: não é titular.
                 if (nomesQueEntraram[lado].Contains(NomesPes.Normalizar(n.Jogador))) continue;
-                if (Casar(lado, n.Jogador, "titular", null) is int id)
+                if (casadas[i].Id is int id)
                 {
                     if (!entraram[lado].Contains(id) && !titulares.Contains(id)) titulares.Add(id);
                 }
-                else faltou = true;
+                else
+                {
+                    naoIdentificados.Add(new ResultadoPesNaoIdentificadoDto(
+                        lado, time.TeamName, n.Jogador, "titular", null, casadas[i].Motivo!));
+                    faltou = true;
+                }
             }
 
             var doTime = retratoAtual.Where(x => x.TimeId == time.TeamId).ToList();
@@ -797,10 +804,16 @@ public partial class ResultadoPesService : IResultadoPesService
         {
             var ordem = 0;
             var usados = new HashSet<int>();
-            foreach (var j in (lado == Casa ? r.Jogadores?.Casa : r.Jogadores?.Fora) ?? Array.Empty<ResultadoPesJogador>())
+            var doLado = ((lado == Casa ? r.Jogadores?.Casa : r.Jogadores?.Fora) ?? Array.Empty<ResultadoPesJogador>())
+                .Where(j => j is not null && Curto(j.Jogador, 100) is not null)
+                .ToList();
+            var casadas = NomesPes.CasarLista(
+                doLado.Select(j => new NomesPes.Leitura(Curto(j.Jogador, 100), null, j.Posicao)).ToList(), elenco[lado]);
+            for (var i = 0; i < doLado.Count; i++)
             {
-                if (j is null || Curto(j.Jogador, 100) is not string nome) continue;
-                int? jogadorId = NomesPes.Casar(nome, elenco[lado]).Id is int id && usados.Add(id) ? id : null;
+                var j = doLado[i];
+                var nome = Curto(j.Jogador, 100)!;
+                int? jogadorId = casadas[i].Id is int id && usados.Add(id) ? id : null;
 
                 lista.Add(new LigaEstatisticaJogador
                 {
@@ -856,10 +869,13 @@ public partial class ResultadoPesService : IResultadoPesService
         var notas = new List<LigaNotaJogador>();
         foreach (var lado in new[] { Casa, Fora })
         {
-            foreach (var n in (lado == Casa ? r.Notas?.Casa : r.Notas?.Fora) ?? Array.Empty<ResultadoPesNota>())
+            var doLado = (lado == Casa ? r.Notas?.Casa : r.Notas?.Fora) ?? Array.Empty<ResultadoPesNota>();
+            var casadas = NomesPes.CasarLista(LeiturasDasNotas(r, lado), elenco[lado]);
+            for (var i = 0; i < doLado.Count; i++)
             {
+                var n = doLado[i];
                 if (n.Nota is not double nota || nota is < 0 or > 10) continue;
-                if (NomesPes.Casar(n.Jogador, elenco[lado]).Id is not int jogadorId) continue;
+                if (casadas[i].Id is not int jogadorId) continue;
                 if (notas.Any(x => x.JogadorId == jogadorId)) continue;
 
                 notas.Add(new LigaNotaJogador
@@ -873,6 +889,33 @@ public partial class ResultadoPesService : IResultadoPesService
             }
         }
         return notas;
+    }
+
+    /// <summary>
+    /// As notas de um lado como leituras para o <see cref="NomesPes.CasarLista"/>: nome, camisa e a posição em
+    /// campo, que vem do registro individual. As duas listas do PES seguem a mesma ordem (a da escalação), então
+    /// o k-ésimo "Paulinho" das notas é o k-ésimo "Paulinho" dos jogadores; só usa a posição quando o nome
+    /// aparece o mesmo número de vezes nas duas.
+    /// </summary>
+    private static List<NomesPes.Leitura> LeiturasDasNotas(ResultadoPesRequest r, string lado)
+    {
+        var notas = (lado == Casa ? r.Notas?.Casa : r.Notas?.Fora) ?? Array.Empty<ResultadoPesNota>();
+        var posicoes = (((lado == Casa ? r.Jogadores?.Casa : r.Jogadores?.Fora) ?? Array.Empty<ResultadoPesJogador>())
+                .Where(j => j is not null))
+            .GroupBy(j => NomesPes.Normalizar(j.Jogador))
+            .ToDictionary(g => g.Key, g => g.Select(j => j.Posicao).ToList());
+        var quantas = notas.GroupBy(n => NomesPes.Normalizar(n.Jogador)).ToDictionary(g => g.Key, g => g.Count());
+        var vistas = new Dictionary<string, int>();
+
+        var leituras = new List<NomesPes.Leitura>();
+        foreach (var n in notas)
+        {
+            var chave = NomesPes.Normalizar(n.Jogador);
+            var k = vistas[chave] = vistas.GetValueOrDefault(chave) + 1;
+            var posicao = posicoes.TryGetValue(chave, out var lista) && lista.Count == quantas[chave] ? lista[k - 1] : null;
+            leituras.Add(new NomesPes.Leitura(n.Jogador, n.Numero, posicao));
+        }
+        return leituras;
     }
 
     /// <summary>
@@ -902,7 +945,8 @@ public partial class ResultadoPesService : IResultadoPesService
 
         return await _db.Players.AsNoTracking()
             .Where(p => ids.Contains(p.PlayerId))
-            .Select(p => new NomesPes.Candidato(p.PlayerId, p.Name))
+            .Select(p => new NomesPes.Candidato(p.PlayerId, p.Name, p.PositionId,
+                p.TeamRosters.Where(t => t.TeamId == timeId).Select(t => t.NumeroCamisa).FirstOrDefault()))
             .ToListAsync(ct);
     }
 }
