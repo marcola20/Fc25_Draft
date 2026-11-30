@@ -29,7 +29,9 @@
         @if (!IsExpired && !TreatAsSoldVisual)
         {
             <span class="leilao-relogio" aria-live="polite" title="Tempo restante">
-                <Icone Nome="clock" Tamanho="14" /><span class="placar">@CountdownText</span>
+                @* Quem conta os segundos é o navegador (app.js, data-contagem-ms): o servidor só redesenha o cartão
+                   quando o leilão encerra, em vez de 20 cartões por segundo pela conexão. *@
+                <Icone Nome="clock" Tamanho="14" /><span class="placar" data-contagem-ms="@((long)Remaining.TotalMilliseconds)">@CountdownText</span>
             </span>
         }
         else if (!ShowWinnerSummary && !ShowExpiredNoBids)
@@ -647,6 +649,8 @@
     {
         try
         {
+            // Só confere a cada segundo: o relógio na tela anda sozinho no navegador, e o cartão
+            // só precisa ser redesenhado quando o leilão encerra (botões, "Vendido", "Encerrado").
             while (await timer.WaitForNextTickAsync(token))
             {
                 if (IsExpired)
@@ -654,8 +658,6 @@
                     await InvokeAsync(StateHasChanged);
                     break;
                 }
-
-                await InvokeAsync(StateHasChanged);
             }
         }
         catch (OperationCanceledException)

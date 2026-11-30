@@ -908,3 +908,43 @@ window.cbfvAlbum = (function () {
         movimentoReduzido: () => reduzido.matches
     };
 })();
+
+// Relógio dos leilões do mercado (MarketItemCard.razor): o servidor escreve quanto falta em data-contagem-ms
+// e o navegador conta os segundos. O cartão só volta do servidor quando muda (lance) ou o leilão encerra.
+// Mexe só no texto (nodeValue) do nó que o Blazor criou, para o próximo desenho dele continuar valendo.
+(function () {
+    const fimPorElemento = new WeakMap();
+    const dois = n => String(n).padStart(2, '0');
+
+    function marcar(el, agora) {
+        const base = el.getAttribute('data-contagem-ms');
+        const atual = fimPorElemento.get(el);
+        if (!atual || atual.base !== base) fimPorElemento.set(el, { base: base, fim: agora + Number(base) });
+    }
+
+    function escrever(el, agora) {
+        const s = Math.max(0, Math.floor((fimPorElemento.get(el).fim - agora) / 1000));
+        const texto = dois(Math.floor(s / 3600)) + ':' + dois(Math.floor(s % 3600 / 60)) + ':' + dois(s % 60);
+        const no = el.firstChild;
+        if (no && no.nodeType === Node.TEXT_NODE) {
+            if (no.nodeValue !== texto) no.nodeValue = texto;
+        }
+    }
+
+    function tique() {
+        const agora = Date.now();
+        document.querySelectorAll('[data-contagem-ms]').forEach(el => { marcar(el, agora); escrever(el, agora); });
+    }
+
+    // Cartão novo ou redesenhado: guarda a hora certa do fim na hora em que chega, não no próximo segundo.
+    function observar() {
+        new MutationObserver(() => {
+            const agora = Date.now();
+            document.querySelectorAll('[data-contagem-ms]').forEach(el => marcar(el, agora));
+        }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-contagem-ms'] });
+        tique();
+        setInterval(tique, 1000);
+    }
+
+    if (document.body) observar(); else document.addEventListener('DOMContentLoaded', observar);
+})();
