@@ -474,11 +474,11 @@ else
             return;
         }
 
-        var icon = _sortDescending ? "oi-chevron-bottom" : "oi-chevron-top";
-        builder.OpenElement(0, "span");
-        builder.AddAttribute(1, "class", $"oi {icon} ms-1");
-        builder.AddAttribute(2, "aria-hidden", "true");
-        builder.CloseElement();
+        builder.OpenComponent<Icone>(0);
+        builder.AddAttribute(1, nameof(Icone.Nome), _sortDescending ? "chevron-down" : "chevron-up");
+        builder.AddAttribute(2, nameof(Icone.Tamanho), 14);
+        builder.AddAttribute(3, nameof(Icone.Classe), "ms-1");
+        builder.CloseComponent();
     };
 
     private void ChangeSort(string column)

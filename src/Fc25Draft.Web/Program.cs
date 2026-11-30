@@ -49,6 +49,10 @@ builder.Services.AddResponseCompression(o =>
     o.Providers.Add<GzipCompressionProvider>();
     o.MimeTypes = ResponseCompressionDefaults.MimeTypes.Concat(["image/svg+xml", "application/manifest+json"]);
 });
+// O padrão (Fastest) deixava o CSS do caminho crítico ~40% maior (bootstrap 48 KB contra 31 KB). Optimal custa
+// poucos ms por arquivo, e o CSS/JS versionado (?v=) fica no cache do navegador, então quase nunca é refeito.
+builder.Services.Configure<BrotliCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
+builder.Services.Configure<GzipCompressionProviderOptions>(o => o.Level = System.IO.Compression.CompressionLevel.Optimal);
 builder.Services.AddSingleton<IIdempotencyStore, PostgresIdempotencyStore>();
 
 var app = builder.Build();

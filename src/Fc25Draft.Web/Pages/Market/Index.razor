@@ -40,7 +40,7 @@
 @if (_especial is not null && Especiais.TryGetValue(_especial.Theme, out var visual))
 {
     <section class="especial-banner" aria-label="Ciclo especial @visual.Titulo">
-        <img class="especial-banner-arte" src="@visual.Imagem" alt="" loading="eager" />
+        <img class="especial-banner-arte" src="@visual.Imagem" alt="" loading="eager" fetchpriority="high" decoding="async" />
         <div class="especial-banner-texto">
             <span class="especial-selo">@visual.Selo</span>
             <h2 class="especial-titulo">@visual.Titulo</h2>
@@ -302,12 +302,12 @@ else
             "Trio de Ouro", "★ Ciclo especial ★",
             "Cristiano Ronaldo · Messi · Kaká",
             "Três lendas, três leilões. Um ciclo inteiro só para eles.",
-            "/images/especiais/trio-de-ouro-banner.png"),
+            "/images/especiais/trio-de-ouro-banner.webp"),
         [MarketCycleThemes.RealezaEuropeia] = new(
             "Realeza Europeia", "♛ Ciclo especial ♛",
             "David Beckham · Fernando Torres · Xavi",
             "A nobreza do futebol europeu em três leilões.",
-            "/images/especiais/realeza-europeia-banner.png"),
+            "/images/especiais/realeza-europeia-banner.webp"),
     };
     private MarketTab _activeTab = MarketTab.Items;
     private bool _teamTokenConfigured;

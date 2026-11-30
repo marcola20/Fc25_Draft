@@ -230,10 +230,34 @@ window.fc25ShareImage = (function () {
     // legível no WhatsApp, independente da largura da página (evita banner esticado).
     const RENDER_WIDTH = 700;
 
-    async function toBlob(elementId) {
-        if (typeof html2canvas !== 'function') {
-            throw new Error('html2canvas não carregado.');
+    // O html2canvas (~200 KB) só serve para gerar a figura: não entra no carregamento da página, que
+    // assim conecta o Blazor mais cedo. Vem depois do "load", com o navegador ocioso, ou no primeiro uso.
+    let html2canvasCarregando = null;
+    function carregarHtml2canvas() {
+        if (typeof html2canvas === 'function') return Promise.resolve();
+        if (!html2canvasCarregando) {
+            html2canvasCarregando = new Promise((resolve, reject) => {
+                const s = document.createElement('script');
+                s.src = 'js/html2canvas.min.js';
+                s.async = true;
+                s.onload = () => resolve();
+                s.onerror = () => { html2canvasCarregando = null; s.remove(); reject(new Error('html2canvas não carregado.')); };
+                document.head.appendChild(s);
+            });
         }
+        return html2canvasCarregando;
+    }
+
+    // A pré-carga espera uns segundos depois do "load": antes disso a banda é da conexão do Blazor e da página.
+    window.addEventListener('load', function () {
+        setTimeout(function () {
+            const quandoOcioso = window.requestIdleCallback || function (f) { return f(); };
+            quandoOcioso(function () { carregarHtml2canvas().catch(function () { }); });
+        }, 4000);
+    });
+
+    async function toBlob(elementId) {
+        await comPrazo(carregarHtml2canvas(), 15000, 'html2canvas não carregado.');
 
         const el = document.getElementById(elementId);
         if (!el) {
