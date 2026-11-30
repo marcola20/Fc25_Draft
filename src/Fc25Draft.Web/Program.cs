@@ -258,8 +258,12 @@ var forwardedOptions = new ForwardedHeadersOptions
 forwardedOptions.KnownNetworks.Clear();
 forwardedOptions.KnownProxies.Clear();
 app.UseForwardedHeaders(forwardedOptions);
+// Pedidos acima de Rastreio:PedidoLentoMs vão para o log como aviso (ver Services/Rastreio.cs).
+app.UseMiddleware<PedidosLentosMiddleware>();
 
-app.UseHttpsRedirection();
+// As chamadas internas (telas → API e hubs, ver EnderecoInterno) chegam em http pelo endereço local do
+// contêiner: redirecioná-las para https mandaria para uma porta em que ninguém escuta.
+app.UseWhen(ctx => !ChamadaInterna.EhInterna(ctx.Request), b => b.UseHttpsRedirection());
 app.UseResponseCompression();
 
 // Com ?v= (asp-append-version ou versão posta à mão) o endereço muda junto com o arquivo, então fica no cache

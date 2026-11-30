@@ -9,6 +9,7 @@
 @inject EscudoService Escudos
 @inject IAvisosService AvisosSvc
 @inject NavigationManager Navigation
+@inject EnderecoInterno EnderecoInterno
 @using Microsoft.AspNetCore.SignalR.Client
 @using Fc25Draft.Infra.Data
 @using Fc25Draft.Web.Components.Layouts
@@ -383,10 +384,7 @@
         if (_draftHub is not null) return;
         try
         {
-            _draftHub = new HubConnectionBuilder()
-                .WithUrl(Navigation.ToAbsoluteUri("/hubs/draft"))
-                .WithAutomaticReconnect()
-                .Build();
+            _draftHub = EnderecoInterno.Hub(Navigation, "/hubs/draft");
             _draftHub.On("DraftAtualizado", () => InvokeAsync(async () => { await CarregarAsync(); StateHasChanged(); }));
             await _draftHub.StartAsync();
         }

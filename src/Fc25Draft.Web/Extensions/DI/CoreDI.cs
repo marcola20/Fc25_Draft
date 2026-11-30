@@ -128,6 +128,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddScoped<PreviaDosLinks>();
             services.AddSingleton<Fc25Draft.Web.Security.LimiteDeTentativas>();
             services.AddScoped<ApiClientFactory>();
+            services.AddSingleton<EnderecoInterno>();
             services.AddScoped<PlayersApiClient>();
             services.AddScoped<DraftAdminApiClient>();
             services.AddScoped<TeamsApiClient>();

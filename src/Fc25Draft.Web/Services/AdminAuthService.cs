@@ -18,6 +18,7 @@ public class AdminAuthService
     private readonly NavigationManager _navigationManager;
     private readonly LimiteDeTentativas _limite;
     private readonly OrigemDoCliente _origem;
+    private readonly EnderecoInterno _enderecoInterno;
     private string? _token;
     private bool _initialized;
 
@@ -26,13 +27,15 @@ public class AdminAuthService
         IHttpClientFactory httpClientFactory,
         NavigationManager navigationManager,
         LimiteDeTentativas limite,
-        OrigemDoCliente origem)
+        OrigemDoCliente origem,
+        EnderecoInterno enderecoInterno)
     {
         _jsRuntime = jsRuntime;
         _httpClientFactory = httpClientFactory;
         _navigationManager = navigationManager;
         _limite = limite;
         _origem = origem;
+        _enderecoInterno = enderecoInterno;
     }
 
     public event Action? AuthenticationChanged;
@@ -188,7 +191,7 @@ public class AdminAuthService
         try
         {
             var client = _httpClientFactory.CreateClient();
-            client.BaseAddress = new Uri(_navigationManager.BaseUri);
+            client.BaseAddress = _enderecoInterno.Raiz(_navigationManager);
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
             ChamadaInterna.Marcar(client);
 

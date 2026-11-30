@@ -7,6 +7,7 @@
 @inject DraftStateService DraftState
 @inject EscudoService Escudos
 @inject NavigationManager Navigation
+@inject EnderecoInterno EnderecoInterno
 @inject IJSRuntime JS
 @inject ILogger<Telao> Logger
 @implements IAsyncDisposable
@@ -172,10 +173,7 @@
     {
         await CarregarAsync();
 
-        _hub = new HubConnectionBuilder()
-            .WithUrl(Navigation.ToAbsoluteUri("/hubs/draft"))
-            .WithAutomaticReconnect()
-            .Build();
+        _hub = EnderecoInterno.Hub(Navigation, "/hubs/draft");
         _hub.On("DraftAtualizado", () => InvokeAsync(async () =>
         {
             await CarregarAsync();

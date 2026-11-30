@@ -1,6 +1,7 @@
 using Fc25Draft.Core.DTOs;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.SignalR.Client;
+using Fc25Draft.Web.Services;
 using Microsoft.Extensions.Logging;
 using System;
 using System.Threading;
@@ -11,12 +12,14 @@ namespace Fc25Draft.Web.Hubs;
 public class MarketHubClient : IAsyncDisposable
 {
     private readonly NavigationManager _navigationManager;
+    private readonly EnderecoInterno _enderecoInterno;
     private readonly ILogger<MarketHubClient> _logger;
     private HubConnection? _connection;
 
-    public MarketHubClient(NavigationManager navigationManager, ILogger<MarketHubClient> logger)
+    public MarketHubClient(NavigationManager navigationManager, EnderecoInterno enderecoInterno, ILogger<MarketHubClient> logger)
     {
         _navigationManager = navigationManager;
+        _enderecoInterno = enderecoInterno;
         _logger = logger;
     }
 
@@ -40,11 +43,7 @@ public class MarketHubClient : IAsyncDisposable
             return;
         }
 
-        var hubUri = _navigationManager.ToAbsoluteUri("/hubs/market");
-        _connection = new HubConnectionBuilder()
-            .WithUrl(hubUri)
-            .WithAutomaticReconnect()
-            .Build();
+        _connection = _enderecoInterno.Hub(_navigationManager, "/hubs/market");
 
         _connection.On<MarketItemVm>("BidUpdated", async vm => await InvokeSafeAsync(OnBidUpdated, vm));
         _connection.On<MarketItemVm>("ItemClosed", async vm => await InvokeSafeAsync(OnItemClosed, vm));

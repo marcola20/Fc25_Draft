@@ -11,6 +11,7 @@ namespace Fc25Draft.Web.Extensions.DI
         {
             services.AddScoped<AdminAuthService>();
             services.AddScoped<ApiClientFactory>();
+            services.AddSingleton<EnderecoInterno>();
             services.AddScoped<PlayersApiClient>();
             services.AddScoped<DraftAdminApiClient>();
             services.AddScoped<TeamsApiClient>();

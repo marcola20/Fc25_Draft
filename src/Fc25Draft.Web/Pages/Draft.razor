@@ -18,6 +18,7 @@
 @inject LayoutNavigationService NavigationService
 @inject AdminAuthService AdminAuth
 @inject ApiClientFactory ApiClientFactory
+@inject EnderecoInterno EnderecoInterno
 @implements IAsyncDisposable
 
 <PageHeader Title="Controle do Draft"
@@ -208,10 +209,7 @@
         await RefreshAsync();
         RefreshDraftHeader();
 
-        hubConnection = new HubConnectionBuilder()
-            .WithUrl(Navigation.ToAbsoluteUri("/hubs/draft"))
-            .WithAutomaticReconnect()
-            .Build();
+        hubConnection = EnderecoInterno.Hub(Navigation, "/hubs/draft");
 
         hubConnection.On("DraftAtualizado", async () =>
         {
@@ -516,7 +514,7 @@
         try
         {
             var client = await ApiClientFactory.CreateAsync(includeAdminToken: true);
-            var uri = new Uri(new Uri(Navigation.BaseUri), "api/admin/draft/generate");
+            var uri = EnderecoInterno.Para(Navigation, "api/admin/draft/generate");
             var response = await client.PostAsJsonAsync(uri, new GenerateDraftRequestDto(totalRounds, false, roundRules, draftName, tempoPorEscolha));
 
             if (response.IsSuccessStatusCode)

@@ -1,6 +1,7 @@
 using Fc25Draft.Infra.Data;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
+using Fc25Draft.Web.Services;
 
 namespace Fc25Draft.Web.Extensions.DI
 {
@@ -14,12 +15,19 @@ namespace Fc25Draft.Web.Extensions.DI
 
             // Fábrica de contexto (para componentes de vida longa criarem contextos curtos por operação)
             // + shim scoped que mantém as injeções scoped de DraftDbContext existentes funcionando.
-            services.AddDbContextFactory<DraftDbContext>(opt =>
+            // Rastreio de lentidão: comandos no banco acima do limite vão para o log (ver Services/Rastreio.cs).
+            services.Configure<RastreioOptions>(cfg.GetSection(RastreioOptions.Secao));
+            var consultaLentaMs = cfg.GetSection(RastreioOptions.Secao).Get<RastreioOptions>()?.ConsultaLentaMs
+                                  ?? new RastreioOptions().ConsultaLentaMs;
+
+            services.AddDbContextFactory<DraftDbContext>((sp, opt) =>
                 opt.UseNpgsql(cs, npgsql =>
                         npgsql.MigrationsAssembly(typeof(DraftDbContext).Assembly.FullName)
                                .EnableRetryOnFailure(5, TimeSpan.FromSeconds(10), null))
                    .EnableSensitiveDataLogging(env.IsDevelopment())
-                   .EnableDetailedErrors(env.IsDevelopment()));
+                   .EnableDetailedErrors(env.IsDevelopment())
+                   .AddInterceptors(new ConsultasLentasInterceptor(
+                       sp.GetRequiredService<ILogger<ConsultasLentasInterceptor>>(), consultaLentaMs)));
 
             services.AddScoped<DraftDbContext>(sp =>
                 sp.GetRequiredService<IDbContextFactory<DraftDbContext>>().CreateDbContext());
