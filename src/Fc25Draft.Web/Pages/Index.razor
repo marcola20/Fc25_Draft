@@ -90,30 +90,47 @@
         await AtualizarAsync(primeiraVez: true);
     }
 
-    // Uma consulta de cada vez: no Blazor Server a página toda divide a mesma conexão com o banco.
+    // Cada serviço tem a sua conexão com o banco (AddComConexaoPropria), então as buscas saem juntas em vez de
+    // uma esperar a outra. Só o LigaService, que é um só para destaques e plantão, faz as duas em sequência.
     // Destaques e Plantão são complementares: se um falhar, a página segue com o resto (e, ao atualizar,
     // com o que já mostrava).
     private async Task CarregarAsync(bool primeiraVez)
     {
-        try { _mosaico = await MosaicoSvc.NaCentralAsync(CancellationToken.None); }
-        catch { if (primeiraVez) _mosaico = null; }
-        try { _destaques = await LigaService.GetDestaquesAsync(CancellationToken.None); }
-        catch { if (primeiraVez) _destaques = null; }
-        try
-        {
-            var noticias = (await LigaService.GetPlantaoAsync(CancellationToken.None)).ToList();
-            try { noticias.AddRange(await DiretoriaSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await AposentadoriaSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await PremiosSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await TreinadorNoticiasSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await ParticipacaoSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await TreinoSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await PicksSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await AnuncioSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            try { noticias.AddRange(await AssociacaoSvc.GetNoticiasAsync(CancellationToken.None)); } catch { }
-            _noticias = noticias.OrderByDescending(n => n.Data).Take(NoticiasNaPaginaInicial).ToList();
-        }
-        catch { }
+        var ct = CancellationToken.None;
+        var mosaico = MosaicoSvc.NaCentralAsync(ct);
+        var liga = DestaquesEPlantaoAsync(ct);
+        Task<IReadOnlyList<Fc25Draft.Core.Utilities.PlantaoNoticiaDto>>[] outras =
+        [
+            DiretoriaSvc.GetNoticiasAsync(ct), AposentadoriaSvc.GetNoticiasAsync(ct), PremiosSvc.GetNoticiasAsync(ct),
+            TreinadorNoticiasSvc.GetNoticiasAsync(ct), ParticipacaoSvc.GetNoticiasAsync(ct), TreinoSvc.GetNoticiasAsync(ct),
+            PicksSvc.GetNoticiasAsync(ct), AnuncioSvc.GetNoticiasAsync(ct), AssociacaoSvc.GetNoticiasAsync(ct)
+        ];
+        // As falhas são tratadas uma a uma abaixo; aqui só espera todas terminarem.
+        try { await Task.WhenAll([mosaico, liga, .. outras]); } catch { }
+
+        if (mosaico.IsCompletedSuccessfully) _mosaico = mosaico.Result;
+        else if (primeiraVez) _mosaico = null;
+
+        var (destaques, plantao) = liga.Result;
+        if (destaques is not null) _destaques = destaques;
+        else if (primeiraVez) _destaques = null;
+
+        // Sem o plantão da liga a lista fica como estava; as outras notícias que falharem só ficam de fora.
+        if (plantao is null) return;
+        var noticias = plantao.ToList();
+        foreach (var t in outras)
+            if (t.IsCompletedSuccessfully) noticias.AddRange(t.Result);
+        _noticias = noticias.OrderByDescending(n => n.Data).Take(NoticiasNaPaginaInicial).ToList();
+    }
+
+    private async Task<(DestaquesDto? Destaques, IReadOnlyList<Fc25Draft.Core.Utilities.PlantaoNoticiaDto>? Plantao)>
+        DestaquesEPlantaoAsync(CancellationToken ct)
+    {
+        DestaquesDto? destaques = null;
+        IReadOnlyList<Fc25Draft.Core.Utilities.PlantaoNoticiaDto>? plantao = null;
+        try { destaques = await LigaService.GetDestaquesAsync(ct); } catch { }
+        try { plantao = await LigaService.GetPlantaoAsync(ct); } catch { }
+        return (destaques, plantao);
     }
 
     /// <summary>Uma carga por vez; o que pedir atualização no meio dela ganha mais uma volta no fim.</summary>

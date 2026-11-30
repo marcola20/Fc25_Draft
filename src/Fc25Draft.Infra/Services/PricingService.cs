@@ -92,6 +92,55 @@ public class PricingService : IPricingService
         return variacao == 0m ? preco : ComVariacao(preco, variacao);
     }
 
+    public async Task<IReadOnlyDictionary<int, PricingResult>> CalculateForPlayersAsync(IEnumerable<int> playerIds, CancellationToken ct)
+    {
+        var ids = playerIds.Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<int, PricingResult>();
+
+        var jogadores = await _dbContext.Players.AsNoTracking()
+            .Where(p => ids.Contains(p.PlayerId))
+            .Select(p => new { p.PlayerId, p.PositionId, p.Overall, p.Age })
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+
+        // Participação: a conta de todos já vem pronta (guardada por um minuto); só falta conferir, de uma vez,
+        // quem ainda está no clube daquela conta, como faz o cálculo de um jogador.
+        var participacoes = _participacao is null
+            ? new Dictionary<int, Fc25Draft.Core.Utilities.ParticipacaoJogador>()
+            : await _participacao.GetTodosAsync(ct).ConfigureAwait(false);
+        var comVariacao = ids.Where(id => participacoes.TryGetValue(id, out var p) && p.Variacao != 0m).ToList();
+        var noElenco = comVariacao.Count == 0
+            ? new HashSet<(int, Guid)>()
+            : (await _dbContext.TeamRosters.AsNoTracking()
+                .Where(r => comVariacao.Contains(r.PlayerId))
+                .Select(r => new { r.PlayerId, r.TeamId })
+                .ToListAsync(ct)
+                .ConfigureAwait(false))
+                .Select(r => (r.PlayerId, r.TeamId))
+                .ToHashSet();
+
+        var precos = new Dictionary<int, PricingResult>(jogadores.Count);
+        foreach (var j in jogadores)
+        {
+            if (!j.Age.HasValue) continue;
+            try
+            {
+                var preco = Calculate(MarketWeightResolver.GetByPositionId(j.PositionId), j.Overall, j.Age.Value);
+                var variacao = participacoes.TryGetValue(j.PlayerId, out var p) && p.Variacao != 0m
+                               && noElenco.Contains((j.PlayerId, p.TimeId))
+                    ? p.Variacao
+                    : 0m;
+                precos[j.PlayerId] = variacao == 0m ? preco : ComVariacao(preco, variacao);
+            }
+            catch (Exception ex) when (ex is ArgumentException or KeyNotFoundException or InvalidOperationException)
+            {
+                // Overall, idade ou posição inválidos: o cálculo de um jogador também falharia; fica de fora.
+            }
+        }
+
+        return precos;
+    }
+
     /// <summary>Variação da participação no clube atual; 0 para quem não tem clube.</summary>
     private async Task<decimal> VariacaoPorParticipacaoAsync(int playerId, CancellationToken ct)
     {

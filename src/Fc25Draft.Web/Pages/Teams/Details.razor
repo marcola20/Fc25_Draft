@@ -912,18 +912,20 @@ else
             participacoes = new Dictionary<int, ParticipacaoJogador>();
         }
 
+        // O elenco inteiro de uma vez (antes era uma ida ao banco por jogador); sem preço fica zero, como antes.
+        IReadOnlyDictionary<int, PricingResult> precos;
+        try
+        {
+            precos = await PricingService.CalculateForPlayersAsync(players.Select(p => p.PlayerId), default);
+        }
+        catch
+        {
+            precos = new Dictionary<int, PricingResult>();
+        }
+
         foreach (var player in players)
         {
-            decimal basePrice = 0m;
-            try
-            {
-                var pricing = await PricingService.CalculateForPlayerAsync(player.PlayerId, default);
-                basePrice = pricing.BasePrice;
-            }
-            catch
-            {
-                basePrice = 0m;
-            }
+            var basePrice = precos.TryGetValue(player.PlayerId, out var pricing) ? pricing.BasePrice : 0m;
 
             var positionId = player.Posicao.ToPositionId();
 

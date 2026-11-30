@@ -163,6 +163,11 @@ else
 
             var rosterMap = rosters.ToDictionary(r => r.TeamId);
 
+            // Todos os preços de uma vez (antes era uma ida ao banco por jogador de cada clube). Quem não tem
+            // preço (sem idade etc.) conta zero, como antes.
+            var precos = await PricingService.CalculateForPlayersAsync(
+                rosters.SelectMany(r => r.Jogadores).Select(j => j.PlayerId), default);
+
             foreach (var team in budgets)
             {
                 decimal squadValue = 0m;
@@ -171,15 +176,8 @@ else
                 {
                     foreach (var player in roster.Jogadores)
                     {
-                        try
-                        {
-                            var pricing = await PricingService.CalculateForPlayerAsync(player.PlayerId, default);
+                        if (precos.TryGetValue(player.PlayerId, out var pricing))
                             squadValue += pricing.BasePrice;
-                        }
-                        catch
-                        {
-                            // ignore pricing failures
-                        }
                     }
                 }
 

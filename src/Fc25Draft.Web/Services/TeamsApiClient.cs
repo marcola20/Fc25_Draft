@@ -74,16 +74,55 @@ public class TeamsApiClient
         return result ?? Array.Empty<TeamBudgetDto>();
     }
 
-    public async Task<TeamIdentityDto?> ResolveIdentityAsync(string teamToken, CancellationToken ct = default)
+    /// <summary>
+    /// Quem é o dono do token. O topo e a página abrem juntos e os dois perguntam: a mesma resposta serve
+    /// a todos por <see cref="IdentidadeValePor"/> (o cliente vive o tempo da aba aberta), em vez de uma ida
+    /// à API para cada um. Quem troca de clube vê a troca no máximo depois desse prazo.
+    /// </summary>
+    public Task<TeamIdentityDto?> ResolveIdentityAsync(string teamToken, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(teamToken))
         {
             throw new ArgumentException("Token do time é obrigatório.", nameof(teamToken));
         }
 
+        var token = teamToken.Trim();
+        if (_identidade is not { } guardada || guardada.Token != token || DateTime.UtcNow - guardada.Em > IdentidadeValePor)
+        {
+            guardada = new IdentidadeGuardada(token, DateTime.UtcNow, BuscarIdentidadeAsync(token));
+            _identidade = guardada;
+        }
+
+        // A busca é de todos: quem desiste (ct) para de esperar, mas não cancela a dos outros.
+        return EsperarIdentidadeAsync(guardada, ct);
+    }
+
+    private static readonly TimeSpan IdentidadeValePor = TimeSpan.FromSeconds(30);
+
+    private sealed record IdentidadeGuardada(string Token, DateTime Em, Task<TeamIdentityDto?> Busca);
+
+    private IdentidadeGuardada? _identidade;
+
+    private async Task<TeamIdentityDto?> EsperarIdentidadeAsync(IdentidadeGuardada guardada, CancellationToken ct)
+    {
+        try
+        {
+            return await guardada.Busca.WaitAsync(ct);
+        }
+        catch when (guardada.Busca.IsFaulted || guardada.Busca.IsCanceled)
+        {
+            // Token recusado ou falha: não fica guardado, a próxima pergunta vai à API de novo.
+            if (ReferenceEquals(_identidade, guardada)) _identidade = null;
+            throw;
+        }
+    }
+
+    private async Task<TeamIdentityDto?> BuscarIdentidadeAsync(string token)
+    {
+        var ct = CancellationToken.None;
         var client = await _clientFactory.CreateAsync();
         using var request = new HttpRequestMessage(HttpMethod.Get, "api/teams/me");
-        request.Headers.TryAddWithoutValidation("X-Team-Token", teamToken.Trim());
+        request.Headers.TryAddWithoutValidation("X-Team-Token", token);
 
         using var response = await client.SendAsync(request, ct);
 

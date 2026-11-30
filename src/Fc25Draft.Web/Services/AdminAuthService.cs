@@ -52,11 +52,42 @@ public class AdminAuthService
 
     public string? Token => _token;
 
-    public async Task EnsureInitializedAsync()
+    /// <summary>
+    /// Na primeira tela o topo, a página e outros componentes pedem o token ao mesmo tempo: todos esperam a
+    /// mesma leitura e validação, em vez de cada um chamar o /api/auth/me (e disparar o AuthenticationChanged,
+    /// que faz o topo buscar o clube de novo).
+    /// </summary>
+    public Task EnsureInitializedAsync()
     {
         if (_initialized)
-            return;
+            return Task.CompletedTask;
 
+        if (_inicializacao is not null)
+            return _inicializacao;
+
+        // No pré-render a leitura falha na hora (sem JS): aí não guarda nada, para a próxima tentar de novo.
+        var tarefa = InicializarAsync();
+        if (!tarefa.IsCompleted) _inicializacao = tarefa;
+        return tarefa;
+    }
+
+    private Task? _inicializacao;
+
+    private async Task InicializarAsync()
+    {
+        try
+        {
+            await LerEValidarAsync();
+        }
+        finally
+        {
+            // Se deu erro, a próxima chamada tenta de novo.
+            if (!_initialized) _inicializacao = null;
+        }
+    }
+
+    private async Task LerEValidarAsync()
+    {
         var initializationCompleted = false;
 
         try
