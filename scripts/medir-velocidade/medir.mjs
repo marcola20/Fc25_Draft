@@ -26,8 +26,9 @@ const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const livre = { desce: 0, sobe: 0 };
 const PERMITIDOS = [new URL(base).hostname, 'fonts.googleapis.com', 'fonts.gstatic.com'];
 const bloqueados = new Set();
+let desceWs = 0, desceTotal = 0; // bytes que desceram pela rede (o que o celular baixa de verdade, já comprimido)
 // Fila por conexão: os pedaços saem sempre na ordem em que chegaram (timers soltos podiam inverter e quebrar o TLS).
-function moldar(origem, destino, sentido) {
+function moldar(origem, destino, sentido, ehWs) {
   const taxa = sentido === 'desce' ? DESCE : SOBE;
   const fila = []; let timer = null, fim = false;
   function drenar() {
@@ -38,6 +39,7 @@ function moldar(origem, destino, sentido) {
     else if (fim && !destino.destroyed) destino.end();
   }
   origem.on('data', (pedaco) => {
+    if (sentido === 'desce') { desceTotal += pedaco.length; if (ehWs) desceWs += pedaco.length; }
     const agora = Date.now();
     const inicio = Math.max(agora, livre[sentido]);
     livre[sentido] = inicio + (pedaco.length / taxa) * 1000;
@@ -63,7 +65,8 @@ const proxy = net.createServer((cliente) => {
       if (metodo === 'CONNECT') cliente.write('HTTP/1.1 200 Connection Established\r\n\r\n');
       else servidor.write(inicial);
       moldar(cliente, servidor, 'sobe');
-      moldar(servidor, cliente, 'desce');
+      // Site local (http): o Chrome só abre túnel (CONNECT) para o WebSocket, então é ele que passa aqui.
+      moldar(servidor, cliente, 'desce', metodo === 'CONNECT' && (host === 'localhost' || host === '127.0.0.1'));
     });
     servidor.on('error', () => cliente.destroy());
     cliente.on('error', () => servidor.destroy());
@@ -108,6 +111,7 @@ const COLETOR = `(() => {
 })();`;
 
 async function medir(sessionId, url) {
+  let blazorKb = 0, extensoes = ''; const desceAntes = desceTotal, wsAntes = desceWs;
   let bytes = 0, pedidos = 0, docTs = 0, conectadoTs = 0, msgs = 0, transporte = '', falhas = [];
   const blazor = new Set();
   const ouvir = (m) => {
@@ -123,9 +127,10 @@ async function medir(sessionId, url) {
         break;
       case 'Network.webSocketHandshakeResponseReceived':
         if (blazor.has(p.requestId) && !conectadoTs) conectadoTs = p.timestamp;
+        if (blazor.has(p.requestId)) { const h = p.response.headers || {}; extensoes = h['Sec-WebSocket-Extensions'] || h['sec-websocket-extensions'] || ''; }
         break;
       case 'Network.webSocketFrameReceived':
-        if (blazor.has(p.requestId)) msgs++;
+        if (blazor.has(p.requestId)) { msgs++; if (pronta == null) blazorKb += (p.response.opcode === 2 ? p.response.payloadData.length * 3 / 4 : p.response.payloadData.length) / 1024; }
         break;
       case 'Network.responseReceived':
         if (blazor.has(p.requestId) && !conectadoTs) conectadoTs = p.timestamp;
@@ -145,10 +150,10 @@ async function medir(sessionId, url) {
         break;
     }
   };
+  let pronta = null;
   ouvintes.push(ouvir);
   await cdp('Page.navigate', { url }, sessionId);
   const t0 = Date.now();
-  let pronta = null;
   while (Date.now() - t0 < 45000) {
     await new Promise(ok => setTimeout(ok, 100));
     if (msgs < 2) continue;
@@ -160,7 +165,7 @@ async function medir(sessionId, url) {
   ouvintes.splice(ouvintes.indexOf(ouvir), 1);
   const x = JSON.parse(fim.result.value);
   return { ttfb: x.ttfb, fcp: x.fcp, lcp: x.lcp, cls: x.cls, conectado: conectadoTs && docTs ? (conectadoTs - docTs) * 1000 : null,
-    transporte, falhas, pronta, kb: bytes / 1024, pedidos, lcpEl: x.lcpEl, pulos: x.pulos };
+    transporte, falhas, pronta, blazorKb, comprimido: extensoes.includes('deflate'), kbRede: (desceTotal - desceAntes) / 1024, kbWsRede: (desceWs - wsAntes) / 1024, kb: bytes / 1024, pedidos, lcpEl: x.lcpEl, pulos: x.pulos };
 }
 
 async function novaAba() {

@@ -267,6 +267,8 @@ app.UseMiddleware<PedidosLentosMiddleware>();
 // contêiner: redirecioná-las para https mandaria para uma porta em que ninguém escuta.
 app.UseWhen(ctx => !ChamadaInterna.EhInterna(ctx.Request), b => b.UseHttpsRedirection());
 app.UseResponseCompression();
+// O WebSocket do Blazor (/_blazor) vai comprimido; e nenhum outro site abre o CBFV num iframe (Services/CompressaoBlazor.cs).
+app.UseCompressaoNoWebSocketDoBlazor();
 
 // Com ?v= (asp-append-version ou versão posta à mão) o endereço muda junto com o arquivo, então fica no cache
 // para sempre. Sem versão (escudos, logo, html2canvas, blazor.server.js) o navegador guarda por um tempo e
