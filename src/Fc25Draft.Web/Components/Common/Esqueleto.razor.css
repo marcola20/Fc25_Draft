@@ -1,0 +1,150 @@
+/* Blocos do esqueleto: o tom do texto bem fraco, um pouco mais escuro no tema claro e mais claro no escuro. */
+.esqueleto {
+    min-height: 70vh;
+}
+
+.esqueleto-aba {
+    min-height: 0;
+}
+
+.esq {
+    border-radius: var(--bs-border-radius);
+    background: rgba(var(--bs-emphasis-color-rgb), 0.07);
+    animation: esq-pulso 1.4s ease-in-out infinite;
+}
+
+@keyframes esq-pulso {
+    50% { opacity: 0.55; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .esq { animation: none; }
+}
+
+.esq-subtitulo {
+    width: min(28rem, 70%);
+    height: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+/* Página: três números e dois cartões. */
+.esq-numeros {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+    margin-bottom: 1rem;
+}
+
+.esq-numero {
+    height: 5.5rem;
+}
+
+.esq-cartao {
+    height: 18rem;
+    margin-bottom: 1rem;
+}
+
+.esq-cartao-baixo {
+    height: 10rem;
+}
+
+/* Tabela, lista e aba: caixas com a borda dos cartões e linhas de altura fixa. */
+.esq-caixa {
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg);
+    padding: 0.75rem 1rem;
+}
+
+.esq-cabecalho {
+    height: 0.75rem;
+    width: 35%;
+    margin: 0.25rem 0 0.75rem;
+}
+
+.esq-linha-tabela {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    height: 2.75rem;
+    border-top: 1px solid var(--bs-border-color-translucent);
+}
+
+.esq-linha-tabela:first-of-type {
+    border-top: 0;
+}
+
+.esq-redondo {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+}
+
+.esq-texto {
+    height: 0.75rem;
+}
+
+.esq-texto-fraco {
+    opacity: 0.6;
+}
+
+.esq-numero-curto {
+    flex: none;
+    width: 2.5rem;
+    height: 0.75rem;
+    margin-left: auto;
+}
+
+.esq-item {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+    height: 4.5rem;
+    margin-bottom: 0.75rem;
+}
+
+.esq-avatar {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+}
+
+.esq-item-textos {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+}
+
+/* Perfil: foto grande, nome, abas e um cartão. */
+.esq-perfil {
+    display: flex;
+    align-items: center;
+    gap: 1.25rem;
+    height: 6.5rem;
+    margin-bottom: 1.25rem;
+}
+
+.esq-avatar-grande {
+    flex: none;
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+}
+
+.esq-titulo {
+    width: 40%;
+    height: 1.5rem;
+}
+
+.esq-abas {
+    height: 2.5rem;
+    margin-bottom: 1rem;
+}
+
+@media (max-width: 768px) {
+    .esq-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .esq-numeros .esq-numero:last-child { display: none; }
+}

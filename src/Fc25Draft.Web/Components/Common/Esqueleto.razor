@@ -1,0 +1,86 @@
+@* Esqueleto enquanto os dados chegam: blocos cinza no desenho da tela (e não um spinner solto), com altura
+   fixa, para o conteúdo não pular quando aparece. O formato Pagina é o mesmo da carga inicial do layout,
+   então a troca layout → página não mexe nada na tela. *@
+<div class="esqueleto esqueleto-@Formato.ToString().ToLowerInvariant()" role="status" aria-busy="true">
+    <span class="visually-hidden">@Rotulo</span>
+    @switch (Formato)
+    {
+        case EsqueletoFormato.Pagina:
+            <div class="esq esq-subtitulo"></div>
+            <div class="esq-numeros">
+                <div class="esq esq-numero"></div>
+                <div class="esq esq-numero"></div>
+                <div class="esq esq-numero"></div>
+            </div>
+            <div class="esq esq-cartao"></div>
+            <div class="esq esq-cartao esq-cartao-baixo"></div>
+            break;
+
+        case EsqueletoFormato.Tabela:
+            <div class="esq esq-subtitulo"></div>
+            <div class="esq-caixa">
+                <div class="esq esq-cabecalho"></div>
+                @for (var i = 0; i < Linhas; i++)
+                {
+                    <div class="esq-linha-tabela">
+                        <div class="esq esq-redondo"></div>
+                        <div class="esq esq-texto" style="width: @(LarguraDaLinha(i))%"></div>
+                        <div class="esq esq-numero-curto"></div>
+                    </div>
+                }
+            </div>
+            break;
+
+        case EsqueletoFormato.Lista:
+            <div class="esq esq-subtitulo"></div>
+            @for (var i = 0; i < Linhas; i++)
+            {
+                <div class="esq-caixa esq-item">
+                    <div class="esq esq-avatar"></div>
+                    <div class="esq-item-textos">
+                        <div class="esq esq-texto" style="width: @(LarguraDaLinha(i))%"></div>
+                        <div class="esq esq-texto esq-texto-fraco" style="width: @(LarguraDaLinha(i + 3) - 20)%"></div>
+                    </div>
+                </div>
+            }
+            break;
+
+        case EsqueletoFormato.Perfil:
+            <div class="esq-perfil">
+                <div class="esq esq-avatar-grande"></div>
+                <div class="esq-item-textos">
+                    <div class="esq esq-titulo"></div>
+                    <div class="esq esq-texto" style="width: 45%"></div>
+                    <div class="esq esq-texto esq-texto-fraco" style="width: 30%"></div>
+                </div>
+            </div>
+            <div class="esq esq-abas"></div>
+            <div class="esq esq-cartao"></div>
+            break;
+
+        case EsqueletoFormato.Aba:
+            <div class="esq-caixa">
+                @for (var i = 0; i < Linhas; i++)
+                {
+                    <div class="esq-linha-tabela">
+                        <div class="esq esq-texto" style="width: @(LarguraDaLinha(i))%"></div>
+                        <div class="esq esq-numero-curto"></div>
+                    </div>
+                }
+            </div>
+            break;
+    }
+</div>
+
+@code {
+    [Parameter] public EsqueletoFormato Formato { get; set; } = EsqueletoFormato.Pagina;
+
+    /// <summary>Quantas linhas/itens desenhar nos formatos Tabela, Lista e Aba.</summary>
+    [Parameter] public int Linhas { get; set; } = 8;
+
+    [Parameter] public string Rotulo { get; set; } = "Carregando…";
+
+    // Larguras variadas (fixas, para não mudar a cada desenho), como nomes de tamanhos diferentes.
+    private static readonly int[] Larguras = [62, 48, 70, 55, 66, 44, 58, 72, 50, 64];
+    private static int LarguraDaLinha(int i) => Larguras[i % Larguras.Length];
+}

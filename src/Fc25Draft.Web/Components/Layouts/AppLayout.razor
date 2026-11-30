@@ -47,18 +47,10 @@
         <section class="app-content" aria-live="polite">
             @if (isLoadingInitial)
             {
-                @* Esqueleto da página enquanto a conexão sobe: o mesmo desenho de cabeçalho + cartões das telas,
-                   com altura fixa, no lugar de um spinner solto que fazia o conteúdo pular ao chegar. *@
-                <div class="app-esqueleto" role="status" aria-busy="true">
-                    <span class="visually-hidden">Carregando a página…</span>
-                    <div class="esq esq-linha esq-subtitulo"></div>
-                    <div class="esq-numeros">
-                        <div class="esq esq-numero"></div>
-                        <div class="esq esq-numero"></div>
-                        <div class="esq esq-numero"></div>
-                    </div>
-                    <div class="esq esq-cartao"></div>
-                    <div class="esq esq-cartao esq-cartao-baixo"></div>
+                @* Esqueleto da página enquanto a conexão sobe, no lugar de um spinner solto que fazia o conteúdo
+                   pular ao chegar. É o mesmo componente que as telas usam enquanto buscam os dados. *@
+                <div class="app-esqueleto">
+                    <Esqueleto Rotulo="Carregando a página…" />
                 </div>
             }
             else

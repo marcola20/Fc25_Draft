@@ -21,7 +21,7 @@
 
     @if (!_authInicializado || _carregando)
     {
-        <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+        <Esqueleto />
     }
     else if (!AdminAuth.IsAuthenticated)
     {

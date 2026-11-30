@@ -52,57 +52,6 @@
     padding: 1.5rem 2.5rem 3rem;
 }
 
-/* Esqueleto da carga inicial: blocos cinza no lugar do cabeçalho e dos cartões, com altura fixa. */
-.app-esqueleto {
-    min-height: 70vh;
-}
-
-.esq {
-    border-radius: var(--bs-border-radius);
-    /* Tom do texto bem fraco: um pouco mais escuro no tema claro e um pouco mais claro no escuro. */
-    background: rgba(var(--bs-emphasis-color-rgb), 0.07);
-    animation: esq-pulso 1.4s ease-in-out infinite;
-}
-
-.esq-subtitulo {
-    width: min(28rem, 70%);
-    height: 1rem;
-    margin-bottom: 1.5rem;
-}
-
-.esq-numeros {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1rem;
-}
-
-.esq-numero {
-    height: 5.5rem;
-}
-
-.esq-cartao {
-    height: 18rem;
-    margin-bottom: 1rem;
-}
-
-.esq-cartao-baixo {
-    height: 10rem;
-}
-
-@keyframes esq-pulso {
-    50% { opacity: 0.55; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-    .esq { animation: none; }
-}
-
-@media (max-width: 768px) {
-    .esq-numeros { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .esq-numeros .esq-numero:last-child { display: none; }
-}
-
 .sidebar-overlay {
     display: none;
 }

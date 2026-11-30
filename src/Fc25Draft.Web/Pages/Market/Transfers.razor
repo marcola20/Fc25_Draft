@@ -94,11 +94,11 @@
 }
 else if (_isLoading && _page is null)
 {
-    <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+    <Esqueleto Formato="EsqueletoFormato.Tabela" />
 }
 else if (_page is null)
 {
-    <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+    <Esqueleto Formato="EsqueletoFormato.Tabela" />
 }
 else if (_page.Items.Count == 0)
 {
