@@ -30,6 +30,11 @@ builder.Services
         AdminTokenAuthenticationHandler.SchemeName, _ => { });
 
 builder.Services.AddAuthorization(o => o.AddPolicy("AdminOnly", p => p.RequireRole("Admin")));
+// A API de dados do time (/api/meu-time/...) pode ser chamada de um app do treinador em outro endereço.
+builder.Services.AddCors(o => o.AddPolicy(MeuTimeEndpoints.PoliticaCors, p => p
+    .AllowAnyOrigin()
+    .WithMethods("GET")
+    .WithHeaders("Authorization", "X-Team-Token")));
 builder.Services.AddRazorPages();
 // A foto que sobe (jogador e perfil do treinador, até 300 KB) chega pela conexão do Blazor, que por padrão
 // recusa mensagem acima de 32 KB.
@@ -270,6 +275,7 @@ app.UseStaticFiles(new StaticFileOptions
 });
 
 app.UseRouting();
+app.UseCors();
 app.UseAuthentication();
 app.UseMiddleware<LimiteDeTentativasMiddleware>();
 app.UseAuthorization();
@@ -292,7 +298,8 @@ api.MapDraftEndpoints()
    .MapAdminEndpoints()
    .MapPesEndpoints()
    .MapLigaEndpoints()
-   .MapArtesEndpoints();
+   .MapArtesEndpoints()
+   .MapMeuTimeEndpoints();
 
 app.MapFotosEndpoints();
 app.MapCalendarioEndpoints();

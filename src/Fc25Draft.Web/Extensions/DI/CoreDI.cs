@@ -87,6 +87,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddComConexaoPropria<IJogadorHistoricoService, JogadorHistoricoService>();
             services.AddComConexaoPropria<IJogosAnotadosService, JogosAnotadosService>();
             services.AddComConexaoPropria<IEstatisticasPesService, EstatisticasPesService>();
+            services.AddScoped<IPartidasDoTimeService, PartidasDoTimeService>();
             services.AddComConexaoPropria<IRetrospectivaService, RetrospectivaService>();
             services.AddComConexaoPropria<IPreviaService, PreviaService>();
             services.AddComConexaoPropria<IValorElencoService, ValorElencoService>();

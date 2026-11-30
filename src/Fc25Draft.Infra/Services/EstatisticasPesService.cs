@@ -283,6 +283,10 @@ public class EstatisticasPesService : IEstatisticasPesService
             .ToList();
     }
 
+    /// <summary>Os números do JSON como vieram, por chave (posse, chutes, passes_certos…): (casa, fora).</summary>
+    public static IReadOnlyDictionary<string, (decimal Casa, decimal Fora)> NumerosBrutos(string? json) =>
+        Ler(json).ToDictionary(n => n.Key, n => (n.Value.Casa, n.Value.Fora), StringComparer.OrdinalIgnoreCase);
+
     private sealed record Par(decimal Casa, decimal Fora);
 
     /// <summary>"estatisticas" do JSON da importação; vazio quando não tem ou não dá para ler.</summary>
