@@ -196,7 +196,6 @@
         {
             await AdminAuth.EnsureInitializedAsync();
             authReady = true;
-            await AtualizarQuemEntrouAsync();
             await RebuildMenuAsync();
             await UpdatePageDefinitionAsync(Navigation.Uri);
         }
@@ -209,6 +208,10 @@
             isLoadingInitial = false;
             await InvokeAsync(StateHasChanged);
         }
+
+        // O clube de quem entrou só muda o rótulo e o sino do topo: vem depois, sem segurar menu e página.
+        await AtualizarQuemEntrouAsync();
+        await InvokeAsync(StateHasChanged);
     }
 
     private async Task RebuildMenuAsync()
@@ -365,8 +368,10 @@
         try
         {
             var token = await AdminAuth.GetTokenAsync();
+            // Servidor lento não deixa o topo esperando para sempre: sem resposta em 15 s, fica sem o clube.
+            using var limite = new CancellationTokenSource(TimeSpan.FromSeconds(15));
             if (!string.IsNullOrWhiteSpace(token))
-                quemEntrou = await TeamsApiClient.ResolveIdentityAsync(token);
+                quemEntrou = await TeamsApiClient.ResolveIdentityAsync(token, limite.Token);
         }
         catch (Exception ex)
         {
