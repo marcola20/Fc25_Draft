@@ -92,6 +92,11 @@ public static class LigaEndpoints
             try { return Results.Ok(await svc.GerarRodadasAutoAsync(ligaId, ct)); }
             catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
         });
+        rodadas.MapPost("/gerar-returno", async (Guid ligaId, ILigaAdminService svc, CancellationToken ct) =>
+        {
+            try { return Results.Ok(await svc.GerarReturnoAsync(ligaId, ct)); }
+            catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
+        });
         rodadas.MapDelete("/{rodadaId:guid}", async (Guid ligaId, Guid rodadaId, ILigaAdminService svc, CancellationToken ct) =>
         {
             try { await svc.DeleteRodadaAsync(rodadaId, ct); return Results.NoContent(); }

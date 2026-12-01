@@ -819,6 +819,15 @@
         <div class="d-flex gap-2 mb-3 flex-wrap">
             <button class="btn btn-primary btn-sm" @onclick="CriarRodada" disabled="@_saving">+ Criar Rodada</button>
             <button class="btn btn-outline-secondary btn-sm" @onclick="GerarRodadasAuto" disabled="@_saving">Gerar Automático (todas)</button>
+            @* Liga de base só com o turno (times - 1 rodadas): oferece o returno. *@
+            @if (_ligaAtual.Divisao == Divisao.Base && _timesLigaSel.Count > 1
+                 && _rodadas.Count(r => r.Numero > 0 && !r.Desempate) == _timesLigaSel.Count - 1)
+            {
+                <button class="btn btn-outline-primary btn-sm" @onclick="GerarReturno" disabled="@_saving"
+                        title="Cria as rodadas do returno: o turno de novo, com o mando invertido, nas quartas e domingos">
+                    Gerar returno
+                </button>
+            }
             <button class="btn btn-outline-secondary btn-sm" @onclick="AplicarCalendario" disabled="@_saving" title="Marca as rodadas com as datas do calendário da temporada">
                 <Icone Nome="calendar" Tamanho="14" /> Aplicar datas do calendário
             </button>
@@ -1848,6 +1857,19 @@
     {
         _erro = null; _saving = true;
         try { await AdminSvc.GerarRodadasAutoAsync(_ligaAtual!.LigaId, CancellationToken.None); _ok = "Rodadas geradas automaticamente."; await CarregarDados(); }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _saving = false; }
+    }
+
+    private async Task GerarReturno()
+    {
+        _erro = null; _saving = true;
+        try
+        {
+            var criadas = await AdminSvc.GerarReturnoAsync(_ligaAtual!.LigaId, CancellationToken.None);
+            _ok = $"Returno criado: {criadas.Count} rodadas, com o mando invertido.";
+            await CarregarDados();
+        }
         catch (Exception ex) { _erro = ex.Message; }
         finally { _saving = false; }
     }

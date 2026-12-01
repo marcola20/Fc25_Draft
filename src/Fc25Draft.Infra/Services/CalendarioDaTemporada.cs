@@ -41,12 +41,20 @@ internal static class CalendarioDaTemporada
             .Select(l => (FormatoCopa?)l.FormatoCopa)
             .FirstOrDefaultAsync(ct) ?? FormatoCopa.FaseDeLiga;
 
+        // Liga de base (turno e returno): o maior entre o previsto na liga e as rodadas já criadas.
+        var base_ = await db.Ligas.AsNoTracking()
+            .Where(l => l.Temporada == temporada && l.Divisao == Divisao.Base)
+            .Select(l => new { l.TotalRodadas, Criadas = l.Rodadas.Count(r => r.Numero > 0 && !r.Desempate) })
+            .FirstOrDefaultAsync(ct);
+        var rodadasBase = base_ is null ? 0 : Math.Max(base_.TotalRodadas, base_.Criadas);
+
         return CalendarioTemporada.Montar(
             abertura,
             rodadasSerieA > 0 ? rodadasSerieA : 9,
             rodadasSerieB,
             rodadasGrupoCopa > 0 ? rodadasGrupoCopa : 4,
-            formatoDaCopa == FormatoCopa.FaseDeLiga);
+            formatoDaCopa == FormatoCopa.FaseDeLiga,
+            rodadasBase);
     }
 
     /// <summary>

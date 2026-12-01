@@ -35,6 +35,12 @@ public static class CalendarioTemporada
     /// <summary>Dias da semana de cada competição no ritmo fixo.</summary>
     public const DayOfWeek DiaDaSerieB = DayOfWeek.Tuesday, DiaDaSerieA = DayOfWeek.Thursday, DiaDaCopa = DayOfWeek.Saturday;
 
+    /// <summary>
+    /// Liga de base: duas rodadas por semana, quarta e domingo (decisão de 01/12/2026), a partir da primeira
+    /// quarta depois da estreia da Série A. Fica de fora da conta do playoff de acesso.
+    /// </summary>
+    public static readonly DayOfWeek[] DiasDaBase = { DayOfWeek.Wednesday, DayOfWeek.Sunday };
+
     /// <summary>Detalhe das datas do mata-mata da Copa (que não têm número de rodada).</summary>
     public const string PlayoffDaCopa = "Playoff", QuartasDaCopa = "Quartas de final", SemifinaisDaCopa = "Semifinais", FinalDaCopa = "Final";
 
@@ -43,7 +49,8 @@ public static class CalendarioTemporada
         int rodadasSerieA = 9,
         int rodadasSerieB = 7,
         int rodadasGrupoCopa = 4,
-        bool copaEmFaseDeLiga = false)
+        bool copaEmFaseDeLiga = false,
+        int rodadasBase = 0)
     {
         var datas = new List<DataDaTemporada>();
         void Add(DateTime dia, TipoCompetition? tipo, Divisao? divisao, int? rodada, string titulo, string detalhe,
@@ -91,6 +98,21 @@ public static class CalendarioTemporada
         // Fecha a temporada com o playoff, no sábado seguinte ao último jogo.
         var ultimoJogo = datas.Where(d => d.EhJogo).Max(d => d.Quando);
         Add(ProximoDia(ultimoJogo.Date, DiaDaCopa), TipoCompetition.Liga, null, null, "Playoff de acesso", "");
+
+        // Liga de base: quarta e domingo, rodada a rodada (não mexe no playoff, que é da Série A e B).
+        if (rodadasBase > 0)
+        {
+            var dia = ProximoDia(estreiaDaSerieA, DiasDaBase[0]);
+            for (int r = 1; r <= rodadasBase; r++)
+            {
+                Add(dia, TipoCompetition.Liga, Divisao.Base, r, "Liga de Base", $"Rodada {r}");
+                dia = DiasDaBase.Select(d => ProximoDia(dia, d)).Min();
+            }
+
+            // Na ordem dos dias, com a numeração refeita (a base corre junto com o resto).
+            datas = datas.OrderBy(d => d.Quando).ThenBy(d => d.Numero)
+                .Select((d, i) => d with { Numero = i + 1 }).ToList();
+        }
 
         return datas;
     }

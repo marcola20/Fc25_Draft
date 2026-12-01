@@ -73,6 +73,7 @@
         { Tipo: TipoCompetition.Copa, Rodada: null } => "fmt-cal-semi",
         { Tipo: TipoCompetition.Copa } => "fmt-cal-copa",
         { Divisao: Divisao.SerieB } => "fmt-cal-special",
+        { Divisao: Divisao.Base } => "fmt-cal-base",
         _ => "fmt-cal-liga"
     };
 
@@ -153,6 +154,7 @@
         { Tipo: TipoCompetition.Copa } => "Copa",
         { Divisao: Divisao.SerieB } => "B",
         { Divisao: Divisao.SerieA } => "A",
+        { Divisao: Divisao.Base } => "Base",
         _ => d.Titulo
     };
 
@@ -531,11 +533,22 @@
             e a <strong>Série A</strong> estreia no sábado seguinte. Daí em diante o ritmo é fixo: <strong>Série B</strong> na terça,
             <strong>Série A</strong> na quinta e <strong>Copa</strong> no sábado. A Série A tem mais rodadas e termina depois;
             a temporada fecha com o <strong>playoff de acesso</strong>.
+            @if (_calendario.Any(d => d.Divisao == Divisao.Base))
+            {
+                <text>
+                    A <strong>Liga de Base</strong> (os jovens sem clube, vitrine do draft) joga em turno e returno, duas
+                    rodadas por semana: <strong>quarta e domingo</strong>.
+                </text>
+            }
         </p>
 
         <div class="fmt-cal-legend">
             <span class="fmt-cal-legend-item"><span class="fmt-cal-dot fmt-dot-liga"></span>Série A</span>
             <span class="fmt-cal-legend-item"><span class="fmt-cal-dot fmt-dot-special"></span>Série B</span>
+            @if (_calendario.Any(d => d.Divisao == Divisao.Base))
+            {
+                <span class="fmt-cal-legend-item"><span class="fmt-cal-dot fmt-dot-base"></span>Liga de Base</span>
+            }
             <span class="fmt-cal-legend-item"><span class="fmt-cal-dot fmt-dot-copa"></span>Copa — grupos</span>
             <span class="fmt-cal-legend-item"><span class="fmt-cal-dot fmt-dot-semi"></span>Copa — mata-mata</span>
             <span class="fmt-cal-legend-item"><span class="fmt-cal-dot fmt-dot-mercado"></span>Mercado</span>
@@ -632,6 +645,7 @@
     .formato-page {
         --fmt-serie-a: #4f8fd6;
         --fmt-serie-b: #3aa88a;
+        --fmt-base: #b8a03a;
         --fmt-copa: #9a82d6;
         --fmt-mata: #d0708f;
         --fmt-mercado: #e0904a;
@@ -976,6 +990,7 @@
     .fmt-cal-dot { width: 10px; height: 10px; border-radius: 2px; flex-shrink: 0; }
     .fmt-dot-liga    { background: var(--fmt-serie-a); }
     .fmt-dot-special { background: var(--fmt-serie-b); }
+    .fmt-dot-base    { background: var(--fmt-base); }
     .fmt-dot-copa    { background: var(--fmt-copa); }
     .fmt-dot-semi    { background: var(--fmt-mata); }
     .fmt-dot-mercado { background: var(--fmt-mercado); }
@@ -1113,6 +1128,7 @@
 
     .fmt-cal-liga    { --cal-cor: var(--fmt-serie-a); }
     .fmt-cal-special { --cal-cor: var(--fmt-serie-b); }
+    .fmt-cal-base    { --cal-cor: var(--fmt-base); }
     .fmt-cal-copa    { --cal-cor: var(--fmt-copa); }
     .fmt-cal-semi    { --cal-cor: var(--fmt-mata); }
     .fmt-cal-mercado { --cal-cor: var(--fmt-mercado); }
