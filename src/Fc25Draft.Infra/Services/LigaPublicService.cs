@@ -1741,7 +1741,7 @@ public class LigaPublicService : ILigaPublicService
             .Select(g => (g.AssistenteId!.Value, g.AssistenteNome ?? "?", g.TimeId)), nomes);
 
         // Melhor nota: média de quem jogou ao menos metade dos jogos de quem mais jogou (evita a nota de um
-        // jogo só); com menos de 3 jogos com nota ainda não há destaque.
+        // jogo só no meio da temporada); aparece já desde a 1ª rodada.
         var notasTemporada = await _db.LigaNotasJogadores.AsNoTracking()
             .Where(n => ativaIds.Contains(n.Partida.Rodada.LigaId))
             .Select(n => new { n.JogadorId, n.Jogador.Name, n.TimeId, n.Nota, Quando = n.Partida.EncerradaEm ?? n.Partida.IniciadaEm })
@@ -1755,7 +1755,7 @@ public class LigaPublicService : ILigaPublicService
         var maisJogos = medias.Count == 0 ? 0 : medias.Max(m => m.Jogos);
         var minimoJogos = Math.Max(1, (int)Math.Ceiling(maisJogos / 2.0));
         var melhorNota = medias
-            .Where(m => maisJogos >= 3 && m.Jogos >= minimoJogos)
+            .Where(m => m.Jogos >= minimoJogos)
             .OrderByDescending(m => m.Media)
             .ThenByDescending(m => m.Jogos)
             .FirstOrDefault();
