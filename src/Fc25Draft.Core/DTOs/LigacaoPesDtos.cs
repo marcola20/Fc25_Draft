@@ -43,3 +43,32 @@ public record MudancaOverallDto(int PlayerId, string Nome, int Antes, int Depois
 
 public record ResultadoSincronizacaoPesDto(int Aplicadas, int Atualizados, IReadOnlyList<MudancaOverallDto> Overalls,
     IReadOnlyList<int> Ignorados);
+
+/// <summary>
+/// Escalação ATIVA de um time para o Editor PES pôr no save. Formacao = nome no catálogo do site.
+/// </summary>
+public record EscalacaoPesDto(
+    string TeamName,
+    string Formacao,
+    DateTime AtualizadaEmUtc,
+    IReadOnlyList<LugarPesDto> Titulares,
+    IReadOnlyList<ReservaPesDto> Reservas);
+
+/// <summary>
+/// Um titular: o lugar na formação (Codigo, Nome), a posição do catálogo nele (Posicao = GOL, ZAG, MAT, SA… e
+/// PosicaoPes = id do PES 1–13 quando a sigla é uma do PES; nulo numa posição criada no admin) e onde o lugar
+/// aparece no campo desenhado do site (X = % da largura, 0 = esquerda; Y = % da altura, 100 = o gol do time).
+/// </summary>
+public record LugarPesDto(
+    string Codigo,
+    string Nome,
+    string? Posicao,
+    short? PosicaoPes,
+    IReadOnlyList<short> PodemJogar,
+    double X,
+    double Y,
+    int? PlayerId,
+    string? Jogador,
+    int? PesId);
+
+public record ReservaPesDto(int PlayerId, string Nome, int? PesId);

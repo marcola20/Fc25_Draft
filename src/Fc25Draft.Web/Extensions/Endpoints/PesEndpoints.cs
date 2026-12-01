@@ -1,5 +1,6 @@
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Interfaces;
+using Fc25Draft.Core.Utilities;
 using Fc25Draft.Infra.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -30,6 +31,70 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         p.Atributos == null ? null : p.Atributos.PesId,
                         p.TeamRosters.Select(r => r.NumeroCamisa).FirstOrDefault()))
                     .ToListAsync(ct)));
+
+            // Escalação ATIVA de cada time (só ela; as outras salvas ficam de fora), para o editor pôr no save:
+            // a posição do catálogo em cada lugar (é ela que diz o papel no jogo), o ID do PES e onde o lugar
+            // aparece no campo desenhado do site (o editor usa para saber quem fica à esquerda/direita).
+            pes.MapGet("/escalacoes", async (DraftDbContext db, CancellationToken ct) =>
+            {
+                var ativas = await db.TeamLineups
+                    .AsNoTracking()
+                    .Where(l => l.IsActive)
+                    .OrderBy(l => l.Team.TeamName)
+                    .Select(l => new
+                    {
+                        Time = l.Team.TeamName,
+                        l.Formation,
+                        l.UpdatedAt,
+                        Lugares = l.Slots
+                            .OrderBy(s => s.IsBench).ThenBy(s => s.Order)
+                            .Select(s => new
+                            {
+                                s.SlotCode,
+                                s.DisplayName,
+                                s.IsBench,
+                                s.PlayerId,
+                                Jogador = s.Player == null ? null : s.Player.Name,
+                                PositionId = s.Player == null ? (short)0 : s.Player.PositionId,
+                                PesId = s.Player == null || s.Player.Atributos == null ? null : s.Player.Atributos.PesId
+                            })
+                            .ToList()
+                    })
+                    .ToListAsync(ct);
+
+                var catalogo = LineupTemplateCatalog.Atual;
+                var posicoes = catalogo.Posicoes.ToDictionary(p => p.Codigo, StringComparer.OrdinalIgnoreCase);
+                var idDaSigla = LineupTemplateCatalog.SiglasPes.ToDictionary(x => x.Value, x => x.Key, StringComparer.OrdinalIgnoreCase);
+
+                return Results.Ok(ativas.Select(l =>
+                {
+                    var formacao = catalogo.Formacoes.FirstOrDefault(f =>
+                        string.Equals(f.Nome, l.Formation, StringComparison.OrdinalIgnoreCase));
+                    var titulares = l.Lugares.Where(s => !s.IsBench).ToList();
+                    // Lugar vazio entra com id negativo só para achar o ponto dele no campo.
+                    var campo = CampoDaEscalacao
+                        .Posicionar(titulares.Select((s, i) => (s.PlayerId ?? -1 - i, (string?)s.SlotCode, (int)s.PositionId)), mandante: true)
+                        .GroupBy(p => p.JogadorId)
+                        .ToDictionary(g => g.Key, g => g.First());
+                    return new EscalacaoPesDto(
+                        l.Time,
+                        l.Formation,
+                        l.UpdatedAt,
+                        titulares.Select((s, i) =>
+                        {
+                            var sigla = formacao?.Lugares.FirstOrDefault(x =>
+                                string.Equals(x.Codigo, s.SlotCode, StringComparison.OrdinalIgnoreCase))?.Posicao;
+                            var podem = sigla != null && posicoes.TryGetValue(sigla, out var p) ? p.PodemJogar : Array.Empty<short>();
+                            var ponto = campo[s.PlayerId ?? -1 - i];
+                            return new LugarPesDto(s.SlotCode, s.DisplayName, sigla,
+                                sigla != null && idDaSigla.TryGetValue(sigla, out var id) ? id : null,
+                                podem, Math.Round(ponto.X, 1), Math.Round(ponto.Y, 1), s.PlayerId, s.Jogador, s.PesId);
+                        }).ToList(),
+                        l.Lugares.Where(s => s.IsBench && s.PlayerId != null)
+                            .Select(s => new ReservaPesDto(s.PlayerId!.Value, s.Jogador ?? "", s.PesId))
+                            .ToList());
+                }).ToList());
+            });
 
             // Liga de base: o sorteio do Editor PES (times da Série B do jogo, formação e elenco de cada um).
             pes.MapPut("/liga-base", async (ILigaBaseService ligaBase, LigaBaseRequest request, CancellationToken ct) =>
