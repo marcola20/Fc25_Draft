@@ -59,6 +59,65 @@
         { Divisao: Divisao.SerieB } => "fmt-cal-special",
         _ => "fmt-cal-liga"
     };
+
+    // Calendário em grade de mês (domingo a sábado). Cada dia junta o que acontece nele; o mercado aparece
+    // duas vezes (abre e fecha) e os dias entre as duas pontas ficam marcados como janela aberta.
+    private record EventoDoDia(DataDaTemporada Data, DateTime Hora, string Titulo, string? Detalhe);
+
+    private static readonly string[] DiasDaSemana = { "Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb" };
+
+    private DateTime Hoje => HorarioDeBrasilia.Agora(TimeProvider.System).Date;
+
+    private ILookup<DateTime, EventoDoDia> EventosPorDia => _calendario
+        .SelectMany(d => d.Abre is DateTime abre
+            ? new[]
+            {
+                new EventoDoDia(d, abre, d.Titulo, "abre a janela"),
+                new EventoDoDia(d, d.Quando, d.Titulo, "fecha a janela")
+            }
+            : new[] { new EventoDoDia(d, d.Quando, d.Titulo, string.IsNullOrWhiteSpace(d.Detalhe) ? null : d.Detalhe) })
+        .OrderBy(e => e.Hora)
+        .ToLookup(e => e.Hora.Date);
+
+    private IEnumerable<DateTime> Meses
+    {
+        get
+        {
+            if (_calendario.Count == 0) yield break;
+            var inicio = _calendario.Min(d => d.Abre ?? d.Quando);
+            var fim = _calendario.Max(d => d.Quando);
+            for (var mes = new DateTime(inicio.Year, inicio.Month, 1); mes <= fim; mes = mes.AddMonths(1))
+                yield return mes;
+        }
+    }
+
+    private bool JanelaAberta(DateTime dia) => _calendario.Any(d =>
+        d.Abre is DateTime abre && dia > abre.Date && dia < d.Quando.Date);
+
+    private bool DentroDaTemporada(DateTime dia) => _calendario.Count > 0
+        && dia >= _calendario.Min(d => d.Abre ?? d.Quando).Date
+        && dia <= _calendario.Max(d => d.Quando).Date;
+
+    private static string NomeDoMes(DateTime mes)
+    {
+        var nome = mes.ToString("MMMM", Br);
+        return char.ToUpper(nome[0], Br) + nome[1..];
+    }
+
+    // Rótulo do celular, onde a coluna do dia tem uns 50 px.
+    private static string Curto(DataDaTemporada d) => d switch
+    {
+        { EhJogo: false } => "Merc.",
+        { Titulo: "Supercopa" } => "Super",
+        { Titulo: "Playoff de acesso" } => "Acesso",
+        { Tipo: TipoCompetition.Copa } => "Copa",
+        { Divisao: Divisao.SerieB } => "B",
+        { Divisao: Divisao.SerieA } => "A",
+        _ => d.Titulo
+    };
+
+    private static string Dica(EventoDoDia e) =>
+        $"Data {e.Data.Numero} · {e.Titulo}{(e.Detalhe is null ? "" : " · " + e.Detalhe)} · {e.Hora.ToString("ddd dd/MM HH'h'", Br)}";
 }
 
 <div class="formato-page">
@@ -448,25 +507,47 @@
             <div class="alert alert-info">O calendário da temporada @_temporadaCalendario.Temporada ainda não foi definido.</div>
         }
 
-        <div class="fmt-cal-grid">
-            @foreach (var data in _calendario)
+        @{
+            var eventos = EventosPorDia;
+            var hoje = Hoje;
+        }
+        <div class="fmt-meses">
+            @foreach (var mes in Meses)
             {
-                <div class="fmt-cal-card @Classe(data)">
-                    <span class="fmt-cal-num">@data.Numero</span>
-                    <span class="fmt-cal-comp">
-                        @data.Titulo
-                        @if (!string.IsNullOrWhiteSpace(data.Detalhe))
+                var vazios = (int)mes.DayOfWeek;
+                var diasNoMes = DateTime.DaysInMonth(mes.Year, mes.Month);
+                <div class="fmt-mes">
+                    <div class="fmt-mes-titulo">@NomeDoMes(mes) <small>@mes.Year</small></div>
+                    <div class="fmt-mes-grade">
+                        @foreach (var nome in DiasDaSemana)
                         {
-                            <small>@data.Detalhe</small>
+                            <div class="fmt-mes-semana">@nome</div>
                         }
-                        @if (data.Abre is DateTime abre)
+                        @for (var i = 0; i < vazios; i++)
                         {
-                            <small class="fmt-cal-data">@abre.ToString("ddd dd/MM · HH'h'", Br) abre</small>
+                            <div class="fmt-dia fmt-dia-vazio"></div>
                         }
-                        <small class="fmt-cal-data">
-                            @data.Quando.ToString("ddd dd/MM · HH'h'", Br)@(data.Abre is null ? "" : " fecha")
-                        </small>
-                    </span>
+                        @for (var d = 1; d <= diasNoMes; d++)
+                        {
+                            var dia = new DateTime(mes.Year, mes.Month, d);
+                            var doDia = eventos[dia];
+                            <div class="fmt-dia @(DentroDaTemporada(dia) ? "" : "fmt-dia-fora") @(JanelaAberta(dia) ? "fmt-dia-janela" : "") @(dia == hoje ? "fmt-dia-hoje" : "")">
+                                <span class="fmt-dia-num">@d</span>
+                                @foreach (var e in doDia)
+                                {
+                                    <div class="fmt-evento @Classe(e.Data)" title="@Dica(e)">
+                                        <span class="fmt-evento-titulo">@e.Titulo</span>
+                                        <span class="fmt-evento-curto">@Curto(e.Data)</span>
+                                        <span class="fmt-evento-detalhe">@(e.Detalhe is null ? "" : e.Detalhe + " · ")@e.Hora.ToString("HH'h'", Br)</span>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        @for (var i = 0; i < (7 - (vazios + diasNoMes) % 7) % 7; i++)
+                        {
+                            <div class="fmt-dia fmt-dia-vazio"></div>
+                        }
+                    </div>
                 </div>
             }
         </div>
@@ -672,12 +753,18 @@
     }
 
     /* Chaveamento */
+    /* Quatro colunas (playoff, quartas, semis, final) com as setas entre elas: a final fica à direita,
+       na altura do meio. */
     .fmt-knockout-bracket {
         display: grid;
-        grid-template-columns: 1fr auto 1.1fr auto 1fr;
+        grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr) auto minmax(0, 1fr);
         align-items: center;
-        gap: 0.75rem;
+        gap: 0.5rem;
     }
+
+    .fmt-knockout-bracket .fmt-ko-match { padding: 0.625rem 0.625rem; }
+    .fmt-knockout-bracket .fmt-ko-seed  { min-width: 1.75rem; }
+    .fmt-knockout-bracket .fmt-ko-name  { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
     @@media (max-width: 768px) {
         .fmt-knockout-bracket { grid-template-columns: 1fr; }
@@ -823,56 +910,96 @@
     .fmt-dot-mercado { background: var(--fmt-mercado); }
     .fmt-dot-final   { background: var(--fmt-decisao); }
 
-    .fmt-cal-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
-        gap: 0.5rem;
-    }
+    /* Um mês por bloco, domingo a sábado. */
+    .fmt-meses { display: flex; flex-direction: column; gap: 1.25rem; }
 
-    .fmt-cal-card {
-        --cal-cor: var(--bs-border-color);
-        display: flex;
-        align-items: center;
-        gap: 0.625rem;
-        padding: 0.625rem 0.75rem;
+    .fmt-mes {
         background: var(--bs-body-bg);
         border: 1px solid var(--bs-border-color);
-        border-left: 3px solid var(--cal-cor);
-        border-radius: 0.5rem;
+        border-radius: 0.75rem;
+        overflow: hidden;
     }
 
-    .fmt-cal-num {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        width: 1.75rem;
-        height: 1.75rem;
-        border-radius: 0.375rem;
-        background: var(--bs-tertiary-bg);
-        color: var(--bs-secondary-color);
-        font: 500 0.75rem/1 var(--bs-font-monospace);
-        flex-shrink: 0;
-    }
-
-    .fmt-cal-comp {
-        display: flex;
-        flex-direction: column;
-        gap: 0.125rem;
-        font-size: 0.8125rem;
+    .fmt-mes-titulo {
+        padding: 0.625rem 0.875rem;
+        font-size: 0.9375rem;
         font-weight: 500;
         color: var(--bs-emphasis-color);
-        line-height: 1.25;
+        border-bottom: 1px solid var(--bs-border-color);
     }
 
-    .fmt-cal-comp small {
+    .fmt-mes-titulo small { font-weight: 400; color: var(--bs-tertiary-color); }
+
+    .fmt-mes-grade {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .fmt-mes-semana {
+        padding: 0.375rem 0.5rem;
         font-size: 0.6875rem;
-        font-weight: 400;
+        font-weight: 500;
+        color: var(--bs-tertiary-color);
+        background: var(--bs-tertiary-bg);
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .fmt-dia {
+        display: flex;
+        flex-direction: column;
+        gap: 0.25rem;
+        min-height: 5.25rem;
+        padding: 0.375rem;
+        border-right: 1px solid var(--bs-border-color);
+        border-bottom: 1px solid var(--bs-border-color);
+    }
+
+    .fmt-mes-grade > :nth-child(7n) { border-right: 0; }
+
+    .fmt-dia-vazio { background: var(--bs-tertiary-bg); opacity: 0.5; }
+    .fmt-dia-fora .fmt-dia-num { opacity: 0.45; }
+    .fmt-dia-janela { background: color-mix(in srgb, var(--fmt-mercado) 8%, transparent); }
+
+    .fmt-dia-num {
+        align-self: flex-start;
+        min-width: 1.375rem;
+        padding: 0.0625rem 0.25rem;
+        border-radius: 0.375rem;
+        font: 500 0.75rem/1.3 var(--bs-font-sans-serif);
+        font-variant-numeric: tabular-nums;
+        text-align: center;
         color: var(--bs-secondary-color);
     }
 
-    /* "sex. 16/10 · 20h abre" → só a primeira letra em maiúscula (capitalize subia o "Abre" também). */
-    .fmt-cal-data { color: var(--bs-tertiary-color) !important; }
-    .fmt-cal-data::first-letter { text-transform: uppercase; }
+    .fmt-dia-hoje .fmt-dia-num { background: var(--cbfv-acento); color: #1a1405; }
+
+    .fmt-evento {
+        --cal-cor: var(--bs-border-color);
+        display: flex;
+        flex-direction: column;
+        gap: 0.0625rem;
+        padding: 0.25rem 0.375rem;
+        border-left: 3px solid var(--cal-cor);
+        border-radius: 0.25rem;
+        background: color-mix(in srgb, var(--cal-cor) 14%, transparent);
+        line-height: 1.2;
+        min-width: 0;
+    }
+
+    .fmt-evento-titulo,
+    .fmt-evento-curto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fmt-evento-curto { display: none; font-size: 0.625rem; font-weight: 500; color: var(--bs-emphasis-color); }
+
+    .fmt-evento-titulo  { font-size: 0.75rem; font-weight: 500; color: var(--bs-emphasis-color); }
+    .fmt-evento-detalhe { font-size: 0.6875rem; color: var(--bs-secondary-color); }
+
+    @@media (max-width: 600px) {
+        .fmt-dia { min-height: 3.5rem; padding: 0.25rem; }
+        .fmt-evento { padding: 0.125rem 0.25rem; border-left-width: 2px; }
+        .fmt-evento-titulo,
+        .fmt-evento-detalhe { display: none; }
+        .fmt-evento-curto { display: block; }
+    }
 
     .fmt-cal-liga    { --cal-cor: var(--fmt-serie-a); }
     .fmt-cal-special { --cal-cor: var(--fmt-serie-b); }
@@ -880,5 +1007,4 @@
     .fmt-cal-semi    { --cal-cor: var(--fmt-mata); }
     .fmt-cal-mercado { --cal-cor: var(--fmt-mercado); }
     .fmt-cal-final   { --cal-cor: var(--fmt-decisao); }
-    .fmt-cal-final .fmt-cal-num { background: var(--cbfv-acento); color: #1a1405; }
 </style>
