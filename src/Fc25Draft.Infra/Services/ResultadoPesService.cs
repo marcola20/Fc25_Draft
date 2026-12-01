@@ -582,6 +582,21 @@ public partial class ResultadoPesService : IResultadoPesService
                 avisos.Add($"{time.TeamName}: titulares das notas incompletos ({titulares.Count} de 11 identificados); mantido o retrato de escalação que já existia.");
                 continue;
             }
+            if (liga.Divisao == Divisao.Base)
+            {
+                // Liga de base: o time não tem escalação no site; valem os titulares do elenco da base (o sorteio).
+                avisos.Add($"{time.TeamName}: titulares das notas incompletos ({titulares.Count} de 11 identificados); usados os titulares do elenco da base.");
+                var daBase = await _db.LigaBaseJogadores.AsNoTracking()
+                    .Where(j => j.LigaId == liga.LigaId && j.TimeId == time.TeamId && j.Titular)
+                    .OrderBy(j => j.Ordem)
+                    .Select(j => j.PlayerId)
+                    .ToListAsync(ct);
+                _db.LigaEscalacoes.AddRange(daBase.Select((id, i) => new LigaEscalacaoPartida
+                {
+                    Id = Guid.NewGuid(), PartidaId = partidaId, TimeId = time.TeamId, JogadorId = id, Titular = true, Ordem = i
+                }));
+                continue;
+            }
             avisos.Add($"{time.TeamName}: titulares das notas incompletos ({titulares.Count} de 11 identificados); usada a escalação ativa do time.");
             var ativa = await EscalacaoPartidaLoader.EscalacaoAtivaAsync(_db, new[] { time.TeamId }, ct);
             _db.LigaEscalacoes.AddRange(ativa.Select(l => new LigaEscalacaoPartida

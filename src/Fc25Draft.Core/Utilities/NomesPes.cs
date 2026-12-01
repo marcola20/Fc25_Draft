@@ -52,6 +52,11 @@ public static class NomesPes
     }
 
     /// <summary>Sem acento, minúsculo, sem apóstrofo; outra pontuação vira espaço.</summary>
+    private static readonly Dictionary<char, string> LetrasSemDecomposicao = new()
+    {
+        ['æ'] = "ae", ['ø'] = "o", ['œ'] = "oe", ['ß'] = "ss", ['ł'] = "l", ['đ'] = "d", ['ð'] = "d", ['þ'] = "th", ['ı'] = "i"
+    };
+
     public static string Normalizar(string? texto)
     {
         if (string.IsNullOrWhiteSpace(texto)) return "";
@@ -61,6 +66,8 @@ public static class NomesPes
         {
             if (CharUnicodeInfo.GetUnicodeCategory(c) == UnicodeCategory.NonSpacingMark) continue;
             if (c is '\'' or '’' or '‘' or '`' or '´') continue; // D’Alessandro = DAlessandro
+            // Letras que não se desmontam em base + acento: Kjær = Kjaer, Sørensen = Sorensen.
+            if (LetrasSemDecomposicao.TryGetValue(char.ToLowerInvariant(c), out var troca)) { sb.Append(troca); continue; }
             sb.Append(char.IsLetterOrDigit(c) ? char.ToLowerInvariant(c) : ' ');
         }
         return string.Join(' ', sb.ToString().Split(' ', StringSplitOptions.RemoveEmptyEntries));
@@ -154,6 +161,12 @@ public static class NomesPes
 
         // Sobrenome: só a última palavra — "Thiago Silva" não pode virar "Thiago Alcântara".
         if (ta[^1].Length >= 4 && MesmaPalavra(ta[^1], tb[^1]))
+            return 60;
+
+        // Sobrenome curto (4 letras) com um erro de OCR — "K. Clik" x "K. Glik", "Simon Kjar" x "Simon Kjaer" —
+        // só com o primeiro nome (ou a inicial) batendo também, para não juntar sobrenomes curtos parecidos.
+        if (ta.Length > 1 && tb.Length > 1 && ta[0][0] == tb[0][0]
+            && Math.Min(ta[^1].Length, tb[^1].Length) >= 4 && DistanciaAteUm(ta[^1], tb[^1]))
             return 60;
 
         return 0;
