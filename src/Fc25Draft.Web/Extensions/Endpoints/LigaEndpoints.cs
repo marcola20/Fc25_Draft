@@ -22,6 +22,20 @@ public static class LigaEndpoints
         pub.MapGet("/ativas", async (ILigaPublicService svc, CancellationToken ct) =>
             Results.Ok(await svc.ListAtivasAsync(ct)));
 
+        // Elencos da liga de base atual, no formato de /api/teams/roster (teamName + jogadores[].nome): o
+        // extrator do Auto_PES21 corrige os nomes lidos no vídeo por eles (os times da base não têm elenco de clube).
+        pub.MapGet("/base/elencos", async (ILigaBaseService ligaBase, CancellationToken ct) =>
+        {
+            var atual = await ligaBase.GetAtualAsync(ct);
+            return Results.Ok((atual?.Times ?? []).Select(t => new
+            {
+                timeId = t.TimeId,
+                teamName = t.Time,
+                formacao = t.Formacao,
+                jogadores = t.Jogadores.Select(j => new { playerId = j.PlayerId, nome = j.Nome, papel = j.Papel, titular = j.Titular })
+            }));
+        });
+
         pub.MapGet("/{ligaId:guid}/classificacao", async (Guid ligaId, ILigaPublicService svc, CancellationToken ct) =>
             Results.Ok(await svc.GetClassificacaoAsync(ligaId, ct)));
 
