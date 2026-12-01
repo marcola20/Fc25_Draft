@@ -224,7 +224,8 @@ public class ArtesService : IArtesService
         }
 
         // Seleção da rodada: rodada de liga (Série A, Série B) com todos os jogos encerrados, o último depois de ligar.
-        var rodadas = await _db.LigaRodadas.AsNoTracking()
+        // A liga de base (só vitrine do draft) não gera arte.
+        var rodadas = await _db.LigaRodadas.AsNoTracking().SemBase()
             .Where(r => r.Liga.Tipo == TipoCompetition.Liga && r.Numero > 0 && r.Partidas.Any()  // -2 = playoff de acesso
                         && r.Partidas.All(p => p.Status == PartidaStatus.Encerrada)
                         && r.Partidas.Max(p => p.EncerradaEm) >= desde)
@@ -517,7 +518,7 @@ public class ArtesService : IArtesService
                 $"Aposentadoria · {p.Name}");
 
         // Hat-trick: 3+ gols (gol contra não conta) num jogo encerrado depois de ligar.
-        var hatTricks = await _db.LigaEventos.AsNoTracking()
+        var hatTricks = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.Tipo == TipoEvento.Gol && e.Partida.Status == PartidaStatus.Encerrada && e.Partida.EncerradaEm >= desde)
             .GroupBy(e => new { e.PartidaId, e.JogadorId })
             .Where(g => g.Count() >= 3)
@@ -535,7 +536,7 @@ public class ArtesService : IArtesService
         // Campeão: a entrada automática do Hall da Fama (a competição encerrou com campeão).
         var titulos = await _db.HallOfFame.AsNoTracking()
             .Where(h => h.LigaId != null && h.CriadoEm >= desde)
-            .Join(_db.Ligas, h => h.LigaId, l => l.LigaId, (h, l) => new { l.LigaId, l.Nome, h.TimeCampeao, l.Temporada, l.Divisao })
+            .Join(_db.Ligas.SemBase(), h => h.LigaId, l => l.LigaId, (h, l) => new { l.LigaId, l.Nome, h.TimeCampeao, l.Temporada, l.Divisao })
             .ToListAsync(ct);
         foreach (var t in titulos)
             Pedir(TipoPedidoArte.Campeao, $"campeao:{t.LigaId}", t.LigaId, $"Campeão · {t.Nome} · {t.TimeCampeao}");
