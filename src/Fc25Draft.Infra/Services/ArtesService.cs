@@ -38,12 +38,40 @@ public class ArtesService : IArtesService
 
     // ── Para o agente ────────────────────────────────────────────────────────
 
-    public async Task<IReadOnlyList<PedidoArteDto>> PendentesAsync(CancellationToken ct)
+    /// <summary>O nome de cada tipo na API (o mesmo do campo Tipo do pedido entregue).</summary>
+    public static readonly IReadOnlyDictionary<string, TipoPedidoArte[]> TiposPorNome = new Dictionary<string, TipoPedidoArte[]>
+    {
+        ["premio"] = [TipoPedidoArte.Premio],
+        ["contratacao"] = [TipoPedidoArte.Contratacao],
+        ["draft"] = [TipoPedidoArte.DraftEscolha],
+        ["draft-grupo"] = [TipoPedidoArte.DraftGrupo],
+        ["selecao"] = [TipoPedidoArte.SelecaoRodada],
+        ["aposentadoria"] = [TipoPedidoArte.Aposentadoria],
+        ["hattrick"] = [TipoPedidoArte.HatTrick],
+        ["campeao"] = [TipoPedidoArte.Campeao],
+        ["acesso"] = [TipoPedidoArte.Acesso],
+        ["artilharia"] = [TipoPedidoArte.Artilharia],
+        ["halldafama"] = [TipoPedidoArte.HallDaFama],
+        ["rodada"] = [TipoPedidoArte.Rodada]
+    };
+
+    /// <summary>Tipos que só vão para quem pede pelo nome: o Artista que já existia não sabe desenhar.</summary>
+    private static readonly TipoPedidoArte[] SoQuandoPedidos = [TipoPedidoArte.Rodada];
+
+    public async Task<IReadOnlyList<PedidoArteDto>> PendentesAsync(IReadOnlyCollection<string>? tipos, CancellationToken ct)
     {
         await ProcurarAsync(ct);
 
-        var pedidos = await _db.PedidosArte
-            .Where(p => p.Situacao == SituacaoPedidoArte.Pendente)
+        var filtro = tipos is { Count: > 0 }
+            ? tipos.SelectMany(t => TiposPorNome.GetValueOrDefault(t.Trim().ToLowerInvariant(), [])).Distinct().ToArray()
+            : null;
+        if (filtro is { Length: 0 }) return [];
+
+        var fila = _db.PedidosArte.Where(p => p.Situacao == SituacaoPedidoArte.Pendente);
+        fila = filtro is null
+            ? fila.Where(p => !SoQuandoPedidos.Contains(p.Tipo))
+            : fila.Where(p => filtro.Contains(p.Tipo));
+        var pedidos = await fila
             .OrderBy(p => p.CriadoEmUtc)
             .Take(10)
             .ToListAsync(ct);
@@ -69,12 +97,15 @@ public class ArtesService : IArtesService
                 TipoPedidoArte.Acesso => await MontarAcessoAsync(pedido, ct),
                 TipoPedidoArte.Artilharia => await MontarArtilhariaAsync(pedido, ct),
                 TipoPedidoArte.HallDaFama => await MontarHallDaFamaAsync(pedido, ct),
+                TipoPedidoArte.Rodada => await MontarRodadaAsync(pedido, ct),
                 _ => await MontarDraftAsync(pedido, ct)
             };
             if (dto is null)
             {
                 pedido.Situacao = SituacaoPedidoArte.Descartado;
-                pedido.Erro = "O prêmio ou a transferência não existe mais.";
+                pedido.Erro = pedido.Tipo == TipoPedidoArte.Rodada
+                    ? "A rodada não existe mais ou não tem jogo encerrado."
+                    : "O prêmio ou a transferência não existe mais.";
                 continue;
             }
 
@@ -210,6 +241,14 @@ public class ArtesService : IArtesService
             var chave = $"selecao:{r.RodadaId}";
             if (chaves.Contains(chave)) continue;
             novos.Add(Novo(TipoPedidoArte.SelecaoRodada, chave, r.RodadaId, $"Seleção da {r.Numero}ª rodada · {r.Liga}"));
+        }
+
+        // Resultados e classificação: a mesma rodada encerrada (não depende das notas).
+        foreach (var r in rodadas.OrderBy(r => r.Numero))
+        {
+            var chave = $"rodada:{r.RodadaId}";
+            if (chaves.Contains(chave)) continue;
+            novos.Add(Novo(TipoPedidoArte.Rodada, chave, r.RodadaId, $"Resultados e classificação da {r.Numero}ª rodada · {r.Liga}"));
         }
 
         await ProcurarMaisAsync(desde, chaves, novos, ct);
@@ -388,6 +427,76 @@ public class ArtesService : IArtesService
             new SelecaoArteDto(rodada.Liga, rodada.Numero, rodada.Temporada, jogadores,
                 SelecaoDaRodada.NomeDaFormacao(escolhidos.Select(e => e.Linha))));
     }
+
+    private async Task<PedidoArteDto?> MontarRodadaAsync(PedidoArte pedido, CancellationToken ct)
+    {
+        var rodada = await _db.LigaRodadas.AsNoTracking()
+            .Where(r => r.RodadaId == pedido.ReferenciaId)
+            .Select(r => new
+            {
+                r.Numero, r.LigaId, Liga = r.Liga.Nome, r.Liga.Temporada, r.Liga.Tipo, r.Liga.Divisao,
+                r.Liga.VagasDiretas, r.Liga.VagasPlayoff
+            })
+            .FirstOrDefaultAsync(ct);
+        if (rodada is null) return null;
+
+        var partidas = await _db.LigaPartidas.AsNoTracking()
+            .Where(p => p.RodadaId == pedido.ReferenciaId && p.Status == PartidaStatus.Encerrada)
+            .OrderBy(p => p.DataHora ?? p.EncerradaEm)
+            .Select(p => new
+            {
+                p.PartidaId, p.TimeCasaId, Casa = p.TimeCasa.TeamName, Fora = p.TimeFora.TeamName, p.GolsCasa, p.GolsFora,
+                p.IsWO, Penaltis = p.TemPenaltis && p.PenaltisVencedor != null ? p.PenaltisVencedor.TeamName : null
+            })
+            .ToListAsync(ct);
+        if (partidas.Count == 0) return null;
+
+        // Gol contra vem com o TimeId de quem foi beneficiado: fica do lado que ganhou o gol.
+        var ids = partidas.Select(p => p.PartidaId).ToList();
+        var gols = await _db.LigaEventos.AsNoTracking()
+            .Where(e => ids.Contains(e.PartidaId) && (e.Tipo == TipoEvento.Gol || e.Tipo == TipoEvento.GolContra))
+            .OrderBy(e => e.Minuto).ThenBy(e => e.CriadoEm)
+            .Select(e => new { e.PartidaId, e.TimeId, e.Minuto, e.Tipo, Nome = e.Jogador.Name })
+            .ToListAsync(ct);
+        var jogos = partidas.Select(p => new JogoRodadaArteDto(p.Casa, p.Fora, p.GolsCasa, p.GolsFora, p.IsWO, p.Penaltis,
+            gols.Where(g => g.PartidaId == p.PartidaId)
+                .Select(g => new GolRodadaArteDto(g.Nome, g.Minuto, g.TimeId == p.TimeCasaId ? "casa" : "fora",
+                    g.Tipo == TipoEvento.GolContra))
+                .ToList())).ToList();
+
+        // Tabela do site como está agora; diz até que rodada ela já conta.
+        var tabela = await new LigaPublicService(_db).GetClassificacaoAsync(rodada.LigaId, ct);
+        var regra = LigaRegraZonas.De(rodada.Tipo, rodada.Divisao, rodada.VagasDiretas, rodada.VagasPlayoff);
+        var linhas = tabela.Select(c => new LinhaTabelaArteDto(c.Posicao, c.TimeNome, c.Pontos, c.Jogos, c.Vitorias,
+                c.Empates, c.Derrotas, c.GolsPro, c.GolsContra, c.SaldoGols, c.PontosDescontados,
+                NomeDaZona(LigaZonas.Zona(regra, c.Posicao, tabela.Count))))
+            .ToList();
+        var zonas = LigaZonas.ZonasDaTabela(regra, tabela.Count)
+            .Select(z => new ZonaArteDto(NomeDaZona(z)!, LigaZonas.Rotulo(z)))
+            .ToList();
+
+        var numeros = await _db.LigaRodadas.AsNoTracking()
+            .Where(r => r.LigaId == rodada.LigaId && r.Numero > 0)
+            .Select(r => new { r.Numero, Jogou = r.Partidas.Any(p => p.Status == PartidaStatus.Encerrada) })
+            .ToListAsync(ct);
+        var ateRodada = numeros.Where(n => n.Jogou).Select(n => n.Numero).DefaultIfEmpty(rodada.Numero).Max();
+
+        var divisao = rodada.Divisao switch { Divisao.SerieA => "Série A", Divisao.SerieB => "Série B", _ => null };
+        var dto = new RodadaArteDto(rodada.Liga, divisao, rodada.Temporada, rodada.Numero, numeros.Count, jogos, linhas,
+            zonas, Math.Max(ateRodada, rodada.Numero));
+        return new PedidoArteDto(pedido.PedidoArteId, "rodada", pedido.Titulo, null, null, Rodada: dto);
+    }
+
+    private static string? NomeDaZona(ZonaClassificacao zona) => zona switch
+    {
+        ZonaClassificacao.Campeao => "campeao",
+        ZonaClassificacao.CampeaoComAcesso => "campeao-acesso",
+        ZonaClassificacao.AcessoDireto => "acesso",
+        ZonaClassificacao.PlayoffAcesso => "playoff-acesso",
+        ZonaClassificacao.PlayoffRebaixamento => "playoff-rebaixamento",
+        ZonaClassificacao.Rebaixamento => "rebaixamento",
+        _ => null
+    };
 
     // ── Aposentadoria, hat-trick, campeão, acesso e artilharia ───────────────
 

@@ -23,7 +23,12 @@ public enum TipoPedidoArte
     /// <summary>Artilheiro e garçom (top 3) de uma competição, quando os prêmios de estatística são pagos. ReferenciaId = LigaId.</summary>
     Artilharia = 11,
     /// <summary>Jogador que a organização colocou no Hall da Fama. ReferenciaId = HallDaFamaJogadorId.</summary>
-    HallDaFama = 12
+    HallDaFama = 12,
+    /// <summary>
+    /// Resultados e classificação de uma rodada de liga (Série A, Série B), quando todos os jogos dela encerram.
+    /// ReferenciaId = RodadaId. Só vai para o agente que pede por ele (<c>?tipos=rodada</c>): o Artista antigo não conhece.
+    /// </summary>
+    Rodada = 13
 }
 
 public enum SituacaoPedidoArte
@@ -47,8 +52,8 @@ public class PedidoArte
     public Guid PedidoArteId { get; set; }
 
     /// <summary>
-    /// "premio:{CandidatoId}", "transferencia:{TransferId}", "draft:{DraftId}:{escolha}", "draft:{DraftId}:4-8" ou
-    /// "selecao:{RodadaId}":
+    /// "premio:{CandidatoId}", "transferencia:{TransferId}", "draft:{DraftId}:{escolha}", "draft:{DraftId}:4-8",
+    /// "selecao:{RodadaId}" ou "rodada:{RodadaId}":
     /// o mesmo fato nunca gera dois pedidos.
     /// </summary>
     public string Chave { get; set; } = null!;

@@ -9,8 +9,12 @@ namespace Fc25Draft.Core.Interfaces;
 /// </summary>
 public interface IArtesService
 {
-    /// <summary>Procura fatos novos (se estiver ligado), põe na fila e devolve os pendentes com os dados prontos.</summary>
-    Task<IReadOnlyList<PedidoArteDto>> PendentesAsync(CancellationToken ct);
+    /// <summary>
+    /// Procura fatos novos (se estiver ligado), põe na fila e devolve os pendentes com os dados prontos.
+    /// <paramref name="tipos"/>: só esses tipos ("rodada", "selecao"...). Sem filtro, vão todos menos os que só saem
+    /// quando pedidos pelo nome (a arte "rodada"), para o agente que não os conhece não gastar as tentativas deles.
+    /// </summary>
+    Task<IReadOnlyList<PedidoArteDto>> PendentesAsync(IReadOnlyCollection<string>? tipos, CancellationToken ct);
 
     /// <summary>O agente terminou (ok) ou desistiu (erro) de um pedido.</summary>
     Task ConcluirAsync(Guid pedidoId, bool ok, string? erro, CancellationToken ct);

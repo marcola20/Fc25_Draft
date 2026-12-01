@@ -18,7 +18,8 @@ public record PedidoArteDto(
     ArtilhariaArteDto? Artilharia = null,
     HallDaFamaArteDto? HallDaFama = null,
     // Quantas vezes o admin mandou refazer: o agente desenha de novo mesmo já tendo mandado esse id.
-    int Refeito = 0);
+    int Refeito = 0,
+    RodadaArteDto? Rodada = null);
 
 public record PremioArteDto(
     string Sigla,         // "MVP"
@@ -107,6 +108,38 @@ public record AcessoArteDto(int Temporada, IReadOnlyList<TimeMovimentoDto> Sobem
 public record DestaqueEstatDto(int Posicao, string Nome, string? Clube, int Valor, int? Numero, string? FotoUrl);
 public record ArtilhariaArteDto(
     string Competicao, int? Temporada, IReadOnlyList<DestaqueEstatDto> Artilheiros, IReadOnlyList<DestaqueEstatDto> Garcons);
+
+/// <summary>
+/// Resultados e classificação de uma rodada (arte "rodada"). A tabela é a do site na hora da entrega:
+/// <paramref name="TabelaAteRodada"/> diz até que rodada ela já conta (maior que <paramref name="Rodada"/> se o
+/// agente buscou depois de jogos da rodada seguinte).
+/// </summary>
+public record RodadaArteDto(
+    string Competicao,    // "Brasileirão — Série A 2011"
+    string? Divisao,      // "Série A" | "Série B"
+    int? Temporada,
+    int Rodada,
+    int TotalRodadas,
+    IReadOnlyList<JogoRodadaArteDto> Jogos,
+    IReadOnlyList<LinhaTabelaArteDto> Tabela,
+    IReadOnlyList<ZonaArteDto> Zonas,     // legenda, de cima para baixo
+    int TabelaAteRodada);
+
+public record JogoRodadaArteDto(
+    string Casa, string Fora, int GolsCasa, int GolsFora,
+    bool WO, string? PenaltisVencedor,
+    IReadOnlyList<GolRodadaArteDto> Gols,
+    string? EscudoCasa = null, string? EscudoFora = null);   // relativo ao site: "/images/escudos/Botafogo.png"
+
+/// <param name="Lado">"casa" ou "fora": o lado que ganhou o gol (gol contra fica do lado beneficiado).</param>
+public record GolRodadaArteDto(string Nome, int? Minuto, string Lado, bool Contra);
+
+/// <param name="Zona">"campeao" | "campeao-acesso" | "acesso" | "playoff-acesso" | "playoff-rebaixamento" | "rebaixamento" | null</param>
+public record LinhaTabelaArteDto(
+    int Posicao, string Time, int Pontos, int Jogos, int Vitorias, int Empates, int Derrotas,
+    int GolsPro, int GolsContra, int Saldo, int PontosDescontados, string? Zona, string? Escudo = null);
+
+public record ZonaArteDto(string Zona, string Rotulo);
 
 /// <summary>O agente avisa o que aconteceu com o pedido.</summary>
 public record ConcluirPedidoArteRequest(bool Ok, string? Erro);
