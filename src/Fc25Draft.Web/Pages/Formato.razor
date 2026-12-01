@@ -26,6 +26,22 @@
         // aparece na data nova.
         _temporadaCalendario = await LigaService.GetCalendarioAtualAsync(CancellationToken.None);
         _calendario = _temporadaCalendario?.Datas ?? Array.Empty<DataDaTemporada>();
+
+        // As competições dessa temporada, para o dia de jogo abrir a página da liga certa.
+        if (_temporadaCalendario is { } cal)
+            _ligasDaTemporada = (await LigaService.ListAtivasAsync(CancellationToken.None))
+                .Where(l => l.Temporada == cal.Temporada)
+                .ToList();
+    }
+
+    private IReadOnlyList<LigaDto> _ligasDaTemporada = Array.Empty<LigaDto>();
+
+    // Série A/B pela divisão; Copa e Supercopa pelo tipo. Mercado e playoff de acesso ficam sem link.
+    private string? LinkDa(DataDaTemporada d)
+    {
+        if (!d.EhJogo || d.Tipo is not TipoCompetition tipo) return null;
+        var liga = _ligasDaTemporada.FirstOrDefault(l => l.Tipo == tipo && (tipo != TipoCompetition.Liga || l.Divisao == d.Divisao));
+        return liga is null ? null : $"/liga?liga={liga.LigaId}";
     }
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
@@ -89,6 +105,30 @@
             for (var mes = new DateTime(inicio.Year, inicio.Month, 1); mes <= fim; mes = mes.AddMonths(1))
                 yield return mes;
         }
+    }
+
+    // Um mês por vez: abre no mês de hoje se ele estiver na temporada, senão no primeiro; setas (ou
+    // arrastar o dedo para o lado, no celular) passam para os outros.
+    private int? _mesEscolhido;
+    private double _toqueX;
+
+    private int MesAtual(IReadOnlyList<DateTime> meses)
+    {
+        if (_mesEscolhido is int escolhido) return Math.Clamp(escolhido, 0, Math.Max(0, meses.Count - 1));
+        var hoje = Hoje;
+        var i = meses.ToList().FindIndex(m => m.Year == hoje.Year && m.Month == hoje.Month);
+        return i < 0 ? 0 : i;
+    }
+
+    private void Mudar(IReadOnlyList<DateTime> meses, int passo) =>
+        _mesEscolhido = Math.Clamp(MesAtual(meses) + passo, 0, Math.Max(0, meses.Count - 1));
+
+    private void Tocou(TouchEventArgs e) => _toqueX = e.ChangedTouches.FirstOrDefault()?.ClientX ?? 0;
+
+    private void Soltou(TouchEventArgs e, IReadOnlyList<DateTime> meses)
+    {
+        var dx = (e.ChangedTouches.FirstOrDefault()?.ClientX ?? _toqueX) - _toqueX;
+        if (Math.Abs(dx) > 50) Mudar(meses, dx < 0 ? 1 : -1);
     }
 
     private bool JanelaAberta(DateTime dia) => _calendario.Any(d =>
@@ -510,14 +550,36 @@
         @{
             var eventos = EventosPorDia;
             var hoje = Hoje;
+            var meses = Meses.ToList();
+            var atual = MesAtual(meses);
         }
         <div class="fmt-meses">
-            @foreach (var mes in Meses)
+            @if (meses.Count > 0)
             {
+                var mes = meses[atual];
                 var vazios = (int)mes.DayOfWeek;
                 var diasNoMes = DateTime.DaysInMonth(mes.Year, mes.Month);
-                <div class="fmt-mes">
-                    <div class="fmt-mes-titulo">@NomeDoMes(mes) <small>@mes.Year</small></div>
+                <div class="fmt-mes" @ontouchstart="Tocou" @ontouchend="e => Soltou(e, meses)">
+                    <div class="fmt-mes-titulo">
+                        <button type="button" class="fmt-mes-seta" title="Mês anterior" aria-label="Mês anterior"
+                                disabled="@(atual == 0)" @onclick="() => Mudar(meses, -1)">
+                            <Icone Nome="chevron-left" Tamanho="16" />
+                        </button>
+                        <span class="fmt-mes-nome">@NomeDoMes(mes) <small>@mes.Year</small></span>
+                        <button type="button" class="fmt-mes-seta" title="Próximo mês" aria-label="Próximo mês"
+                                disabled="@(atual == meses.Count - 1)" @onclick="() => Mudar(meses, 1)">
+                            <Icone Nome="chevron-right" Tamanho="16" />
+                        </button>
+                        <span class="fmt-mes-pontos">
+                            @for (var i = 0; i < meses.Count; i++)
+                            {
+                                var indice = i;
+                                <button type="button" class="fmt-mes-ponto @(i == atual ? "ativo" : "")"
+                                        title="@NomeDoMes(meses[i]) @meses[i].Year" aria-label="@NomeDoMes(meses[i]) @meses[i].Year"
+                                        @onclick="() => _mesEscolhido = indice"></button>
+                            }
+                        </span>
+                    </div>
                     <div class="fmt-mes-grade">
                         @foreach (var nome in DiasDaSemana)
                         {
@@ -535,11 +597,20 @@
                                 <span class="fmt-dia-num">@d</span>
                                 @foreach (var e in doDia)
                                 {
-                                    <div class="fmt-evento @Classe(e.Data)" title="@Dica(e)">
+                                    var link = LinkDa(e.Data);
+                                    var conteudo = (RenderFragment)(@<text>
                                         <span class="fmt-evento-titulo">@e.Titulo</span>
                                         <span class="fmt-evento-curto">@Curto(e.Data)</span>
                                         <span class="fmt-evento-detalhe">@(e.Detalhe is null ? "" : e.Detalhe + " · ")@e.Hora.ToString("HH'h'", Br)</span>
-                                    </div>
+                                    </text>);
+                                    @if (link is null)
+                                    {
+                                        <div class="fmt-evento @Classe(e.Data)" title="@Dica(e)">@conteudo</div>
+                                    }
+                                    else
+                                    {
+                                        <a class="fmt-evento fmt-evento-link @Classe(e.Data)" href="@link" title="@Dica(e) · abrir a competição">@conteudo</a>
+                                    }
                                 }
                             </div>
                         }
@@ -921,7 +992,10 @@
     }
 
     .fmt-mes-titulo {
-        padding: 0.625rem 0.875rem;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.5rem 0.875rem;
         font-size: 0.9375rem;
         font-weight: 500;
         color: var(--bs-emphasis-color);
@@ -929,6 +1003,38 @@
     }
 
     .fmt-mes-titulo small { font-weight: 400; color: var(--bs-tertiary-color); }
+
+    .fmt-mes-nome { min-width: 9.5rem; text-align: center; }
+
+    .fmt-mes-seta {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 2rem;
+        height: 2rem;
+        border: 1px solid var(--bs-border-color);
+        border-radius: 0.5rem;
+        background: var(--bs-body-bg);
+        color: var(--bs-body-color);
+    }
+
+    .fmt-mes-seta:hover:not(:disabled) { background: var(--bs-tertiary-bg); }
+    .fmt-mes-seta:disabled { opacity: 0.35; cursor: default; }
+
+    .fmt-mes-pontos { display: flex; gap: 0.375rem; margin-left: auto; }
+
+    .fmt-mes-ponto {
+        width: 0.5rem;
+        height: 0.5rem;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--bs-border-color);
+    }
+
+    .fmt-mes-ponto.ativo { width: 1.25rem; border-radius: 0.25rem; background: var(--cbfv-acento); }
+
+    .fmt-mes { touch-action: pan-y; }
 
     .fmt-mes-grade {
         display: grid;
@@ -985,6 +1091,10 @@
         line-height: 1.2;
         min-width: 0;
     }
+
+    a.fmt-evento-link { text-decoration: none; transition: background-color 0.12s ease; }
+    a.fmt-evento-link:hover { background: color-mix(in srgb, var(--cal-cor) 26%, transparent); }
+    a.fmt-evento-link:focus-visible { outline: 2px solid var(--cal-cor); outline-offset: 1px; }
 
     .fmt-evento-titulo,
     .fmt-evento-curto { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
