@@ -5,14 +5,23 @@
 #   $env:PROD_DATABASE_URL = "postgresql://usuario:senha@host:5432/banco"
 #   powershell -ExecutionPolicy Bypass -File .\scripts\db-copiar-prod.ps1
 #
+# Outro banco local no lugar do CBFV_DEVELOPMENT (ex.: o cbfv_teste, da configuração "teste" do launch.json):
+#   powershell -ExecutionPolicy Bypass -File .\scripts\db-copiar-prod.ps1 -Banco cbfv_teste
+#
 # A URL fica só na variável de ambiente desta sessão do terminal (não é salva em arquivo).
 #
 # Os comandos evitam aspas dentro de argumentos: o PowerShell 5.1 as remove ao chamar o docker.
 
+param(
+    # Banco local que é apagado e recriado com os dados de produção.
+    [ValidatePattern('^[A-Za-z0-9_]+$')]
+    [string]$Banco = 'CBFV_DEVELOPMENT'
+)
+
 $ErrorActionPreference = 'Stop'
 
 $container = 'cbfv-db'
-$banco = 'CBFV_DEVELOPMENT'
+$banco = $Banco
 $arquivoDump = '/tmp/prod.sql'
 
 function Falhar([string]$mensagem) {

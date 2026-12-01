@@ -40,6 +40,9 @@ que a liga usa no dia a dia. Publicado em https://cbfv-app.onrender.com.
    powershell -ExecutionPolicy Bypass -File .\scripts\db-copiar-prod.ps1
    ```
 
+   Com `-Banco cbfv_teste` a cópia vai para o banco da configuração "teste" do `.claude/launch.json`
+   em vez do `CBFV_DEVELOPMENT`.
+
 4. Rode o site (https://localhost:5001):
 
    ```bash
