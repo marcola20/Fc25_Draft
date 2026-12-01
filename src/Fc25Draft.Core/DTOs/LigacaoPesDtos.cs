@@ -76,10 +76,12 @@ public record LugarPesDto(
 
 public record ReservaPesDto(int PlayerId, string Nome, int? PesId);
 
-/// <summary>Um jogador citado numa função ou instrução, com o ID do PES (nulo = sem ligação).</summary>
-public record JogadorPesRefDto(int PlayerId, int? PesId);
+/// <summary>Um jogador citado numa função ou instrução, com o ID do PES (nulo = sem ligação).
+/// MelhorNaFuncao = o técnico deixou "Melhor na função" e o site escolheu esse titular (ver MelhorNaFuncao).</summary>
+public record JogadorPesRefDto(int PlayerId, int? PesId, bool MelhorNaFuncao = false);
 
-/// <summary>Funções especiais da escalação. Nulo = "Melhor na função" (o jogo escolhe).</summary>
+/// <summary>Funções especiais da escalação. "Melhor na função" vem preenchido com o titular que o site escolheu;
+/// nulo só quando não há titular com atributos do PES para escolher (aí o jogo escolhe).</summary>
 public record FuncoesPesDto(
     JogadorPesRefDto? Capitao,
     JogadorPesRefDto? FaltaCurta1,

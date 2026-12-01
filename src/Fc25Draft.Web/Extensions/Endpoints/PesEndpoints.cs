@@ -67,6 +67,9 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                                 s.PlayerId,
                                 Jogador = s.Player == null ? null : s.Player.Name,
                                 PositionId = s.Player == null ? (short)0 : s.Player.PositionId,
+                                Overall = s.Player == null ? 0 : s.Player.Overall,
+                                Idade = s.Player == null ? null : s.Player.Age,
+                                Atributos = s.Player == null ? null : s.Player.Atributos,
                                 PesId = s.Player == null || s.Player.Atributos == null ? null : s.Player.Atributos.PesId
                             })
                             .ToList()
@@ -84,7 +87,17 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                     .Where(a => citados.Contains(a.PlayerId))
                     .Select(a => new { a.PlayerId, a.PesId })
                     .ToDictionaryAsync(a => a.PlayerId, a => a.PesId, ct);
+                foreach (var s in ativas.SelectMany(l => l.Lugares).Where(s => s.PlayerId != null))
+                    pesDe.TryAdd(s.PlayerId!.Value, s.PesId);
                 JogadorPesRefDto? Ref(int? id) => id is { } v ? new JogadorPesRefDto(v, pesDe.GetValueOrDefault(v)) : null;
+
+                // "Melhor na função": o site escolhe o titular (MelhorNaFuncao) e o editor grava esse no jogo.
+                string[] ordemFuncoes =
+                {
+                    MelhorNaFuncao.Capitao, MelhorNaFuncao.FaltaCurta1, MelhorNaFuncao.FaltaCurta2, MelhorNaFuncao.FaltaLonga,
+                    MelhorNaFuncao.Penaltis, MelhorNaFuncao.EscanteioEsquerdo, MelhorNaFuncao.EscanteioDireito,
+                    MelhorNaFuncao.Ataque1, MelhorNaFuncao.Ataque2, MelhorNaFuncao.Ataque3
+                };
 
                 var catalogo = LineupTemplateCatalog.Atual;
                 var posicoes = catalogo.Posicoes.ToDictionary(p => p.Codigo, StringComparer.OrdinalIgnoreCase);
@@ -100,6 +113,19 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         .Posicionar(titulares.Select((s, i) => (s.PlayerId ?? -1 - i, (string?)s.SlotCode, (int)s.PositionId)), mandante: true)
                         .GroupBy(p => p.JogadorId)
                         .ToDictionary(g => g.Key, g => g.First());
+                    FuncoesPesDto Funcoes(int?[] doSite, List<MelhorNaFuncao.Candidato> candidatos)
+                    {
+                        var (f, escolhidas) = MelhorNaFuncao.Completar(
+                            ordemFuncoes.Select((nome, k) => (nome, doSite[k])).ToDictionary(x => x.nome, x => x.Item2),
+                            candidatos);
+                        JogadorPesRefDto? R(string nome) => Ref(f[nome]) is { } r
+                            ? r with { MelhorNaFuncao = escolhidas.Contains(nome) }
+                            : null;
+                        return new FuncoesPesDto(R(ordemFuncoes[0]), R(ordemFuncoes[1]), R(ordemFuncoes[2]), R(ordemFuncoes[3]),
+                            R(ordemFuncoes[4]), R(ordemFuncoes[5]), R(ordemFuncoes[6]), R(ordemFuncoes[7]), R(ordemFuncoes[8]),
+                            R(ordemFuncoes[9]));
+                    }
+
                     return new EscalacaoPesDto(
                         l.Time,
                         l.Formation,
@@ -118,9 +144,10 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                             .Select(s => new ReservaPesDto(s.PlayerId!.Value, s.Jogador ?? "", s.PesId))
                             .ToList(),
                         l.AutoSubstitution,
-                        new FuncoesPesDto(Ref(l.Funcoes[0]), Ref(l.Funcoes[1]), Ref(l.Funcoes[2]), Ref(l.Funcoes[3]),
-                            Ref(l.Funcoes[4]), Ref(l.Funcoes[5]), Ref(l.Funcoes[6]), Ref(l.Funcoes[7]), Ref(l.Funcoes[8]),
-                            Ref(l.Funcoes[9])),
+                        Funcoes(l.Funcoes, titulares
+                            .Where(s => s.PlayerId != null)
+                            .Select(s => new MelhorNaFuncao.Candidato(s.PlayerId!.Value, s.PositionId, s.Overall, s.Idade, s.Atributos))
+                            .ToList()),
                         new InstrucoesPesDto(
                             l.Of?.OffensiveStyle, l.Of?.Playmaker, l.Of?.AttackArea, l.Of?.Positioning, l.Of?.SupportRange,
                             l.De?.DefensiveStyle, l.De?.ContainmentArea, l.De?.Pressure, l.De?.DefensiveLine, l.De?.Density,
