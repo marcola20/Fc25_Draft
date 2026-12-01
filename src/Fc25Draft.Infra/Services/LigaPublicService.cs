@@ -1741,9 +1741,9 @@ public class LigaPublicService : ILigaPublicService
             .Select(g => (g.AssistenteId!.Value, g.AssistenteNome ?? "?", g.TimeId)), nomes);
 
         // Melhor nota: média de quem jogou ao menos metade dos jogos de quem mais jogou (evita a nota de um
-        // jogo só no meio da temporada); aparece já desde a 1ª rodada.
+        // jogo só); aparece já desde a 1ª rodada, e na 2ª só quem jogou as duas. Só jogos encerrados.
         var notasTemporada = await _db.LigaNotasJogadores.AsNoTracking()
-            .Where(n => ativaIds.Contains(n.Partida.Rodada.LigaId))
+            .Where(n => ativaIds.Contains(n.Partida.Rodada.LigaId) && n.Partida.Status == PartidaStatus.Encerrada)
             .Select(n => new { n.JogadorId, n.Jogador.Name, n.TimeId, n.Nota, Quando = n.Partida.EncerradaEm ?? n.Partida.IniciadaEm })
             .ToListAsync(ct);
         var medias = notasTemporada
@@ -1753,11 +1753,13 @@ public class LigaPublicService : ILigaPublicService
                 Math.Round(g.Average(n => n.Nota), 2), g.Count()))
             .ToList();
         var maisJogos = medias.Count == 0 ? 0 : medias.Max(m => m.Jogos);
-        var minimoJogos = Math.Max(1, (int)Math.Ceiling(maisJogos / 2.0));
+        var minimoJogos = maisJogos <= 2 ? maisJogos : (int)Math.Ceiling(maisJogos / 2.0);
         var melhorNota = medias
             .Where(m => m.Jogos >= minimoJogos)
             .OrderByDescending(m => m.Media)
             .ThenByDescending(m => m.Jogos)
+            .ThenBy(m => m.Nome, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(m => m.JogadorId)
             .FirstOrDefault();
 
         // Paredão: goleiro com mais clean sheets nas competições da temporada.
