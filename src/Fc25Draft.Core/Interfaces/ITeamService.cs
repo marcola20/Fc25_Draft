@@ -5,7 +5,8 @@ namespace Fc25Draft.Core.Interfaces;
 
 public interface ITeamService
 {
-    Task<(IReadOnlyList<Team> items, int total)> SearchAsync(string? q, int page, int pageSize);
+    /// <param name="incluirBase">Inclui os times da liga de base (por padrão ficam fora).</param>
+    Task<(IReadOnlyList<Team> items, int total)> SearchAsync(string? q, int page, int pageSize, bool incluirBase = false);
     Task<Team?> GetAsync(Guid id);
     Task<Guid> CreateAsync(TeamCreateDto dto);
     Task UpdateAsync(Guid id, TeamUpdateDto dto);

@@ -26,7 +26,8 @@ public class ResumoRodadaService : IResumoRodadaService
 
     public async Task<IReadOnlyList<ResumoRodadaOpcaoDto>> RodadasAsync(int quantas, CancellationToken ct)
     {
-        var rodadas = await _db.LigaRodadas.AsNoTracking()
+        // Liga de base fica fora do resumo (só vitrine do draft).
+        var rodadas = await _db.LigaRodadas.AsNoTracking().SemBase()
             .Where(r => r.Partidas.Any(p => p.EncerradaEm != null || p.IniciadaEm != null))
             .Select(r => new
             {
@@ -175,7 +176,7 @@ public class ResumoRodadaService : IResumoRodadaService
     {
         if (daRodada is not DateTime referencia) return null;
 
-        var proxima = await _db.LigaRodadas.AsNoTracking()
+        var proxima = await _db.LigaRodadas.AsNoTracking().SemBase()
             .Where(r => r.DataHora != null && r.DataHora > referencia && r.Partidas.Any())
             .OrderBy(r => r.DataHora)
             .Select(r => new { r.Numero, r.Desempate, r.DataHora, r.Liga.Tipo, r.Liga.Divisao })

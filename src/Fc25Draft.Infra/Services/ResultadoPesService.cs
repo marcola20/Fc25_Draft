@@ -87,7 +87,8 @@ public partial class ResultadoPesService : IResultadoPesService
     {
         var playoffs = await _db.LigaPartidas.AsNoTracking()
             .Where(p => p.Rodada.Numero == NumeroPlayoffAcesso && p.Rodada.Liga.Tipo == TipoCompetition.Liga
-                        && !_db.Ligas.Any(l => l.Tipo == TipoCompetition.Liga && l.Temporada == p.Rodada.Liga.Temporada + 1))
+                        && !_db.Ligas.Any(l => l.Tipo == TipoCompetition.Liga && l.Divisao != Divisao.Base
+                                               && l.Temporada == p.Rodada.Liga.Temporada + 1))
             .Select(p => new { Casa = p.TimeCasa.TeamName, Fora = p.TimeFora.TeamName })
             .ToListAsync(ct);
         return playoffs.Any(p => NomesPes.MesmoTime(r.Fora!.Time!, p.Casa) && NomesPes.MesmoTime(r.Casa!.Time!, p.Fora));
@@ -176,7 +177,8 @@ public partial class ResultadoPesService : IResultadoPesService
         var nome = NomesPes.Normalizar(video);
         if (nome.Contains("supercopa")) return CompeticaoDoVideo.Supercopa;
         if (nome.Contains("copa")) return CompeticaoDoVideo.Copa;
-        if (nome.Contains("serie") || nome.Contains("brasileirao")) return CompeticaoDoVideo.Liga;
+        if (nome.Contains("serie") || nome.Contains("brasileirao") || nome.Contains("liga de base"))
+            return CompeticaoDoVideo.Liga;
         return CompeticaoDoVideo.Qualquer;
     }
 
@@ -227,6 +229,7 @@ public partial class ResultadoPesService : IResultadoPesService
             null or "" => null,
             "A" => Divisao.SerieA,
             "B" => Divisao.SerieB,
+            "BASE" => Divisao.Base,
             _ => throw new ResultadoPesException(ResultadoPesErro.Invalido, $"Série inválida: \"{r.Serie}\".")
         };
 
@@ -251,7 +254,7 @@ public partial class ResultadoPesService : IResultadoPesService
                 .Where(p => p.TimeCasaId == mandante && p.TimeForaId == visitante
                             && (p.Rodada.Liga.Status != LigaStatus.Encerrada
                                 || (p.Rodada.Numero == NumeroPlayoffAcesso
-                                    && !_db.Ligas.Any(l => l.Tipo == TipoCompetition.Liga
+                                    && !_db.Ligas.Any(l => l.Tipo == TipoCompetition.Liga && l.Divisao != Divisao.Base
                                                            && l.Temporada == p.Rodada.Liga.Temporada + 1))))
                 .Select(p => new { p.PartidaId, p.Status, p.Rodada.Numero, p.Rodada.Desempate, DataHora = p.DataHora ?? p.Rodada.DataHora, p.Rodada.Liga.Nome, p.Rodada.Liga.Tipo, p.Rodada.Liga.Divisao })
                 .ToListAsync(ct);
@@ -301,7 +304,7 @@ public partial class ResultadoPesService : IResultadoPesService
 
         var candidatos = await Buscar(casaId, foraId);
         var jogo = $"{r.Casa.Time} x {r.Fora!.Time}";
-        var ondeSerie = divisao is null ? "" : $" (Série {r.Serie!.Trim().ToUpperInvariant()})";
+        var ondeSerie = divisao is null ? "" : $" ({LigaLabels.DivisaoNome(divisao.Value)})";
 
         if (candidatos.Count == 0)
         {
@@ -921,11 +924,15 @@ public partial class ResultadoPesService : IResultadoPesService
     /// <summary>
     /// Quem pode ser do time naquele jogo: o elenco atual e quem já atuou pelo time nesta
     /// competição (o PES grava jogo antigo com o elenco da época; o jogador pode ter saído).
+    /// Na liga de base o elenco é o da competição (<see cref="LigaBaseJogador"/>): os jogadores
+    /// continuam sem clube no site.
     /// </summary>
     private async Task<List<NomesPes.Candidato>> CandidatosAsync(Guid timeId, Guid ligaId, CancellationToken ct)
     {
         var ids = new HashSet<int>(await _db.TeamRosters.AsNoTracking()
             .Where(x => x.TeamId == timeId).Select(x => x.PlayerId).ToListAsync(ct));
+        ids.UnionWith(await _db.LigaBaseJogadores.AsNoTracking()
+            .Where(x => x.TimeId == timeId && x.LigaId == ligaId).Select(x => x.PlayerId).ToListAsync(ct));
 
         var eventos = await _db.LigaEventos.AsNoTracking()
             .Where(e => e.TimeId == timeId && e.Partida.Rodada.LigaId == ligaId)

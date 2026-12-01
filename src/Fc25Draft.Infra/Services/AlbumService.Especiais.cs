@@ -479,7 +479,7 @@ public partial class AlbumService
     private async Task<List<CampeaoCandidatoDto>> CampeoesDoHallDaFamaAsync(CancellationToken ct)
     {
         var titulos = await _db.HallOfFame.AsNoTracking()
-            .Where(h => h.Tipo == TipoCompetition.Liga || h.Tipo == TipoCompetition.Copa)
+            .Where(h => (h.Tipo == TipoCompetition.Liga || h.Tipo == TipoCompetition.Copa) && h.Divisao != Divisao.Base)
             .ToListAsync(ct);
         var nomes = titulos.Select(t => t.TimeCampeao.Trim().ToLower()).Distinct().ToList();
         var times = (await _db.Teams.AsNoTracking()

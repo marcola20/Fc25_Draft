@@ -112,7 +112,8 @@ public class PicksDoDraftService : IPicksDoDraftService
     /// <summary>Todas as picks do draft da temporada, com o dono, a posição (depois da loteria) e a proteção.</summary>
     public static async Task<IReadOnlyList<PickDoDraftDto>> PicksAsync(DraftDbContext db, int temporada, CancellationToken ct)
     {
-        var times = await db.LigaTimes.AsNoTracking()
+        // Os times da liga de base não têm pick.
+        var times = await db.LigaTimes.AsNoTracking().SemBase()
             .Where(t => t.Liga.Temporada == temporada && t.Liga.Tipo == TipoCompetition.Liga)
             .Select(t => new { t.TimeId, t.Time.TeamName })
             .Distinct()

@@ -33,9 +33,10 @@ public class MosaicoService : IMosaicoService
 
     public async Task<IReadOnlyList<MosaicoCompeticaoOpcaoDto>> OpcoesAsync(CancellationToken ct)
     {
-        var temporada = await _db.Ligas.AsNoTracking().MaxAsync(l => l.Temporada, ct);
+        // Liga de base fica fora do mosaico (só vitrine do draft).
+        var temporada = await _db.Ligas.AsNoTracking().SemBase().MaxAsync(l => l.Temporada, ct);
 
-        var ligas = await _db.Ligas.AsNoTracking()
+        var ligas = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada == temporada)
             .Select(l => new
             {

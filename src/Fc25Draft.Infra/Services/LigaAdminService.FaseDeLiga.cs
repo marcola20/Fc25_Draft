@@ -2,6 +2,7 @@ using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
 using Fc25Draft.Core.Enums;
 using Fc25Draft.Core.Utilities;
+using Fc25Draft.Infra.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fc25Draft.Infra.Services;
@@ -206,13 +207,14 @@ public partial class LigaAdminService
     {
         if (copa.Temporada is not int temporada) return new List<CopaRankingTimeDto>();
 
-        var times = await _db.LigaTimes.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft): nem time no sorteio nem tabela anterior.
+        var times = await _db.LigaTimes.AsNoTracking().SemBase()
             .Where(t => t.Liga.Temporada == temporada && t.Liga.Tipo == TipoCompetition.Liga)
             .Select(t => new { t.TimeId, t.Time.TeamName })
             .Distinct()
             .ToListAsync(ct);
 
-        var anteriores = await _db.Ligas.AsNoTracking().Where(l => l.Temporada == temporada - 1).ToListAsync(ct);
+        var anteriores = await _db.Ligas.AsNoTracking().SemBase().Where(l => l.Temporada == temporada - 1).ToListAsync(ct);
 
         // Posição geral: a Série A inteira, depois a Série B.
         var geral = new Dictionary<Guid, (int Posicao, string Origem)>();

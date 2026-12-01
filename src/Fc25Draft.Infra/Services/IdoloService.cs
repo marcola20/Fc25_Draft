@@ -213,11 +213,12 @@ public class IdoloService : IIdoloService
     /// </summary>
     private async Task<List<Idolos.Estatistica>> EstatisticasAsync(CancellationToken ct)
     {
-        var titulares = await _db.LigaEscalacoes.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft): não conta para ídolo.
+        var titulares = await _db.LigaEscalacoes.AsNoTracking().SemBase()
             .Where(e => e.Titular)
             .Select(e => new { e.JogadorId, e.TimeId, e.PartidaId, e.Partida.Rodada.LigaId })
             .ToListAsync(ct);
-        var entraram = await _db.LigaEventos.AsNoTracking()
+        var entraram = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.Tipo == TipoEvento.Substituicao)
             .Select(e => new { e.JogadorId, e.TimeId, e.PartidaId, e.Partida.Rodada.LigaId })
             .ToListAsync(ct);
@@ -230,7 +231,7 @@ public class IdoloService : IIdoloService
             if (!ligasComContagem.Contains(a.LigaId))
                 jogos[(a.JogadorId, a.TimeId, a.LigaId)] = jogos.GetValueOrDefault((a.JogadorId, a.TimeId, a.LigaId)) + a.Jogos;
 
-        var gols = await _db.LigaEventos.AsNoTracking()
+        var gols = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.Tipo == TipoEvento.Gol)
             .Select(e => new { e.JogadorId, e.AssistenteId, e.TimeId, e.Partida.Rodada.LigaId })
             .ToListAsync(ct);
@@ -238,7 +239,7 @@ public class IdoloService : IIdoloService
         var assistPor = gols.Where(g => g.AssistenteId != null)
             .GroupBy(g => (g.AssistenteId!.Value, g.TimeId, g.LigaId)).ToDictionary(g => g.Key, g => g.Count());
 
-        var notas = (await _db.LigaNotasJogadores.AsNoTracking()
+        var notas = (await _db.LigaNotasJogadores.AsNoTracking().SemBase()
                 .GroupBy(n => new { n.JogadorId, n.TimeId, n.Partida.Rodada.LigaId })
                 .Select(g => new { g.Key.JogadorId, g.Key.TimeId, g.Key.LigaId, Media = g.Average(n => n.Nota), Jogos = g.Count() })
                 .ToListAsync(ct))
@@ -258,7 +259,8 @@ public class IdoloService : IIdoloService
     private async Task<List<Idolos.Titulo>> TitulosAsync(CancellationToken ct)
     {
         var edicoes = (await _ligas.ListEdicoesAsync(ct))
-            .Where(e => e.CampeaoTimeId != null && e.Tipo is TipoCompetition.Liga or TipoCompetition.Copa)
+            .Where(e => e.CampeaoTimeId != null && e.Tipo is TipoCompetition.Liga or TipoCompetition.Copa
+                        && e.Divisao != Divisao.Base)
             .ToList();
         if (edicoes.Count == 0) return new List<Idolos.Titulo>();
 

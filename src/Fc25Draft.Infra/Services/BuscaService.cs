@@ -30,7 +30,7 @@ public class BuscaService : IBuscaService
             .ToListAsync(ct);
 
         var times = await _db.Teams.AsNoTracking()
-            .Where(t => !t.IsAdmin)
+            .Where(t => !t.IsAdmin && !t.EhBase) // times da liga de base ficam fora da busca
             .Select(t => new BuscaTimeDto(t.TeamId, t.TeamName, t.OwnerName))
             .ToListAsync(ct);
 

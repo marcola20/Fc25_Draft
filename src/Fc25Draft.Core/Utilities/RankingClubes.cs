@@ -30,15 +30,19 @@ public static class RankingClubesCriterios
     public const int PosicaoSerieA = 2;
     public const int PosicaoSerieB = 1;
 
+    // Liga de base não vale nada no ranking (só vitrine do draft).
     public static int Titulo(TipoCompetition tipo, Divisao? divisao) => tipo switch
     {
         TipoCompetition.Copa => TituloCopa,
         TipoCompetition.Supercopa => TituloSupercopa,
+        _ when divisao == Divisao.Base => 0,
         _ => divisao == Divisao.SerieB ? TituloSerieB : TituloSerieA
     };
 
     public static int Posicao(Divisao? divisao, int posicao, int totalTimes) =>
-        Math.Max(0, totalTimes - posicao + 1) * (divisao == Divisao.SerieB ? PosicaoSerieB : PosicaoSerieA);
+        divisao == Divisao.Base
+            ? 0
+            : Math.Max(0, totalTimes - posicao + 1) * (divisao == Divisao.SerieB ? PosicaoSerieB : PosicaoSerieA);
 }
 
 public record RankingPartidaInput(Guid CasaId, Guid ForaId, int GolsCasa, int GolsFora);
@@ -70,6 +74,7 @@ public static class RankingClubes
 
         foreach (var t in titulos)
         {
+            if (t.Tipo == TipoCompetition.Liga && t.Divisao == Divisao.Base) continue; // liga de base não conta
             var a = De(t.TimeId);
             a.PontosTitulos += RankingClubesCriterios.Titulo(t.Tipo, t.Divisao);
             switch (t.Tipo)
@@ -90,6 +95,7 @@ public static class RankingClubes
 
         foreach (var p in posicoes)
         {
+            if (p.Divisao == Divisao.Base) continue; // liga de base não conta (nem como Série A)
             var a = De(p.TimeId);
             a.PontosPosicao += RankingClubesCriterios.Posicao(p.Divisao, p.Posicao, p.TotalTimes);
             if (p.Divisao != Divisao.SerieB && (a.MelhorPosicaoSerieA is null || p.Posicao < a.MelhorPosicaoSerieA))

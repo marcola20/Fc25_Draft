@@ -15,12 +15,13 @@ public class TeamService : ITeamService
         _db = db;
     }
 
-    public async Task<(IReadOnlyList<Team> items, int total)> SearchAsync(string? q, int page, int pageSize)
+    public async Task<(IReadOnlyList<Team> items, int total)> SearchAsync(string? q, int page, int pageSize, bool incluirBase = false)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
-        var query = _db.Teams.AsQueryable();
+        // Times da liga de base só aparecem quando pedidos (tela da liga no admin).
+        var query = incluirBase ? _db.Teams.AsQueryable() : _db.Teams.SemBase();
 
         if (!string.IsNullOrWhiteSpace(q))
         {

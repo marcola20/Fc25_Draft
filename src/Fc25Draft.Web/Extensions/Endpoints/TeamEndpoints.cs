@@ -31,7 +31,8 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 var currentPage = page < 1 ? 1 : page;
                 var currentPageSize = pageSize < 1 ? 10 : Math.Min(pageSize, 100);
 
-                var query = db.Teams.AsNoTracking();
+                // Times da liga de base ficam fora das listas de times (só vitrine do draft).
+                var query = db.Teams.AsNoTracking().SemBase();
 
                 if (!string.IsNullOrWhiteSpace(q))
                 {
@@ -65,6 +66,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 var veCaixa = httpContext.User.IsInRole("AdminPrincipal");
                 var items = await db.Teams
                     .AsNoTracking()
+                    .SemBase()
                     .OrderBy(t => t.TeamName)
                     .Select(t => new TeamBudgetDto(
                         t.TeamId,
@@ -143,6 +145,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             {
                 var roster = await db.Teams
                     .AsNoTracking()
+                    .SemBase()
                     .OrderBy(t => t.TeamName)
                     .Select(t => new TeamRosterDto(
                         t.TeamId,
@@ -504,6 +507,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             {
                 var roster = await db.Teams
                     .AsNoTracking()
+                    .SemBase()
                     .OrderBy(t => t.TeamName)
                     .Select(t => new
                     {

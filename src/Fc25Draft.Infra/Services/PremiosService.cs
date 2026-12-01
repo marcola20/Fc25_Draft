@@ -675,7 +675,8 @@ public class PremiosService : IPremiosService
     /// <summary>Os números da temporada: Liga e Copa (a Supercopa com o ano dela abre a temporada seguinte).</summary>
     private async Task<Numeros> NumerosAsync(int temporada, CancellationToken ct, bool comAnterior = true)
     {
-        var partidas = await _db.LigaPartidas.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft).
+        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Rodada.Liga.Temporada == temporada && p.Rodada.Liga.Tipo != TipoCompetition.Supercopa
                         && (p.Status == PartidaStatus.Encerrada || p.EncerradaEm != null) && !p.IsWO)
             .Select(p => new { p.PartidaId, p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora, Quando = p.EncerradaEm ?? p.Rodada.DataHora })
@@ -750,21 +751,21 @@ public class PremiosService : IPremiosService
             })
             .ToDictionary(l => l.PlayerId);
 
-        // Estreantes: nenhuma nota nem escalação em temporada anterior.
-        var jaJogaram = (await _db.LigaNotasJogadores.AsNoTracking()
+        // Estreantes: nenhuma nota nem escalação em temporada anterior (a liga de base não conta).
+        var jaJogaram = (await _db.LigaNotasJogadores.AsNoTracking().SemBase()
                 .Where(n => n.Partida.Rodada.Liga.Temporada < temporada)
                 .Select(n => n.JogadorId)
-                .Union(_db.LigaEscalacoes.AsNoTracking()
+                .Union(_db.LigaEscalacoes.AsNoTracking().SemBase()
                     .Where(e => e.Partida.Rodada.Liga.Temporada < temporada)
                     .Select(e => e.JogadorId))
-                .Union(_db.LigaEventos.AsNoTracking()
+                .Union(_db.LigaEventos.AsNoTracking().SemBase()
                     .Where(e => e.Partida.Rodada.Liga.Temporada < temporada && e.Tipo == TipoEvento.Gol)
                     .Select(e => e.JogadorId))
-                .Union(_db.LigaEventos.AsNoTracking()
+                .Union(_db.LigaEventos.AsNoTracking().SemBase()
                     .Where(e => e.Partida.Rodada.Liga.Temporada < temporada && e.Tipo == TipoEvento.Gol && e.AssistenteId != null)
                     .Select(e => e.AssistenteId!.Value))
                 .Union(_db.JogosAnotados.AsNoTracking()
-                    .Where(j => j.Liga.Temporada < temporada && j.Jogos > 0)
+                    .Where(j => j.Liga.Temporada < temporada && j.Liga.Divisao != Divisao.Base && j.Jogos > 0)
                     .Select(j => j.JogadorId))
                 .ToListAsync(ct))
             .ToHashSet();
@@ -905,7 +906,7 @@ public class PremiosService : IPremiosService
     /// <summary>Os treinadores dos clubes que melhor terminaram a temporada (Série A primeiro).</summary>
     private async Task<IReadOnlyList<PremioCandidato>> SugerirTreinadoresAsync(int temporada, int quantos, CancellationToken ct)
     {
-        var tabela = await _db.LigaClassificacoes.AsNoTracking()
+        var tabela = await _db.LigaClassificacoes.AsNoTracking().SemBase()
             .Where(c => c.Liga.Temporada == temporada && c.Liga.Tipo == TipoCompetition.Liga)
             .Select(c => new { c.TimeId, c.Posicao, c.Pontos, c.Jogos, c.Liga.Tipo, c.Liga.Divisao })
             .ToListAsync(ct);

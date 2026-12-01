@@ -90,7 +90,7 @@ public class ComissaoService : IComissaoService
     /// <summary>Temporada em andamento (a da Série A mais recente que já começou) e quando ela começou.</summary>
     public static async Task<(int? Temporada, DateTime? Inicio)> TemporadaAtualAsync(DraftDbContext db, DateTime agoraBrasilia, CancellationToken ct)
     {
-        var liga = await db.Ligas.AsNoTracking()
+        var liga = await db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Tipo == TipoCompetition.Liga && l.DataInicio <= agoraBrasilia)
             .OrderByDescending(l => l.DataInicio)
             .Select(l => new { l.Temporada, l.DataInicio })

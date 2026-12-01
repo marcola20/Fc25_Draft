@@ -69,7 +69,7 @@ public class PremiosEstatisticaService : IPremiosEstatisticaService
                         d.TimeId, d.TimeNome, d.Valor, d.Repasse, d.OverParaPlayerId, d.OverParaNome, d.OverAplicadoEm is not null, d.NoSave))
                     .ToList());
 
-        var premiavel = liga.Tipo is TipoCompetition.Liga or TipoCompetition.Copa;
+        var premiavel = (liga.Tipo is TipoCompetition.Liga or TipoCompetition.Copa) && liga.Divisao != Divisao.Base;
         var linhas = premiavel ? await CalcularAsync(liga, ct) : Array.Empty<PremioEstatisticaLinhaDto>();
         string? impedimento = !premiavel ? "Só a Série A, a Série B e a Copa têm prêmio de estatística."
             : liga.Temporada is null ? "A competição não tem temporada definida."

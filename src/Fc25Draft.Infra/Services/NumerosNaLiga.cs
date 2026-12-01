@@ -13,7 +13,8 @@ internal static class NumerosNaLiga
     {
         if (ids.Count == 0) return new();
 
-        var golsEAssist = await db.LigaEventos.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft).
+        var golsEAssist = await db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.Tipo == TipoEvento.Gol && (ids.Contains(e.JogadorId) || (e.AssistenteId != null && ids.Contains(e.AssistenteId.Value))))
             .Select(e => new { e.JogadorId, e.AssistenteId })
             .ToListAsync(ct);
@@ -21,11 +22,11 @@ internal static class NumerosNaLiga
         var assist = golsEAssist.Where(e => e.AssistenteId != null).GroupBy(e => e.AssistenteId!.Value).ToDictionary(g => g.Key, g => g.Count());
 
         // Jogos: começou como titular ou ganhou nota do PES (quem entrou do banco também tem nota).
-        var titular = await db.LigaEscalacoes.AsNoTracking()
+        var titular = await db.LigaEscalacoes.AsNoTracking().SemBase()
             .Where(e => ids.Contains(e.JogadorId) && e.Titular)
             .Select(e => new { e.JogadorId, e.PartidaId })
             .ToListAsync(ct);
-        var comNota = await db.LigaNotasJogadores.AsNoTracking()
+        var comNota = await db.LigaNotasJogadores.AsNoTracking().SemBase()
             .Where(n => ids.Contains(n.JogadorId))
             .Select(n => new { n.JogadorId, n.PartidaId })
             .ToListAsync(ct);
@@ -35,7 +36,7 @@ internal static class NumerosNaLiga
 
         // Mais os jogos anotados à mão nas competições anteriores ao contador.
         var anotados = await db.JogosAnotados.AsNoTracking()
-            .Where(j => ids.Contains(j.JogadorId) && !db.LigaEscalacoes.Any(e => e.Partida.Rodada.LigaId == j.LigaId))
+            .Where(j => ids.Contains(j.JogadorId) && j.Liga.Divisao != Divisao.Base && !db.LigaEscalacoes.Any(e => e.Partida.Rodada.LigaId == j.LigaId))
             .GroupBy(j => j.JogadorId)
             .Select(g => new { g.Key, Jogos = g.Sum(j => j.Jogos) })
             .ToListAsync(ct);

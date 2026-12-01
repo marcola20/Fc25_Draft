@@ -1,0 +1,75 @@
+@using Fc25Draft.Core.DTOs
+@using Fc25Draft.Core.Interfaces
+@inject ILigaBaseService LigaBase
+
+@* Liga de base: o elenco de cada time como o Editor PES montou no jogo (titulares na ordem da formação). *@
+@if (_elencos is null)
+{
+    <Esqueleto />
+}
+else if (_elencos.Count == 0)
+{
+    <div class="alert alert-info">Os elencos ainda não vieram do Editor PES.</div>
+}
+else
+{
+    <p class="text-muted small mb-3">
+        Jovens sem clube (vitrine do draft), montados pelo maior overall de cada posição. Quem assinou com um clube
+        depois do sorteio aparece riscado — ele sai da base, mas os jogos dele continuam contando aqui.
+    </p>
+    <div class="row g-3">
+        @foreach (var t in _elencos)
+        {
+            <div class="col-12 col-md-6 col-xl-4">
+                <div class="card h-100">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <span class="fw-semibold">@t.Time</span>
+                        <span class="badge bg-light text-dark border">@(t.Formacao ?? "—")</span>
+                    </div>
+                    <ul class="list-group list-group-flush small">
+                        @foreach (var j in t.Jogadores)
+                        {
+                            <li class="list-group-item d-flex align-items-center gap-2 @(j.Titular ? "" : "text-muted")">
+                                <span class="badge @(j.Titular ? "bg-dark" : "bg-light text-dark border")" style="min-width:3.2rem">@Papel(j.Papel)</span>
+                                <a href="@($"/players/details/{j.PlayerId}")" class="text-reset flex-grow-1 @(j.AssinouCom is null ? "" : "text-decoration-line-through")">@j.Nome</a>
+                                @if (j.AssinouCom is not null)
+                                {
+                                    <span class="badge bg-success-subtle text-success-emphasis">@j.AssinouCom</span>
+                                }
+                                <span class="text-muted">@(j.Idade?.ToString() ?? "")</span>
+                                <span class="fw-semibold" style="min-width:1.6rem;text-align:right">@j.Overall</span>
+                            </li>
+                        }
+                    </ul>
+                    <div class="card-footer small text-muted">
+                        Titulares: média @(t.Jogadores.Where(j => j.Titular).Select(j => j.Overall).DefaultIfEmpty().Average().ToString("0.0"))
+                        · @t.Jogadores.Count jogadores
+                    </div>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public Guid LigaId { get; set; }
+
+    private IReadOnlyList<LigaBaseElencoDto>? _elencos;
+    private Guid _carregada;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_carregada == LigaId && _elencos is not null) return;
+        _carregada = LigaId;
+        _elencos = null;
+        _elencos = await LigaBase.GetElencosAsync(LigaId, CancellationToken.None);
+    }
+
+    // Sigla do PES -> a do site.
+    private static string Papel(string papel) => papel switch
+    {
+        "GK" => "GOL", "CB" => "ZAG", "LB" => "LE", "RB" => "LD", "DMF" => "VOL", "CMF" => "MC",
+        "AMF" => "MEI", "LMF" => "ME", "RMF" => "MD", "LWF" => "PE", "RWF" => "PD", "CF" => "CA", "SS" => "SA",
+        "RES" => "RES", _ => papel
+    };
+}

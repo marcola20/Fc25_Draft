@@ -76,7 +76,7 @@ public class ClassicoService : IClassicoService
     /// <summary>O próximo jogo agendado de cada rivalidade (com os técnicos de hoje), pela data da rodada/jogo.</summary>
     private async Task<Dictionary<Guid, ProximoClassicoDto>> ProximosAsync(IReadOnlyList<Classicos.Rival> rivais, CancellationToken ct)
     {
-        var agendados = await _db.LigaPartidas.AsNoTracking()
+        var agendados = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Agendada && p.Rodada.Liga.Status != LigaStatus.Encerrada)
             .Select(p => new
             {
@@ -195,7 +195,7 @@ public class ClassicoService : IClassicoService
 
         // Só os jogos com vencedor, depois da rivalidade mais antiga e ainda sem prêmio. O empate nem entra.
         var desde = rivais.Min(r => r.CriadaEm);
-        var jogos = await _db.LigaPartidas.AsNoTracking()
+        var jogos = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && !p.IsWO && p.GolsCasa != p.GolsFora
                         && (p.IniciadaEm ?? p.EncerradaEm) != null && (p.IniciadaEm ?? p.EncerradaEm) > desde
                         && !_db.ClassicoPremios.Any(c => c.PartidaId == p.PartidaId))

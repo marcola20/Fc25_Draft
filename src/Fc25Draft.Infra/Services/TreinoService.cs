@@ -437,7 +437,7 @@ public class TreinoService : ITreinoService
     private async Task<int?> TemporadaAtualAsync(CancellationToken ct)
     {
         var hoje = AgoraBrasilia;
-        return await _db.Ligas.AsNoTracking()
+        return await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Tipo == TipoCompetition.Liga && l.DataInicio <= hoje)
             .OrderByDescending(l => l.DataInicio)
             .Select(l => l.Temporada)
@@ -448,7 +448,7 @@ public class TreinoService : ITreinoService
     private async Task<DateTime> InicioDaTemporadaAsync(CancellationToken ct)
     {
         var hoje = AgoraBrasilia;
-        return await _db.Ligas.AsNoTracking()
+        return await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Tipo == TipoCompetition.Liga && l.DataInicio <= hoje)
             .OrderByDescending(l => l.DataInicio)
             .Select(l => (DateTime?)l.DataInicio)

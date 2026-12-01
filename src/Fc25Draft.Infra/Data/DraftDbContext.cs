@@ -155,6 +155,7 @@ public class DraftDbContext : DbContext
     public DbSet<LigaLoteriaPick> LigaLoteriaPicks => Set<LigaLoteriaPick>();
     public DbSet<LigaGrupoTime> LigaGruposTimes => Set<LigaGrupoTime>();
     public DbSet<LigaTime> LigaTimes => Set<LigaTime>();
+    public DbSet<LigaBaseJogador> LigaBaseJogadores => Set<LigaBaseJogador>();
 
     public DbSet<PricingConfig> PricingConfigs => Set<PricingConfig>();
     public DbSet<TransferConfig> TransferConfigs => Set<TransferConfig>();

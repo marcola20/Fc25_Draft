@@ -1867,6 +1867,46 @@ namespace Fc25Draft.Infra.Migrations
                     b.ToTable("Ligas");
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.LigaBaseJogador", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("LigaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Papel")
+                        .IsRequired()
+                        .HasMaxLength(5)
+                        .HasColumnType("character varying(5)");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Titular")
+                        .HasColumnType("boolean");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("TimeId");
+
+                    b.HasIndex("LigaId", "PlayerId")
+                        .IsUnique();
+
+                    b.HasIndex("LigaId", "TimeId");
+
+                    b.ToTable("LigaBaseJogadores", (string)null);
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.LigaClassificacao", b =>
                 {
                     b.Property<Guid>("ClassificacaoId")
@@ -2493,6 +2533,10 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("Formacao")
+                        .HasMaxLength(12)
+                        .HasColumnType("character varying(12)");
 
                     b.Property<Guid>("LigaId")
                         .HasColumnType("uuid");
@@ -3931,6 +3975,11 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.Property<DateTime?>("ConversaEm")
                         .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("EhBase")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsAdmin")
                         .ValueGeneratedOnAdd()
@@ -5494,6 +5543,33 @@ namespace Fc25Draft.Infra.Migrations
                         .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Campeao");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.LigaBaseJogador", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.Liga", "Liga")
+                        .WithMany()
+                        .HasForeignKey("LigaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Player", "Jogador")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Team", "Time")
+                        .WithMany()
+                        .HasForeignKey("TimeId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Jogador");
+
+                    b.Navigation("Liga");
+
+                    b.Navigation("Time");
                 });
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.LigaClassificacao", b =>

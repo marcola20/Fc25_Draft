@@ -35,7 +35,7 @@ public class IdadesService : IIdadesService
 
     public async Task<EnvelhecimentoSituacaoDto> GetSituacaoAsync(CancellationToken ct)
     {
-        var temporada = await _db.Ligas.AsNoTracking()
+        var temporada = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada != null && l.Tipo == TipoCompetition.Liga)
             .MaxAsync(l => l.Temporada, ct);
 

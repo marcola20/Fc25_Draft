@@ -191,7 +191,9 @@
         try
         {
             // Já vem da temporada mais recente para a mais antiga, Série A na frente.
-            _edicoes = await LigaService.ListEdicoesAsync(CancellationToken.None);
+            // A liga de base não tem prêmio de estatística: fica fora da lista.
+            _edicoes = (await LigaService.ListEdicoesAsync(CancellationToken.None))
+                .Where(e => e.Divisao != Fc25Draft.Core.Enums.Divisao.Base).ToList();
             if (_edicoes.Count > 0) await Carregar(_edicoes[0].LigaId);
         }
         catch (Exception ex) { _erro = ex.Message; }

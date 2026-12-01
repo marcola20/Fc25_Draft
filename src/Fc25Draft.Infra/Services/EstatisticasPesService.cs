@@ -159,7 +159,8 @@ public class EstatisticasPesService : IEstatisticasPesService
     public async Task<IReadOnlyDictionary<Guid, DesempenhoJogadorDto>> RegistrosDoJogadorAsync(int playerId, CancellationToken ct)
     {
         // A partida inteira entra no cálculo só para achar o melhor em campo; devolve a linha do jogador.
-        var partidas = await _db.LigaEstatisticasJogadores.AsNoTracking()
+        // Jogos da liga de base ficam fora (só vitrine do draft; terão página própria).
+        var partidas = await _db.LigaEstatisticasJogadores.AsNoTracking().SemBase()
             .Where(x => x.JogadorId == playerId)
             .Select(x => x.PartidaId)
             .ToListAsync(ct);

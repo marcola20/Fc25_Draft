@@ -18,15 +18,16 @@ public class JogadorHistoricoService : IJogadorHistoricoService
     public async Task<JogadorJogosDto> JogosAsync(int playerId, CancellationToken ct)
     {
         // Onde o jogador aparece: escalação, nota do PES ou lance (gol, assistência, cartão, substituição).
-        var escalacoes = await _db.LigaEscalacoes.AsNoTracking()
+        // Jogos da liga de base ficam fora (só vitrine do draft; terão página própria).
+        var escalacoes = await _db.LigaEscalacoes.AsNoTracking().SemBase()
             .Where(e => e.JogadorId == playerId)
             .Select(e => new { e.PartidaId, e.TimeId, e.Titular })
             .ToListAsync(ct);
-        var notas = await _db.LigaNotasJogadores.AsNoTracking()
+        var notas = await _db.LigaNotasJogadores.AsNoTracking().SemBase()
             .Where(n => n.JogadorId == playerId)
             .Select(n => new { n.PartidaId, n.TimeId, n.Nota, n.MelhorEmCampo })
             .ToListAsync(ct);
-        var eventos = await _db.LigaEventos.AsNoTracking()
+        var eventos = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.JogadorId == playerId || e.AssistenteId == playerId)
             .Select(e => new { e.PartidaId, e.Tipo, e.TimeId, e.JogadorId, e.AssistenteId })
             .ToListAsync(ct);

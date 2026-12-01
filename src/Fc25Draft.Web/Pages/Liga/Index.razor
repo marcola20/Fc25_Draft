@@ -110,6 +110,12 @@
                 <li class="nav-item">
                     <button class="nav-link @(_tab == "stats" ? "active" : "")" @onclick='() => _tab = "stats"'>Estatísticas</button>
                 </li>
+                @if (_liga.Divisao == Divisao.Base)
+                {
+                    <li class="nav-item">
+                        <button class="nav-link @(_tab == "elencos" ? "active" : "")" @onclick='() => _tab = "elencos"'>Elencos</button>
+                    </li>
+                }
             </ul>
 
             @if (_tab == "classif" && _classif.Any() && !EhSupercopa)
@@ -620,6 +626,12 @@
         @if (_tab == "linha")
         {
             <LinhaDoTempoCard Rodadas="_rodadas" Tabela="_classif" Posicoes="_posicoesPorRodada" Regra="_regra" Selecoes="_selecoes" OnAbrir="AbrirDetalhesPartida" />
+        }
+
+        <!-- ── Elencos (liga de base) ── -->
+        @if (_tab == "elencos" && _liga.Divisao == Divisao.Base)
+        {
+            <ElencosDaBase LigaId="_liga.LigaId" />
         }
 
         <!-- ── Estatísticas ── -->

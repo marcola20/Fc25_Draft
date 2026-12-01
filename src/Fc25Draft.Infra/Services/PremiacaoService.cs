@@ -222,7 +222,7 @@ public class PremiacaoService : IPremiacaoService
 
     public async Task<IReadOnlyList<PremiacaoPreviaDto>> ListPreviasAsync(int temporada, CancellationToken ct)
     {
-        var ligas = await _db.Ligas.AsNoTracking()
+        var ligas = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada == temporada)
             .OrderBy(l => l.Tipo).ThenBy(l => l.Divisao)
             .Select(l => l.LigaId)
@@ -240,6 +240,9 @@ public class PremiacaoService : IPremiacaoService
     {
         var liga = await _db.Ligas.AsNoTracking().FirstOrDefaultAsync(l => l.LigaId == ligaId, ct);
         if (liga is null) return null;
+        // Vale também para PagarAsync, que passa por aqui.
+        if (liga.Divisao == Divisao.Base)
+            throw new InvalidOperationException("A liga de base não tem premiação.");
 
         var pagamentos = await _db.PremiacaoPagamentos.AsNoTracking()
             .Where(p => p.LigaId == ligaId)

@@ -17,9 +17,10 @@ public class LigaPublicService : ILigaPublicService
 
     public async Task<LigaDto?> GetAtualAsync(CancellationToken ct)
     {
-        var liga = await OrdenarPorRelevancia(_db.Ligas.AsNoTracking().Include(x => x.Campeao).Where(x => x.Status != LigaStatus.Encerrada))
+        // Liga de base nunca é a "liga atual" (só vitrine do draft).
+        var liga = await OrdenarPorRelevancia(_db.Ligas.AsNoTracking().SemBase().Include(x => x.Campeao).Where(x => x.Status != LigaStatus.Encerrada))
             .FirstOrDefaultAsync(ct)
-            ?? await OrdenarPorRelevancia(_db.Ligas.AsNoTracking().Include(x => x.Campeao))
+            ?? await OrdenarPorRelevancia(_db.Ligas.AsNoTracking().SemBase().Include(x => x.Campeao))
                 .FirstOrDefaultAsync(ct);
 
         return liga is null ? null : ToDto(liga);
@@ -275,23 +276,25 @@ public class LigaPublicService : ILigaPublicService
 
     public async Task<IReadOnlyList<RankingClubeDto>> GetRankingClubesAsync(CancellationToken ct)
     {
-        var nomes = await _db.Teams.AsNoTracking()
+        // Liga de base e os times dela ficam fora do ranking (só vitrine do draft).
+        var nomes = await _db.Teams.AsNoTracking().SemBase()
             .ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
 
         // Todo jogo encerrado conta: rodadas, mata-mata, jogo decisivo, mini liga e playoff de acesso.
-        var partidas = await _db.LigaPartidas.AsNoTracking()
+        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada)
             .Select(p => new RankingPartidaInput(p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora))
             .ToListAsync(ct);
 
         // Mesmo critério de campeão da página de Edições (inclui as edições antigas sem campeão gravado).
         var titulos = (await ListEdicoesAsync(ct))
-            .Where(e => e.CampeaoTimeId is not null)
+            .Where(e => e.CampeaoTimeId is not null && e.Divisao != Divisao.Base)
             .Select(e => new RankingTituloInput(e.CampeaoTimeId!.Value, e.Tipo, e.Divisao))
             .ToList();
 
         var chaves = await _db.LigaKnockoutJogos.AsNoTracking()
-            .Where(k => k.Fase == FaseKnockout.Semi1 || k.Fase == FaseKnockout.Semi2 || k.Fase == FaseKnockout.Final)
+            .Where(k => (k.Fase == FaseKnockout.Semi1 || k.Fase == FaseKnockout.Semi2 || k.Fase == FaseKnockout.Final)
+                        && k.Liga.Divisao != Divisao.Base)
             .Select(k => new { k.Fase, k.TimeCasaId, k.TimeForaId })
             .ToListAsync(ct);
 
@@ -316,7 +319,7 @@ public class LigaPublicService : ILigaPublicService
             .ToList();
 
         // Posição só vale quando a liga acaba; durante a temporada contam os jogos.
-        var tabelas = await _db.LigaClassificacoes.AsNoTracking()
+        var tabelas = await _db.LigaClassificacoes.AsNoTracking().SemBase()
             .Where(c => c.Liga.Tipo == TipoCompetition.Liga
                         && c.Liga.Status == LigaStatus.Encerrada
                         && c.Grupo == null)
@@ -403,7 +406,7 @@ public class LigaPublicService : ILigaPublicService
 
     public async Task<CalendarioTemporadaDto?> GetCalendarioAtualAsync(CancellationToken ct)
     {
-        var temporada = await _db.Ligas.AsNoTracking()
+        var temporada = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada != null && l.Tipo == TipoCompetition.Liga)
             .MaxAsync(l => l.Temporada, ct);
         if (temporada is not int t) return null;
@@ -563,6 +566,8 @@ public class LigaPublicService : ILigaPublicService
         var eventos = _db.LigaEventos.AsNoTracking().Where(e => e.Tipo == TipoEvento.Gol);
         if (ligaId is not null)
             eventos = eventos.Where(e => e.Partida.Rodada.LigaId == ligaId);
+        else
+            eventos = eventos.SemBase(); // Liga de base fica fora do histórico geral (só vitrine do draft).
         if (temporada is not null)
             eventos = eventos.Where(e => e.Partida.Rodada.Liga.Temporada == temporada);
 
@@ -941,6 +946,12 @@ public class LigaPublicService : ILigaPublicService
             titulares = titulares.Where(t => ligaIds.Contains(t.Partida.Rodada.LigaId));
             substitutos = substitutos.Where(e => ligaIds.Contains(e.Partida.Rodada.LigaId));
         }
+        else if (timeId is null)
+        {
+            // Visão geral (todas as competições): a liga de base fica fora (só vitrine do draft).
+            titulares = titulares.SemBase();
+            substitutos = substitutos.SemBase();
+        }
         if (timeId is not null)
         {
             titulares = titulares.Where(t => t.TimeId == timeId);
@@ -1001,6 +1012,7 @@ public class LigaPublicService : ILigaPublicService
         // Projeta apenas os campos necessários dos gols (evita carregar entidades inteiras).
         var gols = await _db.LigaEventos
             .AsNoTracking()
+            .SemBase()
             .Where(e => e.Tipo == TipoEvento.Gol
                         && (temporada == null || e.Partida.Rodada.Liga.Temporada == temporada))
             .Select(e => new GolFlat(
@@ -1095,11 +1107,13 @@ public class LigaPublicService : ILigaPublicService
         return resultado;
     }
 
-    /// <summary>Competições de uma temporada; nulo (sem filtro) quando a temporada não é informada.</summary>
+    /// <summary>
+    /// Competições de uma temporada (sem a liga de base); nulo (todas, também sem a base) quando a temporada não é informada.
+    /// </summary>
     private async Task<Guid[]?> LigasDaTemporadaAsync(int? temporada, CancellationToken ct) =>
         temporada is null
             ? null
-            : await _db.Ligas.AsNoTracking().Where(l => l.Temporada == temporada).Select(l => l.LigaId).ToArrayAsync(ct);
+            : await _db.Ligas.AsNoTracking().SemBase().Where(l => l.Temporada == temporada).Select(l => l.LigaId).ToArrayAsync(ct);
 
     /// <summary>Temporadas que já têm competição, da mais recente para a mais antiga.</summary>
     public async Task<IReadOnlyList<int>> GetTemporadasAsync(CancellationToken ct) =>
@@ -1120,8 +1134,9 @@ public class LigaPublicService : ILigaPublicService
     {
         var partidas = _db.LigaPartidas.AsNoTracking()
             .Where(p => p.Status == PartidaStatus.Encerrada && !p.IsWO && (p.GolsCasa == 0 || p.GolsFora == 0));
-        if (ligaIds is not null)
-            partidas = partidas.Where(p => ligaIds.Contains(p.Rodada.LigaId));
+        partidas = ligaIds is not null
+            ? partidas.Where(p => ligaIds.Contains(p.Rodada.LigaId))
+            : partidas.SemBase(); // todas as competições, menos a liga de base
 
         var semSofrer = (await partidas
                 .Select(p => new { p.PartidaId, p.Rodada.LigaId, p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora })
@@ -1346,11 +1361,12 @@ public class LigaPublicService : ILigaPublicService
     /// </summary>
     private async Task<List<Liga>> GetLigasDaTemporadaAtualAsync(CancellationToken ct)
     {
-        var temporada = await _db.LigaPartidas.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft): não define a temporada nem entra nos destaques.
+        var temporada = await _db.LigaPartidas.AsNoTracking().SemBase()
                             .Where(p => p.Status == PartidaStatus.Encerrada && p.Rodada.Liga.Temporada != null)
                             .MaxAsync(p => p.Rodada.Liga.Temporada, ct)
-                        ?? await _db.Ligas.AsNoTracking().MaxAsync(l => l.Temporada, ct);
-        return await _db.Ligas.AsNoTracking()
+                        ?? await _db.Ligas.AsNoTracking().SemBase().MaxAsync(l => l.Temporada, ct);
+        return await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => temporada != null ? l.Temporada == temporada : l.Status != LigaStatus.Encerrada)
             .ToListAsync(ct);
     }
@@ -1604,7 +1620,8 @@ public class LigaPublicService : ILigaPublicService
 
         var partidas = await CarregarPartidasPerfilAsync(null, ct);
 
-        var gols = await _db.LigaEventos.AsNoTracking()
+        // Liga de base fica fora dos recordes (só vitrine do draft).
+        var gols = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.Tipo == TipoEvento.Gol)
             .Select(e => new RecordeGolInput(
                 e.PartidaId, e.Partida.Rodada.LigaId, e.Partida.Rodada.Liga.Nome, e.TimeId,
@@ -1612,7 +1629,7 @@ public class LigaPublicService : ILigaPublicService
             .ToListAsync(ct);
 
         // Campanha = tabela final da fase de pontos das ligas já encerradas.
-        var campanhas = await _db.LigaClassificacoes.AsNoTracking()
+        var campanhas = await _db.LigaClassificacoes.AsNoTracking().SemBase()
             .Where(c => c.Liga.Tipo == TipoCompetition.Liga && c.Liga.Status == LigaStatus.Encerrada && c.Grupo == null)
             .Select(c => new RecordeCampanhaInput(
                 c.TimeId, c.Liga.Nome, c.Pontos, c.Jogos, c.Vitorias, c.Empates, c.Derrotas, c.GolsPro, c.GolsContra))
@@ -1772,7 +1789,8 @@ public class LigaPublicService : ILigaPublicService
         var nomes = await _db.Teams.AsNoTracking()
             .ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
 
-        var partidas = await _db.LigaPartidas.AsNoTracking()
+        // Liga de base fica fora do Plantão (só vitrine do draft).
+        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && p.EncerradaEm != null)
             .Select(p => new
             {
@@ -1800,13 +1818,13 @@ public class LigaPublicService : ILigaPublicService
             })
             .ToList();
 
-        var gols = await _db.LigaEventos.AsNoTracking()
+        var gols = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.Tipo == TipoEvento.Gol || e.Tipo == TipoEvento.GolContra)
             .Select(e => new PlantaoGolInput(e.PartidaId, e.TimeId, e.JogadorId, e.Jogador.Name, e.Minuto, e.Tipo == TipoEvento.GolContra))
             .ToListAsync(ct);
 
         // Mesmo critério de campeão da página de Edições.
-        var edicoes = await ListEdicoesAsync(ct);
+        var edicoes = (await ListEdicoesAsync(ct)).Where(e => e.Divisao != Divisao.Base).ToList();
         var campeaoPorLiga = edicoes.ToDictionary(e => e.LigaId, e => e.CampeaoTimeId);
 
         // Liga decidida na tabela (sem final): o título sai no último jogo dela.
@@ -1840,6 +1858,8 @@ public class LigaPublicService : ILigaPublicService
         var query = _db.LigaPartidas.AsNoTracking();
         if (timeId is Guid id)
             query = query.Where(p => p.TimeCasaId == id || p.TimeForaId == id);
+        else
+            query = query.SemBase(); // visão geral (recordes, destaques): liga de base fica fora
 
         var partidas = await query
             .Select(p => new
@@ -1998,7 +2018,8 @@ public class LigaPublicService : ILigaPublicService
         var nomesTimes = await _db.Teams.AsNoTracking()
             .ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
 
-        var eventos = await _db.LigaEventos.AsNoTracking()
+        // Jogos da liga de base ficam fora da carreira (só vitrine do draft; terão página própria).
+        var eventos = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => (e.JogadorId == jogadorId || e.AssistenteId == jogadorId)
                         && (e.Tipo == TipoEvento.Gol || e.Tipo == TipoEvento.CartaoAmarelo || e.Tipo == TipoEvento.CartaoVermelho))
             .Select(e => new CarreiraEventoInput(e.Tipo, e.JogadorId, e.AssistenteId, e.TimeId, e.PartidaId, e.Partida.Rodada.LigaId))
@@ -2006,7 +2027,7 @@ public class LigaPublicService : ILigaPublicService
 
         // Mesmo critério do contador de jogos: titular no encerramento ou entrou por substituição.
         // Clean sheet só conta com o jogo encerrado e sem W.O., como no Paredão da temporada.
-        var titular = await _db.LigaEscalacoes.AsNoTracking()
+        var titular = await _db.LigaEscalacoes.AsNoTracking().SemBase()
             .Where(t => t.JogadorId == jogadorId && t.Titular)
             .Select(t => new
             {
@@ -2015,7 +2036,7 @@ public class LigaPublicService : ILigaPublicService
                 Valida = t.Partida.Status == PartidaStatus.Encerrada && !t.Partida.IsWO
             })
             .ToListAsync(ct);
-        var entrou = await _db.LigaEventos.AsNoTracking()
+        var entrou = await _db.LigaEventos.AsNoTracking().SemBase()
             .Where(e => e.JogadorId == jogadorId && e.Tipo == TipoEvento.Substituicao)
             .Select(e => new
             {
@@ -2051,7 +2072,7 @@ public class LigaPublicService : ILigaPublicService
         var timesDoJogador = vinculos.Select(v => v.TimeId).Distinct().ToList();
 
         // Período e participantes de cada competição, pelos jogos encerrados dos times por onde ele passou.
-        var jogosDosTimes = await _db.LigaPartidas.AsNoTracking()
+        var jogosDosTimes = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && p.EncerradaEm != null
                         && (timesDoJogador.Contains(p.TimeCasaId) || timesDoJogador.Contains(p.TimeForaId)))
             .Select(p => new { p.Rodada.LigaId, p.TimeCasaId, p.TimeForaId, EncerradaEm = p.EncerradaEm!.Value })

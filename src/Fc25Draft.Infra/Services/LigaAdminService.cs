@@ -95,6 +95,9 @@ public partial class LigaAdminService : ILigaAdminService
 
         if (divisao is null && (vagasDiretas > 0 || vagasPlayoff > 0))
             throw new InvalidOperationException("Acesso e rebaixamento só existem em ligas com divisão (Série A ou B).");
+
+        if (divisao == Divisao.Base && (vagasDiretas > 0 || vagasPlayoff > 0))
+            throw new InvalidOperationException("A liga de base não tem acesso nem rebaixamento.");
     }
 
     private async Task ValidarTemporadaDivisaoAsync(Guid? ligaId, TipoCompetition tipo, int? temporada, Divisao? divisao, CancellationToken ct)
@@ -339,7 +342,13 @@ public partial class LigaAdminService : ILigaAdminService
 
             var (classif, empatados) = await EmpatadosNoTopoAsync(liga, ct);
 
-            if (classif.Count >= 2)
+            if (liga.Divisao == Divisao.Base)
+            {
+                // Liga de base (vitrine do draft): sem jogo extra; vale a ordem da tabela.
+                liga.Status = LigaStatus.Encerrada;
+                liga.CampeaoTimeId = classif.FirstOrDefault()?.TimeId;
+            }
+            else if (classif.Count >= 2)
             {
                 var lider = classif[0];
 
@@ -572,7 +581,7 @@ public partial class LigaAdminService : ILigaAdminService
         }
         else
         {
-            times = await _db.Teams.AsNoTracking().Select(t => t.TeamId).ToListAsync(ct);
+            times = await _db.Teams.AsNoTracking().SemBase().Select(t => t.TeamId).ToListAsync(ct);
             if (times.Count < 2)
                 throw new InvalidOperationException("Precisa de ao menos 2 times para gerar rodadas.");
         }

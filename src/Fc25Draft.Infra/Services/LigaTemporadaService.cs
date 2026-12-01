@@ -27,7 +27,7 @@ public class LigaTemporadaService : ILigaTemporadaService
     }
 
     public async Task<IReadOnlyList<int>> ListTemporadasAsync(CancellationToken ct) =>
-        await _db.Ligas.AsNoTracking()
+        await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada != null && l.Tipo == TipoCompetition.Liga)
             .Select(l => l.Temporada!.Value)
             .Distinct()
@@ -73,7 +73,8 @@ public class LigaTemporadaService : ILigaTemporadaService
         if (estado is null) return null;
 
         var playoffs = estado.Playoffs.Select(p => p.Dto).ToList();
-        var proximaExiste = await _db.Ligas.AnyAsync(l => l.Temporada == temporada + 1 && l.Tipo == TipoCompetition.Liga, ct);
+        // A liga de base (só vitrine do draft) não conta como temporada seguinte criada.
+        var proximaExiste = await _db.Ligas.SemBase().AnyAsync(l => l.Temporada == temporada + 1 && l.Tipo == TipoCompetition.Liga, ct);
 
         var impedimento = estado.Impedimento(proximaExiste);
         var podeCriarPlayoff = estado.VagasPlayoff > 0 && estado.Playoffs.Count == 0 && estado.LigasEncerradas && estado.SerieB is not null;
@@ -211,7 +212,7 @@ public class LigaTemporadaService : ILigaTemporadaService
             ?? throw new InvalidOperationException($"Nenhuma liga encontrada na temporada {request.TemporadaOrigem}.");
 
         var proxima = request.TemporadaOrigem + 1;
-        var jaExiste = await _db.Ligas.AnyAsync(l => l.Temporada == proxima && l.Tipo == TipoCompetition.Liga, ct);
+        var jaExiste = await _db.Ligas.SemBase().AnyAsync(l => l.Temporada == proxima && l.Tipo == TipoCompetition.Liga, ct);
         var impedimento = estado.Impedimento(jaExiste);
         if (impedimento is not null)
             throw new InvalidOperationException(impedimento);
@@ -587,7 +588,7 @@ public class LigaTemporadaService : ILigaTemporadaService
             .Select(lt => lt.TimeId)
             .ToListAsync(ct);
 
-        return await _db.Teams.AsNoTracking()
+        return await _db.Teams.AsNoTracking().SemBase()
             .Where(t => !naTemporada.Contains(t.TeamId))
             .OrderBy(t => t.TeamName)
             .Select(t => new TemporadaTimeLivreDto(t.TeamId, t.TeamName, t.Roster.Count))

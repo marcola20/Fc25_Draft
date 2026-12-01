@@ -31,6 +31,19 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         p.TeamRosters.Select(r => r.NumeroCamisa).FirstOrDefault()))
                     .ToListAsync(ct)));
 
+            // Liga de base: o sorteio do Editor PES (times da Série B do jogo, formação e elenco de cada um).
+            pes.MapPut("/liga-base", async (ILigaBaseService ligaBase, LigaBaseRequest request, CancellationToken ct) =>
+            {
+                try
+                {
+                    return Results.Ok(await ligaBase.DefinirAsync(request, ct));
+                }
+                catch (InvalidOperationException ex)
+                {
+                    return Results.BadRequest(new { message = ex.Message });
+                }
+            });
+
             // Camisas que estão no jogo: preenche só quem ainda não tem número no site (nunca troca o do técnico).
             pes.MapPut("/camisas", async (ICamisasService camisas, List<CamisaRequest> itens, CancellationToken ct) =>
                 Results.Ok(await camisas.PreencherDoPesAsync(itens, ct)));

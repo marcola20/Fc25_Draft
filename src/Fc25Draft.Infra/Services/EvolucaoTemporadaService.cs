@@ -78,7 +78,8 @@ public class EvolucaoTemporadaService : IEvolucaoTemporadaService
             })
             .ToListAsync(ct);
 
-        var partidas = await _db.LigaPartidas.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft): titular e nota lá não contam.
+        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && p.Rodada.Liga.Temporada == temporada)
             .Select(p => new { p.PartidaId, Quando = p.EncerradaEm ?? p.Rodada.DataHora })
             .ToListAsync(ct);

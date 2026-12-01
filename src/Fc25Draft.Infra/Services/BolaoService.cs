@@ -351,7 +351,7 @@ public class BolaoService : IBolaoService
         var rodadasApuradas = apuradas.Where(a => a.RodadaId != null).Select(a => a.RodadaId!.Value).ToHashSet();
         var geraisApurados = apuradas.Where(a => a.RodadaId == null).Select(a => a.Temporada).ToHashSet();
 
-        var ligas = await _db.Ligas.AsNoTracking()
+        var ligas = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada >= BolaoPremios.ValeAPartirDaTemporada)
             .Select(l => new { l.LigaId, l.Temporada, l.Tipo, l.Status })
             .ToListAsync(ct);
@@ -486,7 +486,8 @@ public class BolaoService : IBolaoService
     {
         if (_cache is not null) return _cache;
 
-        var rodadas = await _db.LigaRodadas.AsNoTracking()
+        // Liga de base fica fora do bolão (só vitrine do draft).
+        var rodadas = await _db.LigaRodadas.AsNoTracking().SemBase()
             .Select(r => new
             {
                 r.RodadaId,

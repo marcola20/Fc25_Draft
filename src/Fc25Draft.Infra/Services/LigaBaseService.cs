@@ -1,0 +1,188 @@
+using Fc25Draft.Core.DTOs;
+using Fc25Draft.Core.Entities;
+using Fc25Draft.Core.Enums;
+using Fc25Draft.Core.Interfaces;
+using Fc25Draft.Core.Utilities;
+using Fc25Draft.Infra.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Fc25Draft.Infra.Services;
+
+/// <summary>
+/// Liga de base (decisões de 30/11/2026): 10 times da Série B do PES com os sem clube até a idade do draft (e
+/// zagueiros/laterais até 25), turno único, montados e sorteados pelo Editor PES. Os jogadores continuam SEM CLUBE
+/// no site; o elenco da base fica em <see cref="LigaBaseJogador"/>. A liga é uma Liga comum (Divisao.Base): as
+/// rodadas, a tabela, a importação do PES e as páginas são as mesmas; o resto do site ignora essa divisão.
+/// </summary>
+public sealed class LigaBaseService : ILigaBaseService
+{
+    public static readonly string[] Formacoes = { "4-4-2", "4-3-3", "4-1-2-1-2" };
+
+    private readonly DraftDbContext _db;
+    private readonly TimeProvider _time;
+
+    public LigaBaseService(DraftDbContext db, TimeProvider? time = null)
+    {
+        _db = db;
+        _time = time ?? TimeProvider.System;
+    }
+
+    public async Task<LigaBaseRespostaDto> DefinirAsync(LigaBaseRequest request, CancellationToken ct)
+    {
+        if (request.Times is not { Count: >= 2 })
+            throw new InvalidOperationException("O sorteio precisa ter ao menos 2 times.");
+        var nomes = request.Times.Select(t => (t.Nome ?? "").Trim()).ToList();
+        if (nomes.Any(n => n.Length == 0) || nomes.Select(NomesPes.Normalizar).Distinct().Count() != nomes.Count)
+            throw new InvalidOperationException("Os times precisam de nome, sem repetir.");
+        var repetidos = request.Times.SelectMany(t => t.Jogadores).GroupBy(j => j.PlayerId).Where(g => g.Count() > 1)
+            .Select(g => g.Key).ToList();
+        if (repetidos.Count > 0)
+            throw new InvalidOperationException($"Jogador em dois times da base: {string.Join(", ", repetidos)}.");
+
+        var temporada = request.Temporada
+            ?? await _db.Ligas.AsNoTracking()
+                .Where(l => l.Temporada != null && l.Tipo == TipoCompetition.Liga && l.Divisao != Divisao.Base)
+                .MaxAsync(l => l.Temporada, ct)
+            ?? throw new InvalidOperationException("Não há temporada cadastrada para pôr a liga de base.");
+
+        var strategy = _db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            _db.ChangeTracker.Clear();
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+            var resposta = await GravarAsync(request, nomes, temporada, ct);
+            await tx.CommitAsync(ct);
+            return resposta;
+        });
+    }
+
+    private async Task<LigaBaseRespostaDto> GravarAsync(LigaBaseRequest request, List<string> nomes, int temporada,
+        CancellationToken ct)
+    {
+        var avisos = new List<string>();
+        var agora = _time.GetUtcNow().UtcDateTime;
+
+        // Times: o mesmo nome do PES. Um time do site com o mesmo nome não pode virar time da base.
+        var todos = await _db.Teams.ToListAsync(ct);
+        var times = new List<Team>();
+        var criados = 0;
+        foreach (var nome in nomes)
+        {
+            var time = todos.FirstOrDefault(t => NomesPes.MesmoTime(nome, t.TeamName));
+            if (time is { EhBase: false })
+                throw new InvalidOperationException($"\"{nome}\" já é um time do site; a base precisa de outro nome.");
+            if (time is null)
+            {
+                time = new Team { TeamId = Guid.NewGuid(), TeamName = nome, EhBase = true };
+                _db.Teams.Add(time);
+                criados++;
+            }
+            times.Add(time);
+        }
+
+        var liga = await _db.Ligas.Include(l => l.Times)
+            .FirstOrDefaultAsync(l => l.Divisao == Divisao.Base && l.Temporada == temporada, ct);
+        if (liga is null)
+        {
+            liga = new Liga
+            {
+                LigaId = Guid.NewGuid(),
+                Nome = $"Liga de Base {temporada}",
+                TotalRodadas = times.Count - 1,
+                DataInicio = agora,
+                DataFim = agora,
+                Status = LigaStatus.Criada,
+                Tipo = TipoCompetition.Liga,
+                Temporada = temporada,
+                Divisao = Divisao.Base,
+                CriadoEm = agora,
+                AtualizadoEm = agora
+            };
+            _db.Ligas.Add(liga);
+        }
+
+        var idsTimes = times.Select(t => t.TeamId).ToHashSet();
+        if (liga.Status != LigaStatus.Criada && !liga.Times.Select(t => t.TimeId).ToHashSet().SetEquals(idsTimes))
+            throw new InvalidOperationException(
+                $"A {liga.Nome} já começou: dá para trocar elencos, mas não os times.");
+
+        // Inscrição e formação de cada time.
+        foreach (var velho in liga.Times.Where(t => !idsTimes.Contains(t.TimeId)).ToList())
+            _db.LigaTimes.Remove(velho);
+        for (var i = 0; i < times.Count; i++)
+        {
+            var formacao = request.Times[i].Formacao?.Trim();
+            if (formacao is not null && !Formacoes.Contains(formacao))
+                avisos.Add($"{times[i].TeamName}: formação \"{formacao}\" fora das combinadas.");
+            var inscricao = liga.Times.FirstOrDefault(t => t.TimeId == times[i].TeamId);
+            if (inscricao is null)
+                liga.Times.Add(new LigaTime { Id = Guid.NewGuid(), LigaId = liga.LigaId, TimeId = times[i].TeamId, Formacao = formacao });
+            else
+                inscricao.Formacao = formacao;
+        }
+
+        // Elencos: substitui tudo pelo sorteio.
+        var pedidos = request.Times.SelectMany(t => t.Jogadores).Select(j => j.PlayerId).ToList();
+        var jogadores = await _db.Players.AsNoTracking()
+            .Where(p => pedidos.Contains(p.PlayerId))
+            .Select(p => new { p.PlayerId, p.Name, p.AposentadoEm, Clube = p.TeamRosters.Select(r => r.Team.TeamName).FirstOrDefault() })
+            .ToDictionaryAsync(p => p.PlayerId, ct);
+        await _db.LigaBaseJogadores.Where(x => x.LigaId == liga.LigaId).ExecuteDeleteAsync(ct);
+        var total = 0;
+        for (var i = 0; i < times.Count; i++)
+        {
+            foreach (var j in request.Times[i].Jogadores)
+            {
+                if (!jogadores.TryGetValue(j.PlayerId, out var p))
+                {
+                    avisos.Add($"{times[i].TeamName}: jogador {j.PlayerId} não existe no site — ficou de fora.");
+                    continue;
+                }
+                if (p.AposentadoEm is not null)
+                    avisos.Add($"{p.Name} ({times[i].TeamName}) está aposentado no site.");
+                if (p.Clube is not null)
+                    avisos.Add($"{p.Name} ({times[i].TeamName}) já tem clube no site ({p.Clube}).");
+                _db.LigaBaseJogadores.Add(new LigaBaseJogador
+                {
+                    Id = Guid.NewGuid(),
+                    LigaId = liga.LigaId,
+                    TimeId = times[i].TeamId,
+                    PlayerId = j.PlayerId,
+                    Papel = string.IsNullOrWhiteSpace(j.Papel) ? "RES" : j.Papel.Trim().ToUpperInvariant()[..Math.Min(5, j.Papel.Trim().Length)],
+                    Titular = j.Titular,
+                    Ordem = j.Ordem
+                });
+                total++;
+            }
+        }
+
+        liga.TotalRodadas = times.Count - 1;
+        liga.AtualizadoEm = agora;
+        await _db.SaveChangesAsync(ct);
+
+        return new LigaBaseRespostaDto(liga.LigaId, liga.Nome, temporada, criados, times.Count, total, avisos);
+    }
+
+    public async Task<IReadOnlyList<LigaBaseElencoDto>> GetElencosAsync(Guid ligaId, CancellationToken ct)
+    {
+        var times = await _db.LigaTimes.AsNoTracking()
+            .Where(t => t.LigaId == ligaId)
+            .Select(t => new { t.TimeId, t.Time.TeamName, t.Formacao })
+            .ToListAsync(ct);
+        var jogadores = await _db.LigaBaseJogadores.AsNoTracking()
+            .Where(j => j.LigaId == ligaId)
+            .Select(j => new
+            {
+                j.TimeId,
+                Dto = new LigaBaseJogadorDto(j.PlayerId, j.Jogador.Name, j.Jogador.Age, j.Jogador.Overall,
+                    j.Jogador.PositionId, j.Papel, j.Titular, j.Ordem,
+                    j.Jogador.TeamRosters.Select(r => r.Team.TeamName).FirstOrDefault())
+            })
+            .ToListAsync(ct);
+        return times
+            .OrderBy(t => t.TeamName)
+            .Select(t => new LigaBaseElencoDto(t.TimeId, t.TeamName, t.Formacao,
+                jogadores.Where(j => j.TimeId == t.TimeId).Select(j => j.Dto).OrderBy(j => j.Ordem).ToList()))
+            .ToList();
+    }
+}

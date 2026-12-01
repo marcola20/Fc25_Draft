@@ -198,7 +198,8 @@ public class DraftService
             throw new ArgumentOutOfRangeException(nameof(totalRounds), totalRounds, "O total de rounds deve ser maior que zero (0).");
         }
 
-        var teamOrder = await _db.Teams
+        // Times da liga de base não entram no draft.
+        var teamOrder = await _db.Teams.SemBase()
             .OrderBy(t => t.TeamName)
             .Select(t => t.TeamId)
             .ToListAsync(ct);

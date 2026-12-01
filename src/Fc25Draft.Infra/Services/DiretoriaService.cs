@@ -31,7 +31,7 @@ public class DiretoriaService : IDiretoriaService
     }
 
     public async Task<int?> GetTemporadaAtualAsync(CancellationToken ct) =>
-        await _db.Ligas.AsNoTracking()
+        await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada != null && l.Tipo == TipoCompetition.Liga)
             .MaxAsync(l => l.Temporada, ct);
 
@@ -235,7 +235,8 @@ public class DiretoriaService : IDiretoriaService
 
     public async Task<DiretoriaPainelDto> GerarMetasAsync(int temporada, CancellationToken ct)
     {
-        var ligas = await _db.Ligas.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft): sem meta nem bônus.
+        var ligas = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada == temporada && (l.Tipo == TipoCompetition.Liga || l.Tipo == TipoCompetition.Copa))
             .ToListAsync(ct);
         if (ligas.Count == 0)
@@ -347,6 +348,7 @@ public class DiretoriaService : IDiretoriaService
         var tabelas = await _db.LigaClassificacoes.AsNoTracking()
             .Where(c => c.Liga.Tipo == TipoCompetition.Liga
                         && c.Liga.Divisao != null
+                        && c.Liga.Divisao != Divisao.Base
                         && c.Liga.Temporada != null
                         && c.Liga.Temporada < temporada
                         && c.Liga.Status == LigaStatus.Encerrada
@@ -411,7 +413,7 @@ public class DiretoriaService : IDiretoriaService
     {
         var nomes = await _db.Teams.AsNoTracking().ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
 
-        var ligas = await _db.Ligas.AsNoTracking()
+        var ligas = await _db.Ligas.AsNoTracking().SemBase()
             .Where(l => l.Temporada == temporada)
             .Select(l => new LigaInfo(l.LigaId, l.Nome, l.Tipo, l.Divisao, l.Status, l.VagasDiretas, l.VagasPlayoff, l.CampeaoTimeId))
             .ToListAsync(ct);
@@ -438,7 +440,7 @@ public class DiretoriaService : IDiretoriaService
         var ultimatos = pontos.ToDictionary(p => p.Key, p => Diretoria.Ultimatos(p.Key, p.Value));
 
         // Quem joga a temporada: inscritos nas ligas, nos grupos da Copa e quem já tem meta.
-        var divisaoPorTime = (await _db.LigaTimes.AsNoTracking()
+        var divisaoPorTime = (await _db.LigaTimes.AsNoTracking().SemBase()
                 .Where(t => ligaIds.Contains(t.LigaId) && t.Liga.Tipo == TipoCompetition.Liga)
                 .Select(t => new { t.TimeId, t.Liga.Divisao })
                 .ToListAsync(ct))
@@ -550,7 +552,7 @@ public class DiretoriaService : IDiretoriaService
         int temporada, IReadOnlyList<DiretoriaAjusteInput> ajustes, CancellationToken ct)
     {
         // W.O. não diz nada sobre a força do time e fica de fora, como no Power Ranking.
-        var partidas = await _db.LigaPartidas.AsNoTracking()
+        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && !p.IsWO)
             .Select(p => new
             {
@@ -840,6 +842,8 @@ public class DiretoriaService : IDiretoriaService
     {
         var liga = await _db.Ligas.AsNoTracking().FirstOrDefaultAsync(l => l.LigaId == ligaId, ct)
             ?? throw new InvalidOperationException("Competição não encontrada.");
+        if (liga.Divisao == Divisao.Base)
+            throw new InvalidOperationException("A liga de base não tem bônus da diretoria.");
         if (liga.Temporada is not int temporada)
             throw new InvalidOperationException("A competição não tem temporada definida.");
 

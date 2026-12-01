@@ -325,6 +325,7 @@ public class DraftExpansaoService
 
         var times = await _db.Teams
             .AsNoTracking()
+            .SemBase()
             .OrderBy(t => t.TeamName)
             .Select(t => new { t.TeamId, t.TeamName, t.OwnerName, Elenco = t.Roster.Count, t.MinRosterSizeOverride, t.Budget })
             .ToListAsync(ct);
@@ -515,6 +516,7 @@ public class DraftExpansaoService
     {
         var times = await _db.Teams
             .AsNoTracking()
+            .SemBase() // times da liga de base não entram no draft
             .OrderBy(t => t.TeamName)
             .Select(t => new { t.TeamId, t.TeamName })
             .ToListAsync(ct);

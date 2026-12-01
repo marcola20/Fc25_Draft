@@ -8,6 +8,7 @@ public static class LigaLabels
     {
         Divisao.SerieA => "Série A",
         Divisao.SerieB => "Série B",
+        Divisao.Base => "Liga de Base",
         _ => divisao.ToString()
     };
 

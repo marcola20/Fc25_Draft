@@ -11,6 +11,7 @@ public class LigaTimeConfiguration : IEntityTypeConfiguration<LigaTime>
         b.ToTable("LigaTimes");
         b.HasKey(x => x.Id);
         b.HasIndex(x => new { x.LigaId, x.TimeId }).IsUnique();
+        b.Property(x => x.Formacao).HasMaxLength(12);
 
         b.HasOne(x => x.Liga)
             .WithMany(l => l.Times)

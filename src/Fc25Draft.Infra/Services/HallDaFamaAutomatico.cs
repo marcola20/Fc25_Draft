@@ -40,7 +40,8 @@ internal static class HallDaFamaAutomatico
             var entrada = db.HallOfFame.Local.FirstOrDefault(h => h.LigaId == liga.LigaId)
                 ?? await db.HallOfFame.FirstOrDefaultAsync(h => h.LigaId == liga.LigaId, ct);
 
-            if (liga.Status != LigaStatus.Encerrada || liga.CampeaoTimeId is not Guid campeaoId)
+            // A liga de base (só vitrine do draft) nunca entra no Hall da Fama.
+            if (liga.Divisao == Divisao.Base || liga.Status != LigaStatus.Encerrada || liga.CampeaoTimeId is not Guid campeaoId)
             {
                 if (entrada is not null) db.HallOfFame.Remove(entrada);
                 continue;

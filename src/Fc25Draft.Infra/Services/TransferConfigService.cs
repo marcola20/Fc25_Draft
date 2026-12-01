@@ -58,6 +58,7 @@ public class TransferConfigService : ITransferConfigService
     {
         return await _db.Teams
             .AsNoTracking()
+            .SemBase() // times da liga de base não negociam
             .OrderBy(t => t.TeamName)
             .Select(t => new TeamQuickSellStatusDto(t.TeamId, t.TeamName, t.OwnerName, t.QuickSellCount, t.QuickSellLimitOverride))
             .ToListAsync(ct);
@@ -96,6 +97,7 @@ public class TransferConfigService : ITransferConfigService
     {
         return await _db.Teams
             .AsNoTracking()
+            .SemBase()
             .OrderBy(t => t.TeamName)
             .Select(t => new TeamTransferStatusDto(t.TeamId, t.TeamName, t.OwnerName, t.TransferCount, t.TransferLimitOverride))
             .ToListAsync(ct);
@@ -147,6 +149,7 @@ public class TransferConfigService : ITransferConfigService
     {
         return await _db.Teams
             .AsNoTracking()
+            .SemBase()
             .OrderBy(t => t.TeamName)
             .Select(t => new TeamElencoMinimoDto(t.TeamId, t.TeamName, t.OwnerName, t.Roster.Count, t.MinRosterSizeOverride))
             .ToListAsync(ct);

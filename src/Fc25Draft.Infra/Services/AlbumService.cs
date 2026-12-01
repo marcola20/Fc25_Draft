@@ -683,7 +683,8 @@ public partial class AlbumService : IAlbumService
 
         // Só jogos encerrados depois do lançamento, a não ser que o admin tenha mandado contar também os da
         // temporada que acabaram antes.
-        var jogos = await _db.LigaPartidas.AsNoTracking()
+        // Liga de base fica fora (só vitrine do draft): não dá pacote.
+        var jogos = await _db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && p.EncerradaEm != null
                         && (p.EncerradaEm >= album.LancadoEm
                             || (album.ContaJogosAntesDoLancamento && p.Rodada.Liga.Temporada == album.Temporada)))
@@ -1191,7 +1192,8 @@ public partial class AlbumService : IAlbumService
     private async Task<(List<ClubeDaTemporada> Clubes, string Origem)> ClubesDaTemporadaAsync(int temporada, CancellationToken ct)
     {
         var daLiga = await _db.LigaTimes.AsNoTracking()
-            .Where(lt => lt.Liga.Temporada == temporada && lt.Liga.Divisao != null && !lt.Time.IsAdmin)
+            .Where(lt => lt.Liga.Temporada == temporada && lt.Liga.Divisao != null && lt.Liga.Divisao != Divisao.Base
+                         && !lt.Time.IsAdmin && !lt.Time.EhBase)
             .Select(lt => new { lt.TimeId, lt.Time.TeamName, Divisao = lt.Liga.Divisao!.Value })
             .ToListAsync(ct);
 
@@ -1208,7 +1210,7 @@ public partial class AlbumService : IAlbumService
             return (clubes, divisoes > 1 ? $"Série A e Série B {temporada}" : $"Liga de {temporada}");
         }
 
-        var todos = await _db.Teams.AsNoTracking()
+        var todos = await _db.Teams.AsNoTracking().SemBase()
             .Where(t => !t.IsAdmin)
             .Select(t => new { t.TeamId, t.TeamName })
             .ToListAsync(ct);

@@ -16,6 +16,12 @@ public class Team
     public bool IsAdmin { get; set; }
 
     /// <summary>
+    /// Time da liga de base (Série B do PES): sem dono, sem elenco no site e sem caixa. Só existe para as partidas
+    /// da liga de base; fica fora das listas de times, do mercado, do draft e de tudo que paga ou premia.
+    /// </summary>
+    public bool EhBase { get; set; }
+
+    /// <summary>
     /// Mínimo de elenco temporário só deste time (ex.: perdeu jogadores no draft de expansão).
     /// Nulo usa <see cref="TransferConfig.MinRosterSize"/>.
     /// </summary>
