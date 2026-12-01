@@ -631,7 +631,7 @@
         <!-- ── Elencos (liga de base) ── -->
         @if (_tab == "elencos" && _liga.Divisao == Divisao.Base)
         {
-            <ElencosDaBase LigaId="_liga.LigaId" />
+            <ElencosDaBase LigaId="_liga.LigaId" Destaque="TimeDaUrl" />
         }
 
         <!-- ── Estatísticas ── -->
@@ -1585,6 +1585,13 @@
     [Parameter, SupplyParameterFromQuery(Name = "liga")]
     public Guid? LigaDaUrl { get; set; }
 
+    /// <summary>Aba a abrir ("elencos": vindo da página Elencos, liga de base) e o time em destaque nela.</summary>
+    [Parameter, SupplyParameterFromQuery(Name = "aba")]
+    public string? AbaDaUrl { get; set; }
+
+    [Parameter, SupplyParameterFromQuery(Name = "time")]
+    public Guid? TimeDaUrl { get; set; }
+
     protected override async Task OnInitializedAsync()
     {
         try
@@ -1610,6 +1617,8 @@
                 _ligaId = _liga.LigaId;
                 UltimaLiga.LigaId = _liga.LigaId;
                 await LoadLigaDataAsync(_liga.LigaId);
+                if (_liga.Divisao == Divisao.Base && string.Equals(AbaDaUrl, "elencos", StringComparison.OrdinalIgnoreCase))
+                    _tab = "elencos";
             }
         }
         catch (Exception ex)
@@ -1635,7 +1644,15 @@
         // o que ele resolve é a ordem entre os empatados.
         _decisivos = LigaDesempate.DosJogos(rodadas.Where(r => r.Desempate).SelectMany(r => r.Partidas));
         var confrontos = LigaDesempate.ConfrontosDasRodadas(rodadas);
-        if (_regra.DesempateSerieB)
+        if (_liga?.Divisao == Divisao.Base)
+        {
+            // Liga de base: não tem jogo extra; vale a ordem da tabela pelos critérios completos (o mesmo do
+            // encerramento). Sem marca de empate, e a posição sai dessa ordem (a gravada fica 0 até o 1º jogo).
+            _classif = LigaDesempate.Ordenar(_classif, TipoCompetition.Liga, c => c.TimeId, CopaStats, confrontos, _decisivos);
+            _posicoes = _classif.Select((c, i) => (c.TimeId, Posicao: i + 1)).ToDictionary(x => x.TimeId, x => x.Posicao);
+            _empatados = new();
+        }
+        else if (_regra.DesempateSerieB)
         {
             // Série B: quem segue empatado divide a posição; na faixa que muda de zona, fica azul.
             var blocos = LigaDesempate.BlocosSerieB(_classif, c => c.TimeId, CopaStats, confrontos, _decisivos);

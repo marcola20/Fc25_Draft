@@ -14,6 +14,9 @@ public interface ILigaBaseService
     /// <summary>Elencos da liga de base (um por time, titulares na ordem da formação e depois os reservas).</summary>
     Task<IReadOnlyList<LigaBaseElencoDto>> GetElencosAsync(Guid ligaId, CancellationToken ct);
 
+    /// <summary>A liga de base mais recente (maior temporada) com os elencos; null se ainda não há.</summary>
+    Task<LigaBaseAtualDto?> GetAtualAsync(CancellationToken ct);
+
     /// <summary>
     /// Relatório de olheiro: para cada jogador que está num elenco da base, os números da liga de base mais recente
     /// dele (jogos encerrados). Quem nunca jogou a base não vem no dicionário. <paramref name="comJogos"/> traz a

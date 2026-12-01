@@ -239,6 +239,16 @@ public sealed class LigaBaseService : ILigaBaseService
         return resultado;
     }
 
+    public async Task<LigaBaseAtualDto?> GetAtualAsync(CancellationToken ct)
+    {
+        var liga = await _db.Ligas.AsNoTracking()
+            .Where(l => l.Divisao == Divisao.Base)
+            .OrderByDescending(l => l.Temporada).ThenByDescending(l => l.CriadoEm)
+            .Select(l => new { l.LigaId, l.Nome })
+            .FirstOrDefaultAsync(ct);
+        return liga is null ? null : new LigaBaseAtualDto(liga.LigaId, liga.Nome, await GetElencosAsync(liga.LigaId, ct));
+    }
+
     public async Task<IReadOnlyList<LigaBaseElencoDto>> GetElencosAsync(Guid ligaId, CancellationToken ct)
     {
         var times = await _db.LigaTimes.AsNoTracking()

@@ -7,6 +7,7 @@
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
 @inject ILogger<Fc25Draft.Web.Pages.Teams.Roster> Logger
+@inject ConexaoPropria<ILigaBaseService> LigaBase
 
 @implements IDisposable
 
@@ -51,8 +52,35 @@ else
     </div>
 }
 
+@* Liga de base: times da Série B do PES com os jovens sem clube (vitrine do draft). Não têm elenco no site:
+   o cartão abre a aba Elencos da liga de base com o time em destaque. *@
+@if (_base is { Times.Count: > 0 } liga)
+{
+    <h2 class="h5 mt-4 mb-1">Liga de Base</h2>
+    <p class="text-muted small mb-3">
+        Os jovens sem clube que vão ao próximo draft, em times da Série B do jogo. Os jogadores continuam livres:
+        quem assinar com um clube sai da base.
+    </p>
+    <div class="clubes">
+        @foreach (var t in liga.Times)
+        {
+            <a class="clube" href="@($"/liga?liga={liga.LigaId}&aba=elencos&time={t.TimeId}")">
+                <span class="clube-faixa" style="background: @Faixa(t.Time)" aria-hidden="true"></span>
+                <img class="clube-escudo" src="@GetTeamEscudo(t.Time)" alt="" width="48" height="48" />
+                <span class="clube-texto">
+                    <span class="clube-nome">@t.Time</span>
+                    <span class="clube-comissao">@liga.Liga@(t.Formacao is null ? "" : $" · {t.Formacao}")</span>
+                    <span class="clube-elenco"><span class="numero">@t.Jogadores.Count(j => j.AssinouCom is null)</span> jogador@(t.Jogadores.Count(j => j.AssinouCom is null) == 1 ? "" : "es")</span>
+                </span>
+                <Icone Nome="chevron-right" Tamanho="16" Classe="clube-seta" />
+            </a>
+        }
+    </div>
+}
+
 @code {
     private readonly List<TeamListItemDto> teams = new();
+    private LigaBaseAtualDto? _base;
     private bool isLoading = true;
     private string? errorMessage;
     private CancellationTokenSource? loadCts;
@@ -82,6 +110,17 @@ else
         ["Sport"] = ["#d71920", Preto],
         ["Vasco"] = [Preto, Branco],
         ["Vitória"] = ["#e30613", Preto],
+        // Liga de base (Série B do PES)
+        ["Atlético MG"] = [Preto, Branco],
+        ["Atlético Paranaense"] = ["#c8102e", Preto],
+        ["Bahia"] = ["#1a3e8c", "#c8102e", Branco],
+        ["Brasiliense FC"] = ["#f2c200", "#1a6b2f"],
+        ["Ceará"] = [Preto, Branco],
+        ["CRB"] = ["#c8102e", Branco],
+        ["Criciúma"] = ["#f2c200", Preto, Branco],
+        ["Fortaleza EC"] = ["#c8102e", "#1a3e8c", Branco],
+        ["Goiás"] = ["#1a6b2f", Branco],
+        ["Vila Nova"] = ["#c8102e", Branco],
     };
 
     /// <summary>Para clubes fora da lista, uma cor fixa derivada do nome (com branco ao lado).</summary>
@@ -132,6 +171,14 @@ else
         {
             var result = await TeamsApiClient.GetAsync(search: null, page: 1, pageSize: 100, loadCts.Token);
             teams.AddRange(result.Items);
+            try
+            {
+                _base = await LigaBase.Servico.GetAtualAsync(loadCts.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                Logger.LogWarning(ex, "Sem os times da liga de base na página de elencos.");   // os clubes seguem
+            }
         }
         catch (OperationCanceledException)
         {

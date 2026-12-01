@@ -18,10 +18,10 @@ else
         depois do sorteio aparece riscado — ele sai da base, mas os jogos dele continuam contando aqui.
     </p>
     <div class="row g-3">
-        @foreach (var t in _elencos)
+        @foreach (var t in _elencos.OrderByDescending(t => t.TimeId == Destaque))
         {
             <div class="col-12 col-md-6 col-xl-4">
-                <div class="card h-100">
+                <div class="card h-100 @(t.TimeId == Destaque ? "border-primary border-2" : "")">
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <span class="fw-semibold">@t.Time</span>
                         <span class="badge bg-light text-dark border">@(t.Formacao ?? "—")</span>
@@ -53,6 +53,9 @@ else
 
 @code {
     [Parameter, EditorRequired] public Guid LigaId { get; set; }
+
+    /// <summary>Time que vem primeiro e com borda (clicado na página Elencos).</summary>
+    [Parameter] public Guid? Destaque { get; set; }
 
     private IReadOnlyList<LigaBaseElencoDto>? _elencos;
     private Guid _carregada;

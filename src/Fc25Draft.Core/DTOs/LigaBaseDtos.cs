@@ -16,6 +16,9 @@ public sealed record LigaBaseRequest(IReadOnlyList<LigaBaseTimeRequest> Times, i
 public sealed record LigaBaseRespostaDto(
     Guid LigaId, string Liga, int Temporada, int TimesCriados, int Times, int Jogadores, IReadOnlyList<string> Avisos);
 
+/// <summary>A liga de base mais recente com os elencos dos times (página Elencos).</summary>
+public sealed record LigaBaseAtualDto(Guid LigaId, string Liga, IReadOnlyList<LigaBaseElencoDto> Times);
+
 /// <summary>Elenco de um time na liga de base (página da liga).</summary>
 public sealed record LigaBaseElencoDto(
     Guid TimeId, string Time, string? Formacao, IReadOnlyList<LigaBaseJogadorDto> Jogadores);
