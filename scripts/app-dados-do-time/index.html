@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dados do time · CBFV</title>
+<style>
+  :root {
+    --verde: #0b6b3a; --verde-claro: #e7f3ec; --texto: #1d2433; --suave: #5b6578; --linha: #dde2ea;
+    --fundo: #f4f6f9; --v: #1a8a4a; --e: #8a8f99; --d: #c0392b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Segoe UI", system-ui, Arial, sans-serif; color: var(--texto); background: var(--fundo); font-size: 14px; }
+  header { background: var(--verde); color: #fff; padding: 14px 20px; }
+  header h1 { margin: 0; font-size: 18px; }
+  header p { margin: 2px 0 0; opacity: .85; font-size: 13px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  .cartao { background: #fff; border: 1px solid var(--linha); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+  form { display: grid; grid-template-columns: 1fr 1.4fr auto; gap: 10px; align-items: end; }
+  label { display: block; font-size: 12px; color: var(--suave); margin-bottom: 4px; }
+  input, select { width: 100%; padding: 8px 10px; border: 1px solid var(--linha); border-radius: 6px; font: inherit; }
+  button { padding: 8px 14px; border: 0; border-radius: 6px; background: var(--verde); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  button.secundario { background: #fff; color: var(--verde); border: 1px solid var(--verde); }
+  button:disabled { opacity: .5; cursor: default; }
+  .lembrar { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--suave); margin-top: 8px; }
+  .lembrar input { width: auto; }
+  .erro { color: var(--d); margin-top: 8px; }
+  .oculto { display: none !important; }
+  .topo { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .topo h2 { margin: 0; font-size: 20px; }
+  .acoes { display: flex; gap: 8px; }
+  .numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; margin-top: 12px; }
+  .numero { background: var(--fundo); border-radius: 6px; padding: 8px 10px; }
+  .numero b { display: block; font-size: 20px; }
+  .numero span { font-size: 12px; color: var(--suave); }
+  .filtros { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+  .filtros > div { min-width: 170px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--linha); text-align: left; white-space: nowrap; }
+  th { font-size: 12px; color: var(--suave); font-weight: 600; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  tbody tr.jogo { cursor: pointer; }
+  tbody tr.jogo:hover { background: var(--verde-claro); }
+  .res { display: inline-block; width: 22px; text-align: center; border-radius: 4px; color: #fff; font-weight: 700; font-size: 12px; }
+  .res.V { background: var(--v); } .res.E { background: var(--e); } .res.D { background: var(--d); }
+  .tabela { overflow-x: auto; }
+  tr.detalhe > td { background: #fafbfc; white-space: normal; padding: 14px; }
+  .det { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .det h4 { margin: 0 0 6px; font-size: 13px; }
+  .barra { display: grid; grid-template-columns: 44px 1fr 44px; gap: 6px; align-items: center; font-size: 12px; margin: 3px 0; }
+  .barra .trilho { display: flex; height: 8px; border-radius: 4px; overflow: hidden; background: #e9ecf1; }
+  .barra .pro { background: var(--verde); } .barra .contra { background: #9aa3b2; }
+  .barra .rot { grid-column: 1 / -1; color: var(--suave); margin-top: 4px; }
+  .barra .dir { text-align: right; }
+  ul.lista { margin: 0; padding-left: 16px; font-size: 13px; }
+  ul.lista li { margin: 2px 0; }
+  .vazio { color: var(--suave); font-size: 13px; }
+  @media (max-width: 700px) { form { grid-template-columns: 1fr; } .det { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Dados do time</h1>
+  <p>Partidas do seu clube direto da API da CBFV (/api/meu-time/partidas)</p>
+</header>
+
+<main>
+  <section class="cartao">
+    <form id="form">
+      <div>
+        <label for="servidor">Endereço do site</label>
+        <input id="servidor" value="https://cbfv-app.onrender.com">
+      </div>
+      <div>
+        <label for="token">Token de treinador</label>
+        <input id="token" type="password" autocomplete="off" placeholder="o mesmo token de entrar no site">
+      </div>
+      <button id="carregar" type="submit">Carregar</button>
+    </form>
+    <label class="lembrar"><input id="lembrar" type="checkbox"> Lembrar o token neste navegador</label>
+    <div id="erro" class="erro oculto"></div>
+  </section>
+
+  <section id="resultado" class="oculto">
+    <div class="cartao">
+      <div class="topo">
+        <h2 id="time"></h2>
+        <div class="acoes">
+          <button class="secundario" id="baixarCsv" type="button">Baixar CSV</button>
+          <button class="secundario" id="baixarJson" type="button">Baixar JSON</button>
+        </div>
+      </div>
+      <div class="numeros" id="numeros"></div>
+    </div>
+
+    <div class="cartao">
+      <div class="filtros">
+        <div><label for="fTemporada">Temporada</label><select id="fTemporada"></select></div>
+        <div><label for="fCompeticao">Competição</label><select id="fCompeticao"></select></div>
+        <div><label for="fMando">Mando</label>
+          <select id="fMando"><option value="">Todos</option><option value="casa">Em casa</option><option value="fora">Fora</option></select></div>
+      </div>
+      <div class="tabela">
+        <table>
+          <thead><tr>
+            <th>Data</th><th>Competição</th><th>Etapa</th><th></th><th>Adversário</th><th class="num">Placar</th><th></th>
+            <th>Formação</th><th class="num">Posse</th><th class="num">Chutes</th><th class="num">No gol</th>
+          </tr></thead>
+          <tbody id="jogos"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const CHAVE_TOKEN = "cbfv-token";
+const ROTULOS = {
+  posse: "Posse de bola (%)", chutes: "Chutes", chutes_a_gol: "Chutes a gol", defesas: "Defesas do goleiro",
+  passes: "Passes", passes_certos: "Passes certos", desarmes: "Desarmes", interceptacoes: "Interceptações",
+  escanteios: "Escanteios", cruzamentos: "Cruzamentos", faltas: "Faltas", cobrancas_de_falta: "Cobranças de falta",
+  impedimentos: "Impedimentos"
+};
+const LANCES = { gol: "⚽", gol_contra: "⚽ (contra)", cartao_amarelo: "🟨", cartao_vermelho: "🟥", substituicao: "🔁" };
+
+const $ = id => document.getElementById(id);
+let dados = null;
+
+const salvo = localStorage.getItem(CHAVE_TOKEN);
+if (salvo) { $("token").value = salvo; $("lembrar").checked = true; }
+
+$("form").addEventListener("submit", async e => {
+  e.preventDefault();
+  const token = $("token").value.trim();
+  const servidor = $("servidor").value.trim().replace(/\/+$/, "");
+  if (!token) return mostrarErro("Informe o token.");
+
+  if ($("lembrar").checked) localStorage.setItem(CHAVE_TOKEN, token);
+  else localStorage.removeItem(CHAVE_TOKEN);
+
+  $("carregar").disabled = true; $("carregar").textContent = "Carregando…"; esconderErro();
+  try {
+    const r = await fetch(`${servidor}/api/meu-time/partidas`, { headers: { Authorization: `Bearer ${token}` } });
+    const corpo = await r.json().catch(() => null);
+    if (!r.ok) throw new Error(corpo?.message || `O site respondeu ${r.status}.`);
+    dados = corpo;
+    montar();
+  } catch (err) {
+    mostrarErro(err instanceof TypeError ? "Não consegui falar com o site. Confira o endereço." : err.message);
+  } finally {
+    $("carregar").disabled = false; $("carregar").textContent = "Carregar";
+  }
+});
+
+function mostrarErro(msg) { $("erro").textContent = msg; $("erro").classList.remove("oculto"); }
+function esconderErro() { $("erro").classList.add("oculto"); }
+
+function opcoes(select, valores, todos) {
+  select.innerHTML = `<option value="">${todos}</option>` +
+    valores.map(v => `<option value="${esc(v)}">${esc(v)}</option>`).join("");
+}
+
+function montar() {
+  $("time").textContent = dados.time;
+  const temporadas = [...new Set(dados.partidas.map(p => p.temporada).filter(t => t != null))].sort();
+  opcoes($("fTemporada"), temporadas, "Todas");
+  opcoes($("fCompeticao"), [...new Set(dados.partidas.map(p => p.competicao))], "Todas");
+  $("resultado").classList.remove("oculto");
+  desenhar();
+}
+
+["fTemporada", "fCompeticao", "fMando"].forEach(id => $(id).addEventListener("change", desenhar));
+
+function filtradas() {
+  const t = $("fTemporada").value, c = $("fCompeticao").value, m = $("fMando").value;
+  return dados.partidas.filter(p =>
+    (!t || String(p.temporada) === t) && (!c || p.competicao === c) &&
+    (!m || (m === "casa") === p.mandante));
+}
+
+function desenhar() {
+  const lista = filtradas();
+  const conta = r => lista.filter(p => p.resultado === r).length;
+  const soma = f => lista.reduce((s, p) => s + f(p), 0);
+  const comNumeros = lista.filter(p => p.estatisticas?.posse);
+  const media = chave => comNumeros.length
+    ? (comNumeros.reduce((s, p) => s + (p.estatisticas[chave]?.pro ?? 0), 0) / comNumeros.length).toFixed(1) : "–";
+  const pontos = conta("V") * 3 + conta("E");
+
+  $("numeros").innerHTML = [
+    [lista.length, "jogos"],
+    [`${conta("V")}-${conta("E")}-${conta("D")}`, "V-E-D"],
+    [lista.length ? Math.round(pontos / (lista.length * 3) * 100) + "%" : "–", "aproveitamento"],
+    [`${soma(p => p.placar.pro)}:${soma(p => p.placar.contra)}`, "gols pró:contra"],
+    [media("posse") + (comNumeros.length ? "%" : ""), "posse média"],
+    [media("chutes"), "chutes por jogo"],
+    [media("chutes_a_gol"), "chutes no gol por jogo"],
+  ].map(([v, r]) => `<div class="numero"><b>${v}</b><span>${r}</span></div>`).join("");
+
+  $("jogos").innerHTML = lista.map((p, i) => {
+    const e = p.estatisticas || {};
+    return `<tr class="jogo" data-i="${dados.partidas.indexOf(p)}">
+      <td>${data(p.data)}</td><td>${esc(p.competicao)}</td><td>${esc(p.etapa)}</td>
+      <td>${p.mandante ? "Casa" : "Fora"}</td><td>${esc(p.adversario)}</td>
+      <td class="num">${p.placar.pro} x ${p.placar.contra}${p.penaltis ? " (pên.)" : ""}</td>
+      <td><span class="res ${p.resultado}">${p.resultado}</span></td>
+      <td>${esc(p.formacao.pro ?? "–")}</td>
+      <td class="num">${par(e.posse)}</td><td class="num">${par(e.chutes)}</td><td class="num">${par(e.chutes_a_gol)}</td>
+    </tr>`;
+  }).join("") || `<tr><td colspan="11" class="vazio">Nenhuma partida com esse filtro.</td></tr>`;
+
+  document.querySelectorAll("tr.jogo").forEach(tr => tr.addEventListener("click", () => abrir(tr)));
+}
+
+function abrir(tr) {
+  const aberto = tr.nextElementSibling?.classList.contains("detalhe");
+  document.querySelectorAll("tr.detalhe").forEach(d => d.remove());
+  if (aberto) return;
+
+  const p = dados.partidas[+tr.dataset.i];
+  const nomes = { pro: dados.time, contra: p.adversario };
+  const ordem = Object.keys(ROTULOS);
+  const posicao = k => ordem.includes(k) ? ordem.indexOf(k) : ordem.length;
+  const barras = Object.entries(p.estatisticas || {}).sort(([a], [b]) => posicao(a) - posicao(b)).map(([k, v]) => {
+    const total = v.pro + v.contra || 1;
+    return `<div class="barra"><span class="rot">${esc(ROTULOS[k] || k)}</span>
+      <span>${v.pro}</span>
+      <div class="trilho"><div class="pro" style="width:${v.pro / total * 100}%"></div><div class="contra" style="width:${v.contra / total * 100}%"></div></div>
+      <span class="dir">${v.contra}</span></div>`;
+  }).join("") || `<p class="vazio">Sem os números do PES nesta partida.</p>`;
+
+  const lances = p.eventos.map(ev => {
+    const quem = ev.tipo === "substituicao" ? `${esc(ev.jogador)} entra, ${esc(ev.saiu ?? "?")} sai` : esc(ev.jogador);
+    const assist = ev.assistente ? ` (assist. ${esc(ev.assistente)})` : "";
+    return `<li>${ev.minuto != null ? ev.minuto + "'" : "–"} ${LANCES[ev.tipo] || ev.tipo} ${quem}${assist} · ${esc(nomes[ev.lado])}</li>`;
+  }).join("") || `<li class="vazio">Sem lances.</li>`;
+
+  const titulares = lado => p.titulares[lado].map(j =>
+    `<li>${esc(j.lugar || j.posicao || "")} · ${esc(j.nome)}${j.nota != null ? ` · nota ${j.nota.toFixed(1)}` : ""}${j.melhorEmCampo ? " ⭐" : ""}</li>`
+  ).join("") || `<li class="vazio">Sem escalação registrada.</li>`;
+
+  const linha = document.createElement("tr");
+  linha.className = "detalhe";
+  linha.innerHTML = `<td colspan="11"><div class="det">
+      <div><h4>Números (${esc(dados.time)} × ${esc(p.adversario)})</h4>${barras}</div>
+      <div><h4>Lances</h4><ul class="lista">${lances}</ul></div>
+      <div><h4>${esc(dados.time)} · ${esc(p.formacao.pro ?? "formação não registrada")}</h4><ul class="lista">${titulares("pro")}</ul></div>
+      <div><h4>${esc(p.adversario)} · ${esc(p.formacao.contra ?? "formação não registrada")}</h4><ul class="lista">${titulares("contra")}</ul></div>
+    </div></td>`;
+  tr.after(linha);
+}
+
+// ── Exportar ────────────────────────────────────────────────────────────────
+$("baixarJson").addEventListener("click", () =>
+  baixar(JSON.stringify(dados, null, 2), `${arquivo()}.json`, "application/json"));
+
+$("baixarCsv").addEventListener("click", () => {
+  const lista = filtradas();
+  const chaves = [...new Set(lista.flatMap(p => Object.keys(p.estatisticas || {})))];
+  const gols = (p, lado) => p.eventos
+    .filter(e => (e.tipo === "gol" || e.tipo === "gol_contra") && e.lado === lado)
+    .map(e => `${e.minuto ?? "?"}' ${e.jogador}${e.tipo === "gol_contra" ? " (contra)" : ""}`).join(" | ");
+  const cabecalho = ["temporada", "competicao", "etapa", "rodada", "data", "mando", "adversario", "gols_pro", "gols_contra",
+    "resultado", "penaltis", "formacao_pro", "formacao_contra",
+    ...chaves.flatMap(k => [`${k}_pro`, `${k}_contra`]),
+    "titulares_pro", "titulares_contra", "gols_pro_minutos", "gols_contra_minutos"];
+  const linhas = lista.map(p => [
+    p.temporada, p.competicao, p.etapa, p.rodada, p.data, p.mandante ? "casa" : "fora", p.adversario,
+    p.placar.pro, p.placar.contra, p.resultado, p.penaltis ? "sim" : "nao", p.formacao.pro, p.formacao.contra,
+    ...chaves.flatMap(k => [p.estatisticas?.[k]?.pro, p.estatisticas?.[k]?.contra]),
+    p.titulares.pro.map(j => j.nome).join(" | "), p.titulares.contra.map(j => j.nome).join(" | "),
+    gols(p, "pro"), gols(p, "contra")
+  ]);
+  const csv = [cabecalho, ...linhas].map(l => l.map(celula).join(",")).join("\r\n");
+  baixar("﻿" + csv, `${arquivo()}.csv`, "text/csv");
+});
+
+function celula(v) {
+  if (v == null) return "";
+  const s = String(v);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function arquivo() {
+  return "partidas-" + dados.time.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/\W+/g, "-");
+}
+
+function baixar(conteudo, nome, tipo) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([conteudo], { type: tipo }));
+  a.download = nome;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+
+// ── Formatação ──────────────────────────────────────────────────────────────
+function par(v) { return v ? `${v.pro}–${v.contra}` : "–"; }
+function data(iso) { return iso ? new Date(iso).toLocaleDateString("pt-BR") : "–"; }
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+</script>
+</body>
+</html>

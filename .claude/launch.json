@@ -18,6 +18,12 @@
       ],
       "port": 5199,
       "url": "http://localhost:5199"
+    },
+    {
+      "name": "app-dados-do-time",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5300", "--directory", "scripts/app-dados-do-time"],
+      "port": 5300
     }
   ]
 }
