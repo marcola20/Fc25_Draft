@@ -824,7 +824,7 @@
                  && _rodadas.Count(r => r.Numero > 0 && !r.Desempate) == _timesLigaSel.Count - 1)
             {
                 <button class="btn btn-outline-primary btn-sm" @onclick="GerarReturno" disabled="@_saving"
-                        title="Cria as rodadas do returno: o turno de novo, com o mando invertido, nas quartas e domingos">
+                        title="Cria as rodadas do returno: o turno de novo, com o mando invertido, nas segundas, quartas e sextas">
                     Gerar returno
                 </button>
             }

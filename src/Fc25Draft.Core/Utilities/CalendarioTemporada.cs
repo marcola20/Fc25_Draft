@@ -36,10 +36,11 @@ public static class CalendarioTemporada
     public const DayOfWeek DiaDaSerieB = DayOfWeek.Tuesday, DiaDaSerieA = DayOfWeek.Thursday, DiaDaCopa = DayOfWeek.Saturday;
 
     /// <summary>
-    /// Liga de base: duas rodadas por semana, quarta e domingo (decisão de 01/12/2026), a partir da primeira
-    /// quarta depois da estreia da Série A. Fica de fora da conta do playoff de acesso.
+    /// Liga de base: três rodadas por semana, segunda, quarta e sexta (decisão de 01/12/2026), a partir da primeira
+    /// quarta depois da estreia da Série A (o primeiro da lista é o dia da estreia). Fica de fora da conta do
+    /// playoff de acesso. Em 2011: de 02/12 a 11/01, com o turno e returno.
     /// </summary>
-    public static readonly DayOfWeek[] DiasDaBase = { DayOfWeek.Wednesday, DayOfWeek.Sunday };
+    public static readonly DayOfWeek[] DiasDaBase = { DayOfWeek.Wednesday, DayOfWeek.Friday, DayOfWeek.Monday };
 
     /// <summary>Detalhe das datas do mata-mata da Copa (que não têm número de rodada).</summary>
     public const string PlayoffDaCopa = "Playoff", QuartasDaCopa = "Quartas de final", SemifinaisDaCopa = "Semifinais", FinalDaCopa = "Final";
@@ -99,7 +100,7 @@ public static class CalendarioTemporada
         var ultimoJogo = datas.Where(d => d.EhJogo).Max(d => d.Quando);
         Add(ProximoDia(ultimoJogo.Date, DiaDaCopa), TipoCompetition.Liga, null, null, "Playoff de acesso", "");
 
-        // Liga de base: quarta e domingo, rodada a rodada (não mexe no playoff, que é da Série A e B).
+        // Liga de base: segunda, quarta e sexta, rodada a rodada (não mexe no playoff, que é da Série A e B).
         if (rodadasBase > 0)
         {
             var dia = ProximoDia(estreiaDaSerieA, DiasDaBase[0]);

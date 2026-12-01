@@ -640,7 +640,7 @@ public partial class LigaAdminService : ILigaAdminService
 
     /// <summary>
     /// Liga de base que só tem o turno (n - 1 rodadas): cria o returno (rodadas n até 2(n - 1)), cada rodada
-    /// repetindo a do turno com o mando invertido, já com as datas do calendário (quarta e domingo).
+    /// repetindo a do turno com o mando invertido, já com as datas do calendário (segunda, quarta e sexta).
     /// </summary>
     public async Task<IReadOnlyList<LigaRodadaDto>> GerarReturnoAsync(Guid ligaId, CancellationToken ct)
     {
