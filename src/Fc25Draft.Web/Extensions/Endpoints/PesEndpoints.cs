@@ -156,6 +156,34 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 }).ToList());
             });
 
+            // O editor gravou estas escalações no jogo: dá baixa no aviso "Mudanças desde a última vez que você viu"
+            // de /admin/escalacoes, como o botão "Marcar como visto". Só a versão que o editor leu (atualizadaEmUtc
+            // do GET acima): se o time salvou de novo depois, a mudança nova continua avisando.
+            pes.MapPost("/escalacoes/vistas", async (DraftDbContext db, ITeamLineupService lineups,
+                List<EscalacaoVistaRequest> itens, CancellationToken ct) =>
+            {
+                var marcadas = new List<string>();
+                var mudaramDepois = new List<string>();
+                var naoAchadas = new List<string>();
+                foreach (var item in itens ?? [])
+                {
+                    var ativas = await db.TeamLineups.AsNoTracking()
+                        .Where(l => l.IsActive && l.Team.TeamName == item.TeamName)
+                        .Select(l => l.LineupId)
+                        .ToListAsync(ct);
+                    if (ativas.Count != 1)
+                    {
+                        naoAchadas.Add(item.TeamName);
+                        continue;
+                    }
+                    if (await lineups.AcknowledgeLineupAsync(ativas[0], item.AtualizadaEmUtc, ct))
+                        marcadas.Add(item.TeamName);
+                    else
+                        mudaramDepois.Add(item.TeamName);
+                }
+                return Results.Ok(new { marcadas, mudaramDepois, naoAchadas });
+            });
+
             // Liga de base: o sorteio do Editor PES (times da Série B do jogo, formação e elenco de cada um).
             pes.MapPut("/liga-base", async (ILigaBaseService ligaBase, LigaBaseRequest request, CancellationToken ct) =>
             {

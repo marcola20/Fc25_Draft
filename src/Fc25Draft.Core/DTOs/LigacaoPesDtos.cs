@@ -117,3 +117,6 @@ public record InstrucoesPesDto(
     JogadorPesRefDto? JogadorDefesa1,
     int? Defesa2,
     JogadorPesRefDto? JogadorDefesa2);
+
+/// <summary>Escalação que o Editor PES gravou no jogo: o time e a versão lida (atualizadaEmUtc do GET).</summary>
+public record EscalacaoVistaRequest(string TeamName, DateTime AtualizadaEmUtc);
