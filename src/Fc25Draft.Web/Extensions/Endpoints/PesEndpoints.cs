@@ -33,8 +33,9 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                     .ToListAsync(ct)));
 
             // Escalação ATIVA de cada time (só ela; as outras salvas ficam de fora), para o editor pôr no save:
-            // a posição do catálogo em cada lugar (é ela que diz o papel no jogo), o ID do PES e onde o lugar
-            // aparece no campo desenhado do site (o editor usa para saber quem fica à esquerda/direita).
+            // a posição do catálogo em cada lugar (é ela que diz o papel no jogo), o ID do PES, onde o lugar
+            // aparece no campo desenhado do site (o editor usa para saber quem fica à esquerda/direita), as
+            // funções especiais, as instruções e as substituições automáticas.
             pes.MapGet("/escalacoes", async (DraftDbContext db, CancellationToken ct) =>
             {
                 var ativas = await db.TeamLineups
@@ -46,6 +47,16 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         Time = l.Team.TeamName,
                         l.Formation,
                         l.UpdatedAt,
+                        l.AutoSubstitution,
+                        Funcoes = new[]
+                        {
+                            l.CaptainPlayerId, l.ShortFreeKick1PlayerId, l.ShortFreeKick2PlayerId, l.LongFreeKickPlayerId,
+                            l.PenaltiesPlayerId, l.CornerLeftPlayerId, l.CornerRightPlayerId,
+                            l.AttackingPlayer1Id, l.AttackingPlayer2Id, l.AttackingPlayer3Id
+                        },
+                        Of = l.OffensiveInstructions,
+                        De = l.DefensiveInstructions,
+                        Av = l.AdvancedInstructions,
                         Lugares = l.Slots
                             .OrderBy(s => s.IsBench).ThenBy(s => s.Order)
                             .Select(s => new
@@ -61,6 +72,19 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                             .ToList()
                     })
                     .ToListAsync(ct);
+
+                // ID do PES de quem aparece nas funções e instruções (pode não estar entre os titulares)
+                var citados = ativas
+                    .SelectMany(l => l.Funcoes.Concat(new[]
+                    {
+                        l.Av?.AttackPlayer1Id, l.Av?.AttackPlayer2Id, l.Av?.DefensePlayer1Id, l.Av?.DefensePlayer2Id
+                    }))
+                    .Where(id => id != null).Select(id => id!.Value).Distinct().ToList();
+                var pesDe = await db.PlayerAtributos.AsNoTracking()
+                    .Where(a => citados.Contains(a.PlayerId))
+                    .Select(a => new { a.PlayerId, a.PesId })
+                    .ToDictionaryAsync(a => a.PlayerId, a => a.PesId, ct);
+                JogadorPesRefDto? Ref(int? id) => id is { } v ? new JogadorPesRefDto(v, pesDe.GetValueOrDefault(v)) : null;
 
                 var catalogo = LineupTemplateCatalog.Atual;
                 var posicoes = catalogo.Posicoes.ToDictionary(p => p.Codigo, StringComparer.OrdinalIgnoreCase);
@@ -92,7 +116,16 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         }).ToList(),
                         l.Lugares.Where(s => s.IsBench && s.PlayerId != null)
                             .Select(s => new ReservaPesDto(s.PlayerId!.Value, s.Jogador ?? "", s.PesId))
-                            .ToList());
+                            .ToList(),
+                        l.AutoSubstitution,
+                        new FuncoesPesDto(Ref(l.Funcoes[0]), Ref(l.Funcoes[1]), Ref(l.Funcoes[2]), Ref(l.Funcoes[3]),
+                            Ref(l.Funcoes[4]), Ref(l.Funcoes[5]), Ref(l.Funcoes[6]), Ref(l.Funcoes[7]), Ref(l.Funcoes[8]),
+                            Ref(l.Funcoes[9])),
+                        new InstrucoesPesDto(
+                            l.Of?.OffensiveStyle, l.Of?.Playmaker, l.Of?.AttackArea, l.Of?.Positioning, l.Of?.SupportRange,
+                            l.De?.DefensiveStyle, l.De?.ContainmentArea, l.De?.Pressure, l.De?.DefensiveLine, l.De?.Density,
+                            l.Av?.Attack1, Ref(l.Av?.AttackPlayer1Id), l.Av?.Attack2, Ref(l.Av?.AttackPlayer2Id),
+                            l.Av?.Defense1, Ref(l.Av?.DefensePlayer1Id), l.Av?.Defense2, Ref(l.Av?.DefensePlayer2Id)));
                 }).ToList());
             });
 

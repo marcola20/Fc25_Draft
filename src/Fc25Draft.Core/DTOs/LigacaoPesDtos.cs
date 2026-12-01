@@ -52,7 +52,10 @@ public record EscalacaoPesDto(
     string Formacao,
     DateTime AtualizadaEmUtc,
     IReadOnlyList<LugarPesDto> Titulares,
-    IReadOnlyList<ReservaPesDto> Reservas);
+    IReadOnlyList<ReservaPesDto> Reservas,
+    int SubstituicoesAutomaticas = 3,
+    FuncoesPesDto? Funcoes = null,
+    InstrucoesPesDto? Instrucoes = null);
 
 /// <summary>
 /// Um titular: o lugar na formação (Codigo, Nome), a posição do catálogo nele (Posicao = GOL, ZAG, MAT, SA… e
@@ -72,3 +75,43 @@ public record LugarPesDto(
     int? PesId);
 
 public record ReservaPesDto(int PlayerId, string Nome, int? PesId);
+
+/// <summary>Um jogador citado numa função ou instrução, com o ID do PES (nulo = sem ligação).</summary>
+public record JogadorPesRefDto(int PlayerId, int? PesId);
+
+/// <summary>Funções especiais da escalação. Nulo = "Melhor na função" (o jogo escolhe).</summary>
+public record FuncoesPesDto(
+    JogadorPesRefDto? Capitao,
+    JogadorPesRefDto? FaltaCurta1,
+    JogadorPesRefDto? FaltaCurta2,
+    JogadorPesRefDto? FaltaLonga,
+    JogadorPesRefDto? Penaltis,
+    JogadorPesRefDto? EscanteioEsquerdo,
+    JogadorPesRefDto? EscanteioDireito,
+    JogadorPesRefDto? Ataque1,
+    JogadorPesRefDto? Ataque2,
+    JogadorPesRefDto? Ataque3);
+
+/// <summary>
+/// Instruções da escalação, com os mesmos valores do site (ver TeamLineupOffensiveInstructionsDto,
+/// TeamLineupDefensiveInstructionsDto e TeamLineupAdvancedInstructionsDto). Nulo = o time não salvou aquela parte.
+/// </summary>
+public record InstrucoesPesDto(
+    int? EstiloOfensivo,
+    int? Provocador,
+    int? AreaDeAtaque,
+    int? Posicionamento,
+    int? AlcanceDeApoio,
+    int? EstiloDefensivo,
+    int? AreaDeContencao,
+    int? Pressao,
+    int? LinhaDefensiva,
+    int? Densidade,
+    int? Ataque1,
+    JogadorPesRefDto? JogadorAtaque1,
+    int? Ataque2,
+    JogadorPesRefDto? JogadorAtaque2,
+    int? Defesa1,
+    JogadorPesRefDto? JogadorDefesa1,
+    int? Defesa2,
+    JogadorPesRefDto? JogadorDefesa2);
