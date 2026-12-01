@@ -1,0 +1,80 @@
+@using System.Globalization
+@using Fc25Draft.Core.DTOs
+
+@* Relatório de olheiro: o que o jogador fez na liga de base (vitrine do draft), jogo a jogo, com o vídeo. *@
+@if (Dados is { } d)
+{
+    <p class="text-muted small mb-2">
+        <a href="/liga?liga=@d.LigaId" class="text-reset fw-semibold">@d.Liga</a> · joga pelo <strong>@d.Time</strong>
+        @if (d.Papel != "RES")
+        {
+            <span> (titular no sorteio)</span>
+        }
+        else
+        {
+            <span> (reserva no sorteio)</span>
+        }
+    </p>
+    <div class="row g-2 mb-3">
+        @Cartao("Jogos", d.Jogos.ToString(), d.Jogos > 0 ? $"{d.Titularidades} como titular" : null)
+        @Cartao("Gols", d.Gols.ToString(), null)
+        @Cartao("Assistências", d.Assistencias.ToString(), null)
+        @Cartao("Nota média", d.NotaMedia?.ToString("0.00", Pt) ?? "—", d.MelhorEmCampo > 0 ? $"{d.MelhorEmCampo}× melhor em campo" : null)
+    </div>
+    @if (d.JogosDaLista is not { Count: > 0 } jogos)
+    {
+        <div class="alert alert-info mb-0">O time dele ainda não jogou.</div>
+    }
+    else
+    {
+        <div class="table-responsive painel">
+            <table class="table table-sm align-middle mb-0">
+                <thead>
+                    <tr><th>Rod.</th><th>Adversário</th><th class="text-center">Placar</th><th class="text-center">G</th><th class="text-center">A</th><th class="text-center">Nota</th><th class="text-end">Vídeo</th></tr>
+                </thead>
+                <tbody>
+                    @foreach (var j in jogos)
+                    {
+                        <tr class="@(j.Jogou ? "" : "text-muted")">
+                            <td class="numero">@j.Rodada</td>
+                            <td>@(j.EmCasa ? "" : "@ ")@j.Adversario @(j.Jogou ? (j.Titular ? "" : "· entrou") : "· não jogou")</td>
+                            <td class="text-center numero">@j.GolsPro x @j.GolsContra</td>
+                            <td class="text-center numero">@(j.Gols > 0 ? j.Gols : "")</td>
+                            <td class="text-center numero">@(j.Assistencias > 0 ? j.Assistencias : "")</td>
+                            <td class="text-center numero">
+                                @(j.Nota?.ToString("0.0", Pt) ?? "")
+                                @if (j.MelhorEmCampo)
+                                {
+                                    <Icone Nome="star" Tamanho="12" Classe="text-acento" />
+                                }
+                            </td>
+                            <td class="text-end">
+                                @if (j.YoutubeVideoId is { } video)
+                                {
+                                    <a href="https://youtu.be/@video" target="_blank" rel="noopener" class="btn btn-sm btn-outline-secondary btn-icone"
+                                       title="Ver o jogo no YouTube" aria-label="Ver o jogo no YouTube"><Icone Nome="play" Tamanho="14" /></a>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public LigaBaseOlheiroDto? Dados { get; set; }
+
+    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+
+    private static RenderFragment Cartao(string titulo, string valor, string? sub) => @<div class="col-6 col-md-3">
+        <div class="card text-center h-100"><div class="card-body py-2">
+            <div class="small text-muted">@titulo</div><h4 class="mb-0">@valor</h4>
+            @if (sub is not null)
+            {
+                <div class="small text-muted">@sub</div>
+            }
+        </div></div>
+    </div>;
+}

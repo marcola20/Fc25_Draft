@@ -20,6 +20,20 @@ public sealed record LigaBaseRespostaDto(
 public sealed record LigaBaseElencoDto(
     Guid TimeId, string Time, string? Formacao, IReadOnlyList<LigaBaseJogadorDto> Jogadores);
 
+/// <summary>
+/// "Relatório de olheiro": o que o jogador fez na liga de base mais recente dele (vitrine do draft).
+/// <paramref name="JogosDaLista"/> só vem quando pedido (página do jogador), com o link do vídeo de cada jogo.
+/// </summary>
+public sealed record LigaBaseOlheiroDto(
+    int PlayerId, Guid LigaId, string Liga, int? Temporada, Guid TimeId, string Time, string Papel,
+    int Jogos, int Titularidades, int Gols, int Assistencias, decimal? NotaMedia, int MelhorEmCampo,
+    int Amarelos, int Vermelhos, int Videos, IReadOnlyList<LigaBaseJogoDto>? JogosDaLista);
+
+/// <summary>Um jogo do jogador na liga de base. <paramref name="Jogou"/> = foi titular ou entrou.</summary>
+public sealed record LigaBaseJogoDto(
+    Guid PartidaId, int Rodada, string Adversario, bool EmCasa, int GolsPro, int GolsContra, bool Jogou,
+    bool Titular, int Gols, int Assistencias, decimal? Nota, bool MelhorEmCampo, string? YoutubeVideoId);
+
 /// <param name="AssinouCom">Time do site que contratou o jogador depois do sorteio (saiu da base); nulo = segue na base.</param>
 public sealed record LigaBaseJogadorDto(
     int PlayerId, string Nome, int? Idade, int Overall, int PositionId, string Papel, bool Titular, int Ordem,

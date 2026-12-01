@@ -13,6 +13,7 @@
 @inject AdminAuthService AdminAuth
 @inject NavigationManager Navigation
 @inject ILogger<Fc25Draft.Web.Pages.Drafts.Wishlist> Logger
+@inject ConexaoPropria<ILigaBaseService> LigaBase
 
 @implements IDisposable
 
@@ -174,6 +175,10 @@
                             <li class="list-group-item d-flex align-items-center gap-2 @(item.Disponivel ? string.Empty : "list-group-item-warning")">
                                 <div class="flex-grow-1 ms-1">
                                     <div class="fw-semibold">@item.Name</div>
+                                    @if (_base.TryGetValue(item.PlayerId, out var baseItem))
+                                    {
+                                        <div><BaseResumo Dados="baseItem" /></div>
+                                    }
                                     <small class="text-muted">
                                         @item.PositionName · Overall @item.Overall
                                         @if (!item.Disponivel)
@@ -269,7 +274,13 @@
                         {
                             var isSelected = IsSelected(player.PlayerId);
                             <tr class="@(isSelected ? "linha-zona zona-titulo" : string.Empty)">
-                                <td class="fw-medium">@player.Name</td>
+                                <td class="fw-medium">
+                                    @player.Name
+                                    @if (_base.TryGetValue(player.PlayerId, out var baseLinha))
+                                    {
+                                        <div class="fw-normal"><BaseResumo Dados="baseLinha" /></div>
+                                    }
+                                </td>
                                 <td class="text-body-secondary">@player.PositionName</td>
                                 <td><span class="ovr @Fc25Draft.Core.Utilities.AtributosPes.Faixa(player.Overall)">@player.Overall</span></td>
                                 <td class="numero">@(player.Age?.ToString() ?? "—")</td>
@@ -501,6 +512,7 @@
                 PageSize);
 
             players.AddRange(result.Items);
+            await CarregarBaseAsync(players.Select(x => x.PlayerId));
             totalPlayers = result.Total;
             totalPages = Math.Max(1, (int)Math.Ceiling(totalPlayers / (double)PageSize));
 
@@ -586,6 +598,25 @@
         }
     }
 
+    // Relatório de olheiro da liga de base: guarda quem já foi consultado (com ou sem base) para não repetir.
+    private readonly Dictionary<int, LigaBaseOlheiroDto> _base = new();
+    private readonly HashSet<int> _baseConsultados = new();
+
+    private async Task CarregarBaseAsync(IEnumerable<int> ids)
+    {
+        var faltam = ids.Where(_baseConsultados.Add).ToList();
+        if (faltam.Count == 0) return;
+        try
+        {
+            foreach (var (id, dados) in await LigaBase.Servico.GetOlheiroAsync(faltam, comJogos: false, CancellationToken.None))
+                _base[id] = dados;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Sem o resumo da liga de base no pré-draft.");   // a lista segue sem ele
+        }
+    }
+
     private bool IsSelected(int playerId) => selected.Any(s => s.PlayerId == playerId);
 
     private void Add(PlayerListItemDto player)
@@ -653,7 +684,7 @@
         try
         {
             var dto = await WishlistApi.GetMineAsync(token, versaoSelecionada);
-            ApplyWishlist(dto);
+            await ApplyWishlistAsync(dto);
         }
         catch (InvalidOperationException ex)
         {
@@ -674,7 +705,7 @@
         }
     }
 
-    private void ApplyWishlist(DraftWishlistDto dto)
+    private async Task ApplyWishlistAsync(DraftWishlistDto dto)
     {
         teamName = dto.TeamName;
         enviadoEm = dto.EnviadoEm;
@@ -686,6 +717,7 @@
             selected.AddRange(dto.Jogadores
                 .OrderBy(j => j.Ordem)
                 .Select(j => new SelectedPlayer(j.PlayerId, j.Name, j.PositionName, j.Overall, j.Disponivel)));
+            await CarregarBaseAsync(selected.Select(x => x.PlayerId));
         }
     }
 
@@ -718,6 +750,7 @@
             selected.AddRange(disponiveis
                 .Take(MaxJogadores)
                 .Select(j => new SelectedPlayer(j.PlayerId, j.Name, j.PositionName, j.Overall, true)));
+            await CarregarBaseAsync(selected.Select(x => x.PlayerId));
 
             successMessage = foraDeTimes == 0
                 ? $"{selected.Count} jogadores importados da {anterior.Nome}. Revise e envie."
@@ -760,7 +793,7 @@
         try
         {
             var dto = await WishlistApi.SaveAsync(token, selected.Select(s => s.PlayerId).ToList());
-            ApplyWishlist(dto);
+            await ApplyWishlistAsync(dto);
             tokenNotice = null;
             successMessage = $"Lista de {dto.TeamName} enviada na {dto.VersaoNome}";
             await LoadEdicoesAsync();

@@ -1,0 +1,34 @@
+@using System.Globalization
+@using Fc25Draft.Core.DTOs
+
+@* Uma linha do relatório de olheiro nas listas do draft: "Base · Bahia · 5J 3G 1A · 7,10 · 2 vídeos". *@
+@if (Dados is { } d)
+{
+    <a href="/players/details/@d.PlayerId?aba=base" class="base-resumo small text-reset text-decoration-none"
+       title="@($"{d.Liga}: ver jogo a jogo e os vídeos")">
+        <span class="etiqueta">Base</span>
+        <span class="text-muted">@d.Time ·</span>
+        @if (d.Jogos == 0)
+        {
+            <span class="text-muted">ainda não jogou</span>
+        }
+        else
+        {
+            <span>@(d.Jogos)J @(d.Gols)G @(d.Assistencias)A</span>
+            @if (d.NotaMedia is { } nota)
+            {
+                <span class="text-muted">· nota @nota.ToString("0.00", Pt)</span>
+            }
+            @if (d.Videos > 0)
+            {
+                <span class="text-muted">· <Icone Nome="play" Tamanho="11" /> @d.Videos</span>
+            }
+        }
+    </a>
+}
+
+@code {
+    [Parameter] public LigaBaseOlheiroDto? Dados { get; set; }
+
+    private static readonly CultureInfo Pt = CultureInfo.GetCultureInfo("pt-BR");
+}

@@ -14,6 +14,7 @@
 @inject IFotosJogadoresService Fotos
 @inject IJSRuntime JS
 @inject EscudoService Escudos
+@inject ConexaoPropria<ILigaBaseService> LigaBase
 
 @implements IDisposable
 
@@ -245,6 +246,15 @@ else
                 </button>
             </li>
         }
+        @if (_base is not null)
+        {
+            <li class="nav-item" role="presentation">
+                <button class="nav-link @(_aba == Aba.Base ? "active" : "")"
+                        type="button" @onclick="() => _aba = Aba.Base">
+                    Liga de Base
+                </button>
+            </li>
+        }
         <li class="nav-item" role="presentation">
             <button class="nav-link @(_aba == Aba.Carreira ? "active" : "")"
                     type="button" @onclick="() => _aba = Aba.Carreira">
@@ -265,6 +275,10 @@ else
     else if (_aba == Aba.Jogos)
     {
         <JogadorJogos @key="@($"jogos-{player.PlayerId}")" PlayerId="@player.PlayerId" />
+    }
+    else if (_aba == Aba.Base && _base is not null)
+    {
+        <JogadorLigaBase Dados="_base" />
     }
     else if (_aba == Aba.Valor && player.TeamId is not null)
     {
@@ -292,7 +306,13 @@ else
         AdminAuth.AuthenticationChanged += OnAuthenticationChanged;
     }
 
-    private enum Aba { Atributos, Habilidades, Jogos, Valor, Carreira }
+    private enum Aba { Atributos, Habilidades, Jogos, Valor, Carreira, Base }
+
+    /// <summary>?aba=base (link das listas do draft) abre direto no relatório da liga de base.</summary>
+    [SupplyParameterFromQuery(Name = "aba")] public string? AbaPedida { get; set; }
+
+    // Relatório de olheiro da liga de base (null = nunca jogou a base).
+    private LigaBaseOlheiroDto? _base;
 
     // O Core marca o papel no elenco com um emoji; aqui ele vira um ícone do lucide.
     private static string IconeDoPapel(PapelNoElenco papel) => papel switch
@@ -388,7 +408,9 @@ else
 
             await LoadPlayerAsync();
             // Abre nos atributos quando o jogador tem; senão, na carreira.
-            _aba = player?.Atributos is not null ? Aba.Atributos : Aba.Carreira;
+            _aba = _base is not null && string.Equals(AbaPedida, "base", StringComparison.OrdinalIgnoreCase)
+                ? Aba.Base
+                : player?.Atributos is not null ? Aba.Atributos : Aba.Carreira;
             await CarregarObservacaoAsync();
         }
         finally
@@ -428,6 +450,7 @@ else
         _treinos = [];
         _padrinho = null;
         _recompra = null;
+        _base = null;
 
         try
         {
@@ -445,6 +468,8 @@ else
                 _recompra = await OffersSvc.Servico.RecompraDoJogadorAsync(player.PlayerId, CancellationToken.None);
                 _foto = await Fotos.InfoAsync(player.PlayerId, CancellationToken.None);
                 _versaoFoto = _foto.Versao;
+                _base = (await LigaBase.Servico.GetOlheiroAsync([player.PlayerId], comJogos: true, CancellationToken.None))
+                    .GetValueOrDefault(player.PlayerId);
             }
         }
         catch (Exception ex)

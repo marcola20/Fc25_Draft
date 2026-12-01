@@ -1,3 +1,5 @@
+@inject ConexaoPropria<ILigaBaseService> LigaBase
+
 @using Fc25Draft.Core.DTOs
 @using Fc25Draft.Core.Utilities
 
@@ -33,6 +35,10 @@ else
                         <td class="text-nowrap">
                             <FotoJogador PlayerId="@player.PlayerId" Tamanho="28" Classe="me-2" />
                             <a href="/players/details/@player.PlayerId" class="disponivel-nome" target="_blank">@player.Name</a>
+                            @if (_base.TryGetValue(player.PlayerId, out var noBase))
+                            {
+                                <div style="padding-left: 36px"><BaseResumo Dados="noBase" /></div>
+                            }
                         </td>
                         <td class="text-body-secondary">@player.PositionName</td>
                         <td class="text-center"><span class="ovr @AtributosPes.Faixa(player.Overall)">@player.Overall</span></td>
@@ -56,6 +62,26 @@ else
     [Parameter] public bool IsLoading { get; set; }
     [Parameter] public bool DisableSelection { get; set; }
     [Parameter] public EventCallback<AvailablePlayerDto> OnPlayerSelected { get; set; }
+
+    // Relatório de olheiro da liga de base (só quem jogou a base aparece aqui).
+    private IReadOnlyDictionary<int, LigaBaseOlheiroDto> _base = new Dictionary<int, LigaBaseOlheiroDto>();
+    private string _idsCarregados = "";
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var ids = Players.Select(p => p.PlayerId).ToList();
+        var chave = string.Join(",", ids);
+        if (chave == _idsCarregados) return;
+        _idsCarregados = chave;
+        try
+        {
+            _base = await LigaBase.Servico.GetOlheiroAsync(ids, comJogos: false, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            _base = new Dictionary<int, LigaBaseOlheiroDto>();   // sem o resumo da base, a tabela segue
+        }
+    }
 
     // No draft de expansão os jogadores vêm de outros times.
     private bool MostrarTime => Players.Any(p => p.TeamName is not null);

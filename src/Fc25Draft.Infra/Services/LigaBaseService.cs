@@ -163,6 +163,82 @@ public sealed class LigaBaseService : ILigaBaseService
         return new LigaBaseRespostaDto(liga.LigaId, liga.Nome, temporada, criados, times.Count, total, avisos);
     }
 
+    public async Task<IReadOnlyDictionary<int, LigaBaseOlheiroDto>> GetOlheiroAsync(
+        IReadOnlyCollection<int> playerIds, bool comJogos, CancellationToken ct)
+    {
+        var ids = playerIds.Distinct().ToList();
+        if (ids.Count == 0) return new Dictionary<int, LigaBaseOlheiroDto>();
+
+        // A liga de base mais recente de cada jogador (e o time dele lá).
+        var elencos = await _db.LigaBaseJogadores.AsNoTracking()
+            .Where(j => ids.Contains(j.PlayerId))
+            .Select(j => new { j.PlayerId, j.LigaId, j.TimeId, j.Papel, Liga = j.Liga.Nome, j.Liga.Temporada, j.Liga.CriadoEm, Time = j.Time.TeamName })
+            .ToListAsync(ct);
+        var doJogador = elencos.GroupBy(e => e.PlayerId)
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(e => e.Temporada).ThenByDescending(e => e.CriadoEm).First());
+        if (doJogador.Count == 0) return new Dictionary<int, LigaBaseOlheiroDto>();
+
+        var ligas = doJogador.Values.Select(e => e.LigaId).Distinct().ToList();
+        var jogadores = doJogador.Keys.ToList();
+        var partidas = await _db.LigaPartidas.AsNoTracking()
+            .Where(p => ligas.Contains(p.Rodada.LigaId) && p.Status == PartidaStatus.Encerrada)
+            .Select(p => new
+            {
+                p.PartidaId, p.Rodada.LigaId, p.Rodada.Numero, p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora,
+                p.YoutubeVideoId, Casa = p.TimeCasa.TeamName, Fora = p.TimeFora.TeamName
+            })
+            .ToListAsync(ct);
+        var idsPartidas = partidas.Select(p => p.PartidaId).ToList();
+
+        var titulares = await _db.LigaEscalacoes.AsNoTracking()
+            .Where(e => idsPartidas.Contains(e.PartidaId) && jogadores.Contains(e.JogadorId) && e.Titular)
+            .Select(e => new { e.PartidaId, e.JogadorId })
+            .ToListAsync(ct);
+        var eventos = await _db.LigaEventos.AsNoTracking()
+            .Where(e => idsPartidas.Contains(e.PartidaId)
+                        && (jogadores.Contains(e.JogadorId) || (e.AssistenteId != null && jogadores.Contains(e.AssistenteId.Value))))
+            .Select(e => new { e.PartidaId, e.Tipo, e.JogadorId, e.AssistenteId })
+            .ToListAsync(ct);
+        var notas = await _db.LigaNotasJogadores.AsNoTracking()
+            .Where(n => idsPartidas.Contains(n.PartidaId) && jogadores.Contains(n.JogadorId))
+            .Select(n => new { n.PartidaId, n.JogadorId, n.Nota, n.MelhorEmCampo })
+            .ToListAsync(ct);
+
+        var resultado = new Dictionary<int, LigaBaseOlheiroDto>();
+        foreach (var (pid, e) in doJogador)
+        {
+            // Os jogos do time dele na liga (o elenco da base é fixo; quem assinou com um clube para de somar).
+            var jogosDoTime = partidas.Where(p => p.LigaId == e.LigaId && (p.TimeCasaId == e.TimeId || p.TimeForaId == e.TimeId))
+                .OrderBy(p => p.Numero).ToList();
+            var lista = new List<LigaBaseJogoDto>();
+            foreach (var p in jogosDoTime)
+            {
+                var titular = titulares.Any(t => t.PartidaId == p.PartidaId && t.JogadorId == pid);
+                var entrou = eventos.Any(x => x.PartidaId == p.PartidaId && x.Tipo == TipoEvento.Substituicao && x.JogadorId == pid);
+                var nota = notas.FirstOrDefault(n => n.PartidaId == p.PartidaId && n.JogadorId == pid);
+                var emCasa = p.TimeCasaId == e.TimeId;
+                lista.Add(new LigaBaseJogoDto(
+                    p.PartidaId, p.Numero, emCasa ? p.Fora : p.Casa, emCasa,
+                    emCasa ? p.GolsCasa : p.GolsFora, emCasa ? p.GolsFora : p.GolsCasa,
+                    titular || entrou || nota is not null, titular || nota is not null,
+                    eventos.Count(x => x.PartidaId == p.PartidaId && x.Tipo == TipoEvento.Gol && x.JogadorId == pid),
+                    eventos.Count(x => x.PartidaId == p.PartidaId && x.Tipo == TipoEvento.Gol && x.AssistenteId == pid),
+                    nota?.Nota, nota?.MelhorEmCampo == true, p.YoutubeVideoId));
+            }
+            var jogou = lista.Where(j => j.Jogou).ToList();
+            var notasDele = jogou.Where(j => j.Nota is not null).Select(j => j.Nota!.Value).ToList();
+            resultado[pid] = new LigaBaseOlheiroDto(
+                pid, e.LigaId, e.Liga, e.Temporada, e.TimeId, e.Time, e.Papel,
+                jogou.Count, jogou.Count(j => j.Titular), jogou.Sum(j => j.Gols), jogou.Sum(j => j.Assistencias),
+                notasDele.Count > 0 ? Math.Round(notasDele.Average(), 2) : null, jogou.Count(j => j.MelhorEmCampo),
+                eventos.Count(x => x.JogadorId == pid && x.Tipo == TipoEvento.CartaoAmarelo && jogosDoTime.Any(p => p.PartidaId == x.PartidaId)),
+                eventos.Count(x => x.JogadorId == pid && x.Tipo == TipoEvento.CartaoVermelho && jogosDoTime.Any(p => p.PartidaId == x.PartidaId)),
+                jogou.Count(j => j.YoutubeVideoId is not null),
+                comJogos ? lista : null);
+        }
+        return resultado;
+    }
+
     public async Task<IReadOnlyList<LigaBaseElencoDto>> GetElencosAsync(Guid ligaId, CancellationToken ct)
     {
         var times = await _db.LigaTimes.AsNoTracking()
