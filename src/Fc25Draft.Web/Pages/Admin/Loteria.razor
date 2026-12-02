@@ -16,6 +16,7 @@
 @inject DraftStateService DraftStateSvc
 @inject DraftAutoPickService AutoPickSvc
 @inject IJSRuntime JS
+@inject EscudoService Escudos
 
 <PageTitle>Loteria do Draft — Admin</PageTitle>
 
@@ -669,12 +670,5 @@
         }
     }
 
-    private static string EscudoUrl(string teamName)
-    {
-        var normalized = string.Concat(
-            teamName.Normalize(System.Text.NormalizationForm.FormD)
-                    .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
-                                != System.Globalization.UnicodeCategory.NonSpacingMark));
-        return $"/images/escudos/{normalized}.png";
-    }
+    private string EscudoUrl(string? teamName) => Escudos.GetEscudoPeloNome(teamName);
 }

@@ -9,6 +9,7 @@
 @inject ILigaPublicService LigaService
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
+@inject EscudoService Escudos
 
 <PageTitle>Simulação</PageTitle>
 
@@ -502,15 +503,7 @@
         return t.EmDecisao ? ZonaEstilo.BadgeEmpateTopo : ZonaEstilo.Badge(LigaZonas.Zona(_regra, t.Posicao, _tabela.Count));
     }
 
-    private static string EscudoUrl(string? teamName)
-    {
-        if (string.IsNullOrWhiteSpace(teamName)) return "/images/escudos/escudo.png";
-        var normalized = teamName.Normalize(System.Text.NormalizationForm.FormD);
-        var clean = new string(normalized.Where(c =>
-            System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) !=
-            System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
-        return $"/images/escudos/{clean}.png";
-    }
+    private string EscudoUrl(string? teamName) => Escudos.GetEscudoPeloNome(teamName);
 
     // ── Modelos da simulação ──────────────────────────────────────────────────
 

@@ -14,6 +14,7 @@
 @inject NavigationManager Nav
 @inject UltimaLigaVista UltimaLiga
 @implements IDisposable
+@inject EscudoService Escudos
 
 @* O nome da edição também vira o nome da aba (as de outra edição ficam abertas lado a lado). *@
 <PageTitle>@(_liga?.Nome ?? "Liga")</PageTitle>
@@ -1832,13 +1833,5 @@
     private string CopaBadgeClass(int pos, bool emDecisao) =>
         emDecisao ? ZonaEstilo.BadgeEmpateTopo : $"num-posicao {CopaZona(pos)}";
 
-    private static string EscudoUrl(string? teamName)
-    {
-        if (string.IsNullOrWhiteSpace(teamName)) return "/images/escudos/escudo.png";
-        var normalized = teamName.Normalize(System.Text.NormalizationForm.FormD);
-        var clean = new string(normalized.Where(c =>
-            System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) !=
-            System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
-        return $"/images/escudos/{clean}.png";
-    }
+    private string EscudoUrl(string? teamName) => Escudos.GetEscudoPeloNome(teamName);
 }

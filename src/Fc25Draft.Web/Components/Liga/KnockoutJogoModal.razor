@@ -4,6 +4,7 @@
 @inject ILigaPublicService LigaService
 @inject ILigaAdminService AdminSvc
 @inject AdminAuthService AdminAuth
+@inject EscudoService Escudos
 
 @* Detalhes de um jogo do mata-mata; admin pode iniciar a partida, editar stats e encerrar. *@
 <div class="modal fade show d-block" style="background-color: rgba(0,0,0,0.5);">
@@ -177,13 +178,5 @@
         finally { _saving = false; }
     }
 
-    private static string EscudoUrl(string? teamName)
-    {
-        if (string.IsNullOrWhiteSpace(teamName)) return "/images/escudos/escudo.png";
-        var normalized = teamName.Normalize(System.Text.NormalizationForm.FormD);
-        var clean = new string(normalized.Where(c =>
-            System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) !=
-            System.Globalization.UnicodeCategory.NonSpacingMark).ToArray());
-        return $"/images/escudos/{clean}.png";
-    }
+    private string EscudoUrl(string? teamName) => Escudos.GetEscudoPeloNome(teamName);
 }

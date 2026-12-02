@@ -30,6 +30,16 @@ public class EscudoService
     /// <summary>Caminho do escudo do time, ou o escudo padrão quando não houver arquivo correspondente.</summary>
     public string GetEscudo(string? nome) => TryGetEscudo(nome, out var path) ? path : DefaultEscudo;
 
+    /// <summary>
+    /// Igual ao <see cref="GetEscudo"/>, mas sem arquivo devolve o caminho montado pelo nome (sem acento), que dá 404:
+    /// assim o <c>onerror</c> da página decide se põe o escudo padrão ou esconde a imagem, como já fazia.
+    /// </summary>
+    public string GetEscudoPeloNome(string? nome)
+    {
+        if (string.IsNullOrWhiteSpace(nome)) return DefaultEscudo;
+        return TryGetEscudo(nome, out var path) ? path : $"/images/escudos/{SemAcento(nome)}.png";
+    }
+
     /// <summary>Indica se existe um arquivo de escudo para o nome informado.</summary>
     public bool HasEscudo(string? nome) => TryGetEscudo(nome, out _);
 
@@ -90,7 +100,7 @@ public class EscudoService
 
                         var chave = Normalizar(nome);
                         if (!novo.ContainsKey(chave))
-                            novo[chave] = "/images/escudos/" + Uri.EscapeDataString(Path.GetFileName(arquivo));
+                            novo[chave] = "/images/escudos/" + Uri.EscapeDataString(Path.GetFileName(arquivo)) + Versao(arquivo);
                     }
                 }
             }
@@ -104,6 +114,36 @@ public class EscudoService
             _carregado = true;
             return _mapa;
         }
+    }
+
+    /// <summary>
+    /// "?v=" com um pedaço do hash do arquivo: trocou o escudo, muda o endereço e o navegador baixa o novo na hora
+    /// (com ?v= o Program.cs deixa no cache para sempre; sem ele, o PNG ficava 7 dias com o escudo velho).
+    /// </summary>
+    private static string Versao(string arquivo)
+    {
+        try
+        {
+            using var fluxo = File.OpenRead(arquivo);
+            return "?v=" + Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(fluxo), 0, 4).ToLowerInvariant();
+        }
+        catch
+        {
+            return "";
+        }
+    }
+
+    /// <summary>Tira os acentos mantendo maiúsculas e espaços ("Atlético MG" → "Atletico MG").</summary>
+    private static string SemAcento(string valor)
+    {
+        var decomposto = valor.Normalize(NormalizationForm.FormD);
+        var sb = new StringBuilder(decomposto.Length);
+        foreach (var ch in decomposto)
+        {
+            if (CharUnicodeInfo.GetUnicodeCategory(ch) != UnicodeCategory.NonSpacingMark)
+                sb.Append(ch);
+        }
+        return sb.ToString();
     }
 
     private static string Normalizar(string valor)

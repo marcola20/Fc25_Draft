@@ -4,6 +4,7 @@
 @inject LotteryStateService LotteryService
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
+@inject EscudoService Escudos
 
 <PageTitle>Loteria do Draft</PageTitle>
 
@@ -163,14 +164,7 @@
 
     public void Dispose() => LotteryService.OnChange -= HandleChange;
 
-    private static string EscudoUrl(string teamName)
-    {
-        var normalized = string.Concat(
-            teamName.Normalize(System.Text.NormalizationForm.FormD)
-                    .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
-                                != System.Globalization.UnicodeCategory.NonSpacingMark));
-        return $"/images/escudos/{normalized}.png";
-    }
+    private string EscudoUrl(string? teamName) => Escudos.GetEscudoPeloNome(teamName);
 }
 
 @* O globo sacode e solta a bolinha sorteada (GloboLoteria); depois o cartão da pick sobe e aparece. A pick #1

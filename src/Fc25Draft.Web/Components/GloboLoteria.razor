@@ -1,4 +1,5 @@
 @using Fc25Draft.Web.Services
+@inject EscudoService Escudos
 
 @* Globo da loteria do draft, ao vivo. As bolinhas (o escudo de cada time que falta sortear) quicam lá dentro.
    A cada pick revelada o globo sacode e a bolinha sorteada sobe pelo tubo e sai mostrando o escudo e o número
@@ -62,12 +63,5 @@
     // número para CSS sempre com ponto (o site roda em pt-BR, e "1,6s" o navegador ignora)
     private static string Css(double valor) => valor.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
 
-    private static string EscudoUrl(string teamName)
-    {
-        var normalized = string.Concat(
-            teamName.Normalize(System.Text.NormalizationForm.FormD)
-                    .Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
-                                != System.Globalization.UnicodeCategory.NonSpacingMark));
-        return $"/images/escudos/{normalized}.png";
-    }
+    private string EscudoUrl(string? teamName) => Escudos.GetEscudoPeloNome(teamName);
 }
