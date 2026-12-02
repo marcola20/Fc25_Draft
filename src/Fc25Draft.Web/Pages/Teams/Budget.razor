@@ -18,7 +18,7 @@
 {
     <div class="painel p-2 px-3 mb-2 small text-body-secondary d-flex align-items-center gap-2">
         <Icone Nome="lock" Tamanho="14" />
-        A coluna Caixa só aparece para você (administrador principal). Os outros veem só o valor de elenco.
+        A coluna Caixa só aparece para você (administrador principal). Os outros veem o resto da tabela.
     </div>
 }
 
@@ -45,26 +45,12 @@ else
                     <th scope="col">Time</th>
                     <th scope="col" class="d-none d-md-table-cell">Responsável</th>
                     <th scope="col" class="d-none d-sm-table-cell" style="width: 30%;"></th>
-                    <th scope="col" class="text-end">
-                        <button type="button" class="ordenar @(_sortBy == Coluna.Elenco ? "ativo" : "")" @onclick="() => ToggleSort(Coluna.Elenco)">
-                            Valor de elenco
-                            @if (_sortBy == Coluna.Elenco)
-                            {
-                                <Icone Nome="@(_sortDesc ? "arrow-down" : "arrow-up")" Tamanho="12" />
-                            }
-                        </button>
-                    </th>
+                    <th scope="col" class="text-end">@CabecalhoOrdenavel(Coluna.Jogadores, "Jogadores")</th>
+                    <th scope="col" class="text-end">@CabecalhoOrdenavel(Coluna.Media, "Média")</th>
+                    <th scope="col" class="text-end">@CabecalhoOrdenavel(Coluna.Elenco, "Valor de elenco")</th>
                     @if (_veCaixa)
                     {
-                        <th scope="col" class="text-end">
-                            <button type="button" class="ordenar @(_sortBy == Coluna.Caixa ? "ativo" : "")" @onclick="() => ToggleSort(Coluna.Caixa)">
-                                Caixa
-                                @if (_sortBy == Coluna.Caixa)
-                                {
-                                    <Icone Nome="@(_sortDesc ? "arrow-down" : "arrow-up")" Tamanho="12" />
-                                }
-                            </button>
-                        </th>
+                        <th scope="col" class="text-end">@CabecalhoOrdenavel(Coluna.Caixa, "Caixa")</th>
                     }
                 </tr>
             </thead>
@@ -85,6 +71,8 @@ else
                         <td class="d-none d-sm-table-cell">
                             <div class="elenco-barra"><span class="@(maisCaro ? "topo" : "")" style="width: @Largura(row.SquadValue, maior)%;"></span></div>
                         </td>
+                        <td class="text-end text-nowrap numero">@row.Jogadores</td>
+                        <td class="text-end text-nowrap numero">@row.Media.ToString("C0", BrazilCulture)</td>
                         <td class="text-end text-nowrap numero fw-medium text-body-emphasis">@FormatCurrency(row.SquadValue)</td>
                         @if (_veCaixa)
                         {
@@ -109,7 +97,18 @@ else
     // Só o administrador principal vê o caixa dos times (o endpoint também só manda para ele).
     private bool _veCaixa;
 
-    private enum Coluna { Elenco, Caixa }
+    private enum Coluna { Elenco, Caixa, Jogadores, Media }
+
+    private RenderFragment CabecalhoOrdenavel(Coluna coluna, string titulo) => __builder =>
+    {
+        <button type="button" class="ordenar @(_sortBy == coluna ? "ativo" : "")" @onclick="() => ToggleSort(coluna)">
+            @titulo
+            @if (_sortBy == coluna)
+            {
+                <Icone Nome="@(_sortDesc ? "arrow-down" : "arrow-up")" Tamanho="12" />
+            }
+        </button>
+    };
 
     protected override void OnInitialized()
     {
@@ -171,9 +170,11 @@ else
             foreach (var team in budgets)
             {
                 decimal squadValue = 0m;
+                var jogadores = 0;
 
                 if (rosterMap.TryGetValue(team.TeamId, out var roster))
                 {
+                    jogadores = roster.Jogadores.Count;
                     foreach (var player in roster.Jogadores)
                     {
                         if (precos.TryGetValue(player.PlayerId, out var pricing))
@@ -181,7 +182,7 @@ else
                     }
                 }
 
-                _rows.Add(new SquadValueRow(team.TeamId, team.TeamName, team.OwnerName, squadValue, team.Budget));
+                _rows.Add(new SquadValueRow(team.TeamId, team.TeamName, team.OwnerName, squadValue, team.Budget, jogadores));
             }
 
             ApplySort();
@@ -214,7 +215,13 @@ else
 
     private void ApplySort()
     {
-        Func<SquadValueRow, decimal> chave = _sortBy == Coluna.Caixa ? r => r.Caixa : r => r.SquadValue;
+        Func<SquadValueRow, decimal> chave = _sortBy switch
+        {
+            Coluna.Caixa => r => r.Caixa,
+            Coluna.Jogadores => r => r.Jogadores,
+            Coluna.Media => r => r.Media,
+            _ => r => r.SquadValue,
+        };
         _sortedRows = (_sortDesc
                 ? _rows.OrderByDescending(chave).ThenBy(r => r.TeamName)
                 : _rows.OrderBy(chave).ThenBy(r => r.TeamName))
@@ -227,5 +234,9 @@ else
     private static string Largura(decimal valor, decimal maior) =>
         (maior <= 0 ? 0 : valor / maior * 100).ToString("0.#", CultureInfo.InvariantCulture);
 
-    private sealed record SquadValueRow(Guid TeamId, string TeamName, string? OwnerName, decimal SquadValue, decimal Caixa);
+    private sealed record SquadValueRow(Guid TeamId, string TeamName, string? OwnerName, decimal SquadValue, decimal Caixa, int Jogadores)
+    {
+        // Média do valor por jogador do elenco (quem não tem preço conta zero, igual ao valor de elenco).
+        public decimal Media => Jogadores == 0 ? 0m : SquadValue / Jogadores;
+    }
 }
