@@ -7,7 +7,8 @@ public enum FocoDoTreino : short
     Passe = 2,
     Defesa = 3,
     Fisico = 4,
-    Goleiro = 5
+    Goleiro = 5,
+    Tecnica = 6
 }
 
 /// <summary>
@@ -36,7 +37,8 @@ public static class TreinoCriterios
         new Dictionary<FocoDoTreino, IReadOnlyList<string>>
         {
             [FocoDoTreino.Finalizacao] = ["Finalização", "Força do Chute", "Cabeceio", "Talento Ofensivo"],
-            [FocoDoTreino.Passe] = ["Passe Rasteiro", "Passe Alto", "Controle de Bola", "Drible", "Condução Firme", "Curva", "Bola Parada"],
+            [FocoDoTreino.Passe] = ["Passe Rasteiro", "Passe Alto", "Curva", "Bola Parada"],
+            [FocoDoTreino.Tecnica] = ["Controle de Bola", "Drible", "Condução Firme"],
             [FocoDoTreino.Defesa] = ["Talento Defensivo", "Desarme", "Agressividade"],
             [FocoDoTreino.Fisico] = ["Velocidade", "Aceleração", "Impulsão", "Contato Físico", "Equilíbrio", "Resistência"],
             [FocoDoTreino.Goleiro] = ["Talento de Goleiro", "Firmeza", "Afastamento", "Reflexos", "Alcance"],
@@ -68,6 +70,7 @@ public static class TreinoDaSemana
     {
         FocoDoTreino.Finalizacao => "⚽",
         FocoDoTreino.Passe => "🎯",
+        FocoDoTreino.Tecnica => "🪄",
         FocoDoTreino.Defesa => "🛡️",
         FocoDoTreino.Fisico => "💨",
         _ => "🧤"
@@ -77,6 +80,7 @@ public static class TreinoDaSemana
     {
         FocoDoTreino.Finalizacao => "Finalização",
         FocoDoTreino.Passe => "Passe",
+        FocoDoTreino.Tecnica => "Técnica",
         FocoDoTreino.Defesa => "Defesa",
         FocoDoTreino.Fisico => "Físico",
         _ => "Goleiro"
@@ -85,7 +89,7 @@ public static class TreinoDaSemana
     /// <summary>Os focos que o jogador pode treinar: goleiro treina goleiro e físico; os outros, o resto.</summary>
     public static IReadOnlyList<FocoDoTreino> Focos(bool goleiro) => goleiro
         ? [FocoDoTreino.Goleiro, FocoDoTreino.Fisico]
-        : [FocoDoTreino.Finalizacao, FocoDoTreino.Passe, FocoDoTreino.Defesa, FocoDoTreino.Fisico];
+        : [FocoDoTreino.Finalizacao, FocoDoTreino.Passe, FocoDoTreino.Tecnica, FocoDoTreino.Defesa, FocoDoTreino.Fisico];
 
     /// <summary>Por que ele não pode treinar (nulo = pode).</summary>
     /// <param name="idadeMaxima">Com treinador da base, maior que <see cref="TreinoCriterios.IdadeMaxima"/>.</param>

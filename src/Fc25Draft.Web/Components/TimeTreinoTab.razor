@@ -38,6 +38,13 @@ else if (_dados is { } dados)
                 <strong>+@TreinoCriterios.GanhoPorSemana em um atributo do foco</strong>, que vai para o PES. Quem passa de
                 @TreinoCriterios.OverallMaximo se forma e sai do treino. Semana sem treino é semana perdida.
             </p>
+            <ul class="list-unstyled small text-muted mb-3">
+                @foreach (var opcao in TreinoDaSemana.Focos(goleiro: false).Append(FocoDoTreino.Goleiro))
+                {
+                    <li>@TreinoDaSemana.Emoji(opcao) <strong>@TreinoDaSemana.Nome(opcao):</strong> @string.Join(", ", TreinoCriterios.Atributos[opcao])</li>
+                }
+                <li class="mt-1">Sobe o atributo do foco que mais aumenta o overall na posição do jogador.</li>
+            </ul>
 
             @if (podem.Count == 0)
             {
