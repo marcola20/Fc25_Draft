@@ -564,7 +564,7 @@ public partial class ResultadoPesService : IResultadoPesService
             {
                 // As notas não dizem a posição: quem era titular na escalação do time fica no lugar dela (para o
                 // campo desenhado); o resto aparece pela posição natural.
-                var lugares = (await EscalacaoPartidaLoader.EscalacaoAtivaAsync(_db, new[] { time.TeamId }, ct))
+                var lugares = (await EscalacaoPartidaLoader.EscalacaoAtivaAsync(_db, new[] { time.TeamId }, ct, partidaId))
                     .Where(l => l.Titular && l.SlotCode is not null)
                     .ToDictionary(l => l.JogadorId, l => l.SlotCode);
                 _db.LigaEscalacoes.RemoveRange(doTime);
@@ -598,7 +598,7 @@ public partial class ResultadoPesService : IResultadoPesService
                 continue;
             }
             avisos.Add($"{time.TeamName}: titulares das notas incompletos ({titulares.Count} de 11 identificados); usada a escalação ativa do time.");
-            var ativa = await EscalacaoPartidaLoader.EscalacaoAtivaAsync(_db, new[] { time.TeamId }, ct);
+            var ativa = await EscalacaoPartidaLoader.EscalacaoAtivaAsync(_db, new[] { time.TeamId }, ct, partidaId);
             _db.LigaEscalacoes.AddRange(ativa.Select(l => new LigaEscalacaoPartida
             {
                 Id = Guid.NewGuid(), PartidaId = partidaId, TimeId = l.TimeId, JogadorId = l.JogadorId, Titular = l.Titular, Ordem = l.Ordem,

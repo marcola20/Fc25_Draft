@@ -91,6 +91,8 @@ public partial class ResultadoPesService
             var (resposta, _) = await ImportarAsync(Ler(p.Json), p.Json, null, Fixo(p), simular: false, ct);
             _db.ChangeTracker.Clear();
             await _db.ResultadosPesPendentes.Where(x => x.Id == pendenteId).ExecuteDeleteAsync(ct);
+            // Rodada em andamento: os dois times do jogo liberado voltam a valer pela escalação de agora.
+            await _db.EscalacoesTravadas.Where(x => x.PartidaId == resposta.PartidaId).ExecuteDeleteAsync(ct);
             return resposta;
         }
         catch (ResultadoPesException ex)

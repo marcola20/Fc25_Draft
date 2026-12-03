@@ -13,6 +13,7 @@
 @inject IJSRuntime JSRuntime
 @inject TeamAccessService TeamAccess
 @inject AdminAuthService AdminAuth
+@inject Fc25Draft.Core.Interfaces.ITravaEscalacaoService TravaSvc
 
 @implements IDisposable
 
@@ -25,6 +26,25 @@
 @if (!string.IsNullOrWhiteSpace(errorMessage))
 {
     <div class="alert alert-danger" role="alert">@errorMessage</div>
+}
+
+@if (!isLoading && hasAccess && _trava is not null)
+{
+    <div class="alert alert-warning d-flex gap-2" role="status">
+        <Icone Nome="lock" Tamanho="18" />
+        <div>
+            <div class="fw-semibold">Rodada em andamento no PES: @_trava.Competicao · rodada @_trava.Rodada (contra @_trava.Adversario)</div>
+            <div>
+                Para esse jogo vale a escalação que estava ativa em
+                @TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(_trava.TravadaEm, DateTimeKind.Utc), HorarioDeBrasilia.Fuso).ToString("dd/MM 'às' HH:mm").
+                Pode mexer à vontade: o que você mudar agora só conta depois que esse jogo for liberado.
+            </div>
+            @if (_trava.MudouDesdeEntao)
+            {
+                <div class="small mt-1">Sua escalação ativa mudou desde então — essas mudanças ficam para o jogo seguinte.</div>
+            }
+        </div>
+    </div>
 }
 
 @if (isLoading)
@@ -1010,6 +1030,23 @@ else
     protected override async Task OnInitializedAsync()
     {
         await LoadAsync();
+        await CarregarTravaAsync();
+    }
+
+    // Rodada em andamento no PES: o jogo do time usa a escalação de quando travou (aviso no topo).
+    private TravaDoTimeDto? _trava;
+
+    private async Task CarregarTravaAsync()
+    {
+        try
+        {
+            _trava = await TravaSvc.TravaDoTimeAsync(TeamId, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Escalações: não deu para ler a trava da rodada do time {TeamId}", TeamId);
+            _trava = null;
+        }
     }
 
     private void OnTeamTokenChanged()
@@ -1017,6 +1054,7 @@ else
         _ = InvokeAsync(async () =>
         {
             await LoadAsync();
+            await CarregarTravaAsync();
             StateHasChanged();
         });
     }
@@ -1497,6 +1535,7 @@ else
             }
 
             await RefreshLineupsAsync(result.LineupId, saveCts.Token);
+            await CarregarTravaAsync();
         }
         catch (OperationCanceledException) { }
         catch (Exception ex)

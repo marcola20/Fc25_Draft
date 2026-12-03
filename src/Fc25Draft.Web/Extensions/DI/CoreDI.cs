@@ -78,6 +78,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddScoped<ILigaAdminService, LigaAdminService>();
             // Divide o DbContext (e a transação) com o LigaAdminService para recalcular a classificação.
             services.AddScoped<IResultadoPesService, ResultadoPesService>();
+            services.AddComConexaoPropria<ITravaEscalacaoService, TravaEscalacaoService>();
             services.AddScoped<ILigaBaseService, LigaBaseService>();
             services.AddTambemComConexaoPropria<ILigaBaseService, LigaBaseService>();
             services.AddComConexaoPropria<ILigaPublicService, LigaPublicService>();

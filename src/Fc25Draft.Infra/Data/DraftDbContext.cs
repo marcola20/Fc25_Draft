@@ -135,6 +135,7 @@ public class DraftDbContext : DbContext
     public DbSet<JogosAnotados> JogosAnotados => Set<JogosAnotados>();
     public DbSet<ResultadoPesPendente> ResultadosPesPendentes => Set<ResultadoPesPendente>();
     public DbSet<ResultadoPesConfig> ResultadosPesConfig => Set<ResultadoPesConfig>();
+    public DbSet<EscalacaoTravada> EscalacoesTravadas => Set<EscalacaoTravada>();
     public DbSet<AvisoTime> AvisosTimes => Set<AvisoTime>();
     public DbSet<ClausulaRevenda> ClausulasRevenda => Set<ClausulaRevenda>();
     public DbSet<InscricaoPush> InscricoesPush => Set<InscricaoPush>();

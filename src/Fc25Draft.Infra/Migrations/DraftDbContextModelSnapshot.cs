@@ -2131,6 +2131,39 @@ namespace Fc25Draft.Infra.Migrations
                     b.ToTable("EnvelhecimentosTemporada", (string)null);
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.EscalacaoTravada", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PartidaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Retrato")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("RodadaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("TravadaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RodadaId");
+
+                    b.HasIndex("TimeId");
+
+                    b.HasIndex("PartidaId", "TimeId")
+                        .IsUnique();
+
+                    b.ToTable("EscalacoesTravadas", (string)null);
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.EvolucaoDaTemporada", b =>
                 {
                     b.Property<int>("Temporada")
@@ -6435,6 +6468,33 @@ namespace Fc25Draft.Infra.Migrations
                     b.Navigation("Player");
 
                     b.Navigation("TomadorTeam");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.EscalacaoTravada", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.LigaPartida", "Partida")
+                        .WithMany()
+                        .HasForeignKey("PartidaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.LigaRodada", "Rodada")
+                        .WithMany()
+                        .HasForeignKey("RodadaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Team", "Time")
+                        .WithMany()
+                        .HasForeignKey("TimeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Partida");
+
+                    b.Navigation("Rodada");
+
+                    b.Navigation("Time");
                 });
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.EvolucaoPes", b =>

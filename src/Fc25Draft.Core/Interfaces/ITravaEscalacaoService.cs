@@ -1,0 +1,25 @@
+using Fc25Draft.Core.DTOs;
+
+namespace Fc25Draft.Core.Interfaces;
+
+/// <summary>
+/// Rodada em andamento no PES: tira o retrato da escalação ativa dos times da rodada e faz esse retrato valer
+/// para o jogo até ele ser encerrado (liberado). Ver <c>EscalacaoTravada</c>.
+/// </summary>
+public interface ITravaEscalacaoService
+{
+    /// <summary>Rodadas em andamento. Apaga antes as linhas de jogos já encerrados (e a rodada que acabou).</summary>
+    Task<IReadOnlyList<RodadaTravadaDto>> RodadasTravadasAsync(CancellationToken ct);
+
+    /// <summary>Rodadas com jogo ainda não encerrado, na ordem do calendário, para escolher qual travar.</summary>
+    Task<IReadOnlyList<RodadaParaTravarDto>> RodadasParaTravarAsync(CancellationToken ct);
+
+    /// <summary>Marca a rodada como em andamento: retrato da escalação ativa de cada time com jogo aberto nela.</summary>
+    Task<RodadaTravadaDto> TravarAsync(Guid rodadaId, CancellationToken ct);
+
+    /// <summary>Desmarca: os times voltam a valer com a escalação ativa de agora.</summary>
+    Task DestravarAsync(Guid rodadaId, CancellationToken ct);
+
+    /// <summary>Trava que vale agora para o time (para o aviso na tela de escalação), ou nulo.</summary>
+    Task<TravaDoTimeDto?> TravaDoTimeAsync(Guid timeId, CancellationToken ct);
+}

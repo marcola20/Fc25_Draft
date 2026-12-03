@@ -27,19 +27,56 @@ internal static class EscalacaoPartidaLoader
         if (retrato.Count > 0 || partida.Status == PartidaStatus.Encerrada)
             return retrato;
 
-        return await EscalacaoAtivaAsync(db, new[] { partida.TimeCasaId, partida.TimeForaId }, ct);
+        return await EscalacaoAtivaAsync(db, new[] { partida.TimeCasaId, partida.TimeForaId }, ct, partida.PartidaId);
     }
 
-    public static async Task<List<Linha>> EscalacaoAtivaAsync(DraftDbContext db, Guid[] timeIds, CancellationToken ct)
+    /// <summary>
+    /// Escalação ativa de cada time; o time com a rodada em andamento (<see cref="EscalacoesTravadas"/>) vale
+    /// pelo retrato de quando travou, não pela de agora. <paramref name="partidaId"/>: o jogo em questão.
+    /// </summary>
+    public static async Task<List<Linha>> EscalacaoAtivaAsync(DraftDbContext db, Guid[] timeIds, CancellationToken ct,
+        Guid? partidaId = null)
     {
-        var linhas = await db.TeamLineupSlots
+        var travadas = await EscalacoesTravadas.ValendoAsync(db, timeIds, partidaId, ct);
+        var livres = timeIds.Where(t => !travadas.ContainsKey(t)).ToArray();
+
+        var linhas = livres.Length == 0 ? new List<Linha>() : await db.TeamLineupSlots
             .AsNoTracking()
-            .Where(s => s.Lineup.IsActive && timeIds.Contains(s.Lineup.TeamId) && s.PlayerId != null
+            .Where(s => s.Lineup.IsActive && livres.Contains(s.Lineup.TeamId) && s.PlayerId != null
                         // Ignora jogador que ficou na escalação mas já não é do elenco.
                         && db.TeamRosters.Any(r => r.TeamId == s.Lineup.TeamId && r.PlayerId == s.PlayerId))
             .Select(s => new Linha(s.Lineup.TeamId, s.PlayerId!.Value, s.Player!.Name, s.Player.PositionId, !s.IsBench, s.Order,
                 s.IsBench ? null : s.SlotCode))
             .ToListAsync(ct);
+
+        var doRetrato = travadas
+            .Where(t => t.Value is not null)
+            .SelectMany(t => t.Value!.Lugares.Where(s => s.PlayerId is not null).Select(s => (TimeId: t.Key, Lugar: s)))
+            .ToList();
+        if (doRetrato.Count > 0)
+        {
+            var ids = doRetrato.Select(x => x.Lugar.PlayerId!.Value).Distinct().ToList();
+            var travados = travadas.Keys.ToList();
+            // Mesma regra da escalação ativa: quem já não é do elenco fica de fora.
+            var noElenco = (await db.TeamRosters.AsNoTracking()
+                    .Where(r => travados.Contains(r.TeamId) && ids.Contains(r.PlayerId))
+                    .Select(r => new { r.TeamId, r.PlayerId })
+                    .ToListAsync(ct))
+                .Select(r => (r.TeamId, r.PlayerId))
+                .ToHashSet();
+            var jogadores = await db.Players.AsNoTracking()
+                .Where(p => ids.Contains(p.PlayerId))
+                .Select(p => new { p.PlayerId, p.Name, p.PositionId })
+                .ToDictionaryAsync(p => p.PlayerId, ct);
+            linhas.AddRange(doRetrato
+                .Where(x => noElenco.Contains((x.TimeId, x.Lugar.PlayerId!.Value)) && jogadores.ContainsKey(x.Lugar.PlayerId!.Value))
+                .Select(x =>
+                {
+                    var j = jogadores[x.Lugar.PlayerId!.Value];
+                    return new Linha(x.TimeId, j.PlayerId, j.Name, j.PositionId, !x.Lugar.IsBench, x.Lugar.Order,
+                        x.Lugar.IsBench ? null : x.Lugar.SlotCode);
+                }));
+        }
 
         // Um jogador em dois slots vale uma vez só (titular tem prioridade).
         return linhas

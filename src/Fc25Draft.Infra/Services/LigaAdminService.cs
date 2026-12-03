@@ -1022,7 +1022,7 @@ public partial class LigaAdminService : ILigaAdminService
         if (await _db.LigaEscalacoes.AnyAsync(x => x.PartidaId == partida.PartidaId, ct)) return;
 
         var linhas = await EscalacaoPartidaLoader.EscalacaoAtivaAsync(
-            _db, new[] { partida.TimeCasaId, partida.TimeForaId }, ct);
+            _db, new[] { partida.TimeCasaId, partida.TimeForaId }, ct, partida.PartidaId);
 
         _db.LigaEscalacoes.AddRange(linhas.Select(l => new LigaEscalacaoPartida
         {

@@ -2,6 +2,7 @@ using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Interfaces;
 using Fc25Draft.Core.Utilities;
 using Fc25Draft.Infra.Data;
+using Fc25Draft.Infra.Services;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -38,9 +39,37 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             // funções especiais, as instruções e as substituições automáticas.
             pes.MapGet("/escalacoes", async (DraftDbContext db, CancellationToken ct) =>
             {
-                var ativas = await db.TeamLineups
+                // Rodada em andamento: o time travado vai com o retrato de quando travou, não com a escalação de agora.
+                var linhasAtivas = await db.TeamLineups
                     .AsNoTracking()
+                    .AsSplitQuery()
                     .Where(l => l.IsActive)
+                    .Include(l => l.Team)
+                    .Include(l => l.Slots).ThenInclude(s => s.Player!).ThenInclude(p => p.Atributos)
+                    .Include(l => l.OffensiveInstructions)
+                    .Include(l => l.DefensiveInstructions)
+                    .Include(l => l.AdvancedInstructions)
+                    .ToListAsync(ct);
+                var travadas = await EscalacoesTravadas.ValendoAsync(db, null, null, ct);
+                if (travadas.Count > 0)
+                {
+                    linhasAtivas.RemoveAll(l => travadas.ContainsKey(l.TeamId));
+                    var retratos = travadas.Where(t => t.Value is not null).ToList();
+                    var idsJogadores = retratos.SelectMany(t => EscalacoesTravadas.Jogadores(t.Value!)).Distinct().ToList();
+                    var jogadoresDoRetrato = await db.Players.AsNoTracking()
+                        .Include(p => p.Atributos)
+                        .Where(p => idsJogadores.Contains(p.PlayerId))
+                        .ToDictionaryAsync(p => p.PlayerId, ct);
+                    var idsTimes = retratos.Select(t => t.Key).ToList();
+                    var timesDoRetrato = await db.Teams.AsNoTracking()
+                        .Where(t => idsTimes.Contains(t.TeamId))
+                        .ToDictionaryAsync(t => t.TeamId, ct);
+                    foreach (var (timeId, retrato) in retratos)
+                        if (timesDoRetrato.TryGetValue(timeId, out var time))
+                            linhasAtivas.Add(EscalacoesTravadas.ParaEntidade(retrato!, time, jogadoresDoRetrato));
+                }
+
+                var ativas = linhasAtivas
                     .OrderBy(l => l.Team.TeamName)
                     .Select(l => new
                     {
@@ -74,7 +103,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                             })
                             .ToList()
                     })
-                    .ToListAsync(ct);
+                    .ToList();
 
                 // ID do PES de quem aparece nas funções e instruções (pode não estar entre os titulares)
                 var citados = ativas

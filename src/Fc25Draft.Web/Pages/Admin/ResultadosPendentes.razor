@@ -6,6 +6,7 @@
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Roles = "Admin")]
 @inject IResultadoPesService ResultadoSvc
+@inject ITravaEscalacaoService TravaSvc
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
@@ -44,6 +45,42 @@
                 Ligado, o que o Auto_PES21 enviar fica aqui, validado mas sem tocar na partida — ninguém vê o placar.
                 Ao liberar, a partida é encerrada e aparece para todos. Reenviar um jogo pendente substitui o que estava aqui;
                 reenviar um jogo já liberado corrige direto, como sem a chave.
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-body">
+            <div class="fw-semibold mb-1"><Icone Nome="lock" Tamanho="16" /> Rodada em andamento no PES</div>
+            <div class="form-text mt-0 mb-2">
+                Marcada, vale para cada time da rodada a escalação que ele tinha agora — no Editor PES e no retrato da partida.
+                O que o time mudar depois só conta quando o jogo dele for liberado aqui (ou a rodada for desmarcada).
+            </div>
+            @foreach (var t in _travadas)
+            {
+                <div class="d-flex align-items-center gap-2 flex-wrap border rounded px-2 py-1 mb-2">
+                    <span class="badge bg-warning text-dark">Em andamento</span>
+                    <span class="fw-semibold">@t.Competicao · rodada @t.Numero</span>
+                    <span class="text-muted small">travada @Brasilia(t.TravadaEm).ToString("dd/MM HH:mm")</span>
+                    <span class="small" title="@string.Join(", ", t.Times.Select(x => x.Nome))">
+                        @t.Times.Count time@(t.Times.Count == 1 ? "" : "s") ainda travado@(t.Times.Count == 1 ? "" : "s"):
+                        @string.Join(", ", t.Times.Select(x => x.SemEscalacao ? $"{x.Nome} (sem escalação)" : x.Nome))
+                    </span>
+                    <button class="btn btn-sm btn-outline-secondary ms-auto" disabled="@_ocupado" @onclick="() => Destravar(t)">Desmarcar</button>
+                </div>
+            }
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <select class="form-select form-select-sm w-auto" @bind="_rodadaEscolhida" disabled="@_ocupado">
+                    @foreach (var r in _paraTravar.Where(r => !_travadas.Any(t => t.RodadaId == r.RodadaId)))
+                    {
+                        <option value="@r.RodadaId">
+                            @r.Competicao · rodada @r.Numero@(r.DataHora is DateTime d ? $" · {d:dd/MM HH:mm}" : "") (@r.JogosAbertos jogo@(r.JogosAbertos == 1 ? "" : "s") em aberto)
+                        </option>
+                    }
+                </select>
+                <button class="btn btn-sm btn-warning" disabled="@(_ocupado || _rodadaEscolhida == Guid.Empty)" @onclick="Travar">
+                    Marcar em andamento
+                </button>
             </div>
         </div>
     </div>
@@ -147,6 +184,9 @@
     private string? _erro;
     private readonly List<string> _ok = new();
     private IReadOnlyList<ResultadoPesPendenteDto> _pendentes = Array.Empty<ResultadoPesPendenteDto>();
+    private IReadOnlyList<RodadaTravadaDto> _travadas = Array.Empty<RodadaTravadaDto>();
+    private IReadOnlyList<RodadaParaTravarDto> _paraTravar = Array.Empty<RodadaParaTravarDto>();
+    private Guid _rodadaEscolhida;
 
     // Pendentes abertos na tela: null enquanto carrega o que o envio trouxe.
     private readonly Dictionary<Guid, PendenteDetalhesDto?> _abertos = new();
@@ -178,8 +218,52 @@
     private async Task Carregar()
     {
         _pendentes = await ResultadoSvc.PendentesAsync(CancellationToken.None);
+        await CarregarTravas();
         // Reenvio ou revalidação mudam o pendente: o que estava aberto é lido de novo quando reabrir.
         _abertos.Clear();
+    }
+
+    private async Task CarregarTravas()
+    {
+        _travadas = await TravaSvc.RodadasTravadasAsync(CancellationToken.None);
+        _paraTravar = await TravaSvc.RodadasParaTravarAsync(CancellationToken.None);
+        var livres = _paraTravar.Where(r => !_travadas.Any(t => t.RodadaId == r.RodadaId)).ToList();
+        if (!livres.Any(r => r.RodadaId == _rodadaEscolhida))
+            _rodadaEscolhida = livres.FirstOrDefault()?.RodadaId ?? Guid.Empty;
+    }
+
+    private async Task Travar()
+    {
+        var r = _paraTravar.FirstOrDefault(x => x.RodadaId == _rodadaEscolhida);
+        if (r is null) return;
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Marcar {r.Competicao} · rodada {r.Numero} como em andamento? A escalação de agora de cada time da rodada passa a valer para o jogo dele até ser liberado."))
+            return;
+        _erro = null; _ok.Clear(); _ocupado = true;
+        try
+        {
+            var t = await TravaSvc.TravarAsync(r.RodadaId, CancellationToken.None);
+            _ok.Add($"{t.Competicao} · rodada {t.Numero} em andamento: {t.Times.Count} times com a escalação travada.");
+            await CarregarTravas();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _ocupado = false; }
+    }
+
+    private async Task Destravar(RodadaTravadaDto t)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Desmarcar {t.Competicao} · rodada {t.Numero}? Os times voltam a valer com a escalação ativa de agora."))
+            return;
+        _erro = null; _ok.Clear(); _ocupado = true;
+        try
+        {
+            await TravaSvc.DestravarAsync(t.RodadaId, CancellationToken.None);
+            _ok.Add($"{t.Competicao} · rodada {t.Numero} desmarcada.");
+            await CarregarTravas();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _ocupado = false; }
     }
 
     private async Task AlternarDetalhes(ResultadoPesPendenteDto p)
