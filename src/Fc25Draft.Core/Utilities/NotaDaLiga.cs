@@ -5,12 +5,16 @@ using Fc25Draft.Core.Enums;
 namespace Fc25Draft.Core.Utilities;
 
 /// <summary>
-/// Pesos da nota da liga. É o único lugar a mexer para recalibrar: a nota é calculada na hora a partir
-/// dos números guardados em <see cref="LigaEstatisticaJogador"/>, então todo o histórico muda junto.
-/// Os valores de partida pensam em CPU x CPU, que tem números baixos (zagueiro com uns 11 passes em 90 min).
+/// Pesos da nota da liga. A nota é calculada na hora a partir dos números guardados em
+/// <see cref="LigaEstatisticaJogador"/>, com os pesos da versão gravada na importação da partida
+/// (<see cref="LigaPartidaImportacao.VersaoDaNota"/>): recalibrar = nova versão em <see cref="NotaDaLiga"/>,
+/// e os jogos que já saíram ficam com a deles. Os valores pensam em CPU x CPU, que tem números baixos
+/// (zagueiro com uns 11 passes em 90 min). Os padrões daqui são os da versão atual.
 /// </summary>
 public sealed record PesosDaNotaDaLiga
 {
+    public int Versao { get; init; } = NotaDaLiga.VersaoAtual;
+
     public decimal Base { get; init; } = 6.0m;
     public decimal Minima { get; init; } = 3.0m;
     public decimal Maxima { get; init; } = 10.0m;
@@ -42,26 +46,30 @@ public sealed record PesosDaNotaDaLiga
 
     public decimal ChuteAGol { get; init; } = 0.20m;
     public decimal ChuteParaFora { get; init; } = -0.05m;
-    public decimal PasseCerto { get; init; } = 0.03m;
+    public decimal PasseCerto { get; init; } = 0.05m;
     public decimal PasseErrado { get; init; } = -0.08m;
-    public decimal DesarmeCerto { get; init; } = 0.20m;
+    public decimal DesarmeCerto { get; init; } = 0.25m;
     public decimal DesarmeErrado { get; init; } = -0.05m;
-    public decimal Interceptacao { get; init; } = 0.15m;
+    public decimal Interceptacao { get; init; } = 0.20m;
 
     /// <summary>Só defensor.</summary>
-    public decimal Afastamento { get; init; } = 0.10m;
+    public decimal Afastamento { get; init; } = 0.15m;
 
     /// <summary>Só goleiro.</summary>
-    public decimal DefesaDoGoleiro { get; init; } = 0.30m;
+    public decimal DefesaDoGoleiro { get; init; } = 0.35m;
 
-    // Gols do adversário enquanto o jogador estava em campo (pelos minutos dos eventos).
+    // Gols do adversário enquanto o jogador estava em campo (pelos minutos dos eventos). Meio = VOL, MLG, MLE, MLD;
+    // ataque = MAT, PTE, PTD, SA, CA (ver NotaDaLiga.SetorDoPlacar).
     public decimal GolSofridoGoleiro { get; init; } = -0.40m;
     public decimal GolSofridoDefensor { get; init; } = -0.20m;
-    public decimal GolSofridoDemais { get; init; } = -0.10m;
+    public decimal GolSofridoMeio { get; init; } = -0.10m;
+    public decimal GolSofridoAtaque { get; init; } = -0.05m;
 
     /// <summary>Sem sofrer gol com ele em campo, tendo jogado pelo menos <see cref="MinutosParaSemSofrerGol"/> minutos.</summary>
     public decimal SemSofrerGolGoleiro { get; init; } = 0.5m;
-    public decimal SemSofrerGolDefensor { get; init; } = 0.3m;
+    public decimal SemSofrerGolDefensor { get; init; } = 0.35m;
+    public decimal SemSofrerGolMeio { get; init; } = 0.2m;
+    public decimal SemSofrerGolAtaque { get; init; } = 0.1m;
     public int MinutosParaSemSofrerGol { get; init; } = 60;
 
     public decimal Falta { get; init; } = -0.10m;
@@ -91,8 +99,49 @@ public sealed record EventoParaNota(TipoEvento Tipo, Guid TimeId, int JogadorId,
 /// </summary>
 public static class NotaDaLiga
 {
-    /// <summary>Os pesos em uso no site.</summary>
+    /// <summary>Versão dos pesos que vale para os jogos que saírem a partir de agora (e para os pendentes).</summary>
+    public const int VersaoAtual = 2;
+
+    /// <summary>Os pesos da versão atual.</summary>
     public static PesosDaNotaDaLiga Pesos { get; } = new();
+
+    /// <summary>
+    /// Versão 1 (25/11 a 03/12/2026): passe certo +0,03, desarme +0,20, interceptação +0,15, afastamento +0,10,
+    /// defesa +0,30; gol sofrido −0,10 para meio e ataque; sem sofrer gol só goleiro (+0,5) e defensor (+0,3).
+    /// </summary>
+    public static PesosDaNotaDaLiga PesosV1 { get; } = new()
+    {
+        Versao = 1,
+        PasseCerto = 0.03m,
+        DesarmeCerto = 0.20m,
+        Interceptacao = 0.15m,
+        Afastamento = 0.10m,
+        DefesaDoGoleiro = 0.30m,
+        GolSofridoMeio = -0.10m,
+        GolSofridoAtaque = -0.10m,
+        SemSofrerGolDefensor = 0.3m,
+        SemSofrerGolMeio = 0m,
+        SemSofrerGolAtaque = 0m,
+    };
+
+    /// <summary>Os pesos de uma versão gravada; sem versão (ou desconhecida), os atuais.</summary>
+    public static PesosDaNotaDaLiga PesosDaVersao(int? versao) => versao == 1 ? PesosV1 : Pesos;
+
+    // Siglas do PES para o gol sofrido e o "sem sofrer gol": o MAT conta com o ataque.
+    private static readonly HashSet<string> SiglasDoMeio = ["VOL", "MLG", "MLE", "MLD", "MC", "ME", "MD"];
+    private static readonly HashSet<string> SiglasDoAtaque = ["MAT", "PTE", "PTD", "PE", "PD", "SA", "CA"];
+
+    /// <summary>
+    /// Setor para o gol sofrido e o "sem sofrer gol": pela sigla da posição (MAT é ataque, diferente do grupo
+    /// do PES); sem sigla conhecida, o grupo.
+    /// </summary>
+    public static string? SetorDoPlacar(string? posicao, string? grupo)
+    {
+        var sigla = posicao?.Trim().ToUpperInvariant();
+        if (sigla is not null && SiglasDoAtaque.Contains(sigla)) return Ataque;
+        if (sigla is not null && SiglasDoMeio.Contains(sigla)) return Meio;
+        return GrupoDe(grupo, posicao);
+    }
 
     public const string Goleiro = "goleiro";
     public const string Defesa = "defesa";
@@ -196,16 +245,26 @@ public static class NotaDaLiga
         var obsSofridos = c.GolsSofridosEmCampo is null && c.PorQueOPlacar is not null
             ? $"pelo placar final: {c.PorQueOPlacar}"
             : null;
-        var pesoSofrido = grupo switch
+        // A versão 1 ia só pelo grupo (o MAT do grupo meio contava como meio): mantida igual para os jogos dela.
+        var setor = p.Versao == 1 ? grupo : SetorDoPlacar(j.Posicao, grupo);
+        var pesoSofrido = setor switch
         {
             Goleiro => p.GolSofridoGoleiro,
             Defesa => p.GolSofridoDefensor,
-            _ => p.GolSofridoDemais
+            Meio => p.GolSofridoMeio,
+            _ => p.GolSofridoAtaque
         };
         Somar(sofridos, pesoSofrido, "gol sofrido em campo", "gols sofridos em campo", obsSofridos);
-        if (grupo is Goleiro or Defesa && sofridos == 0 && j.Minutos is int jogou && jogou >= p.MinutosParaSemSofrerGol)
+        if (sofridos == 0 && j.Minutos is int jogou && jogou >= p.MinutosParaSemSofrerGol)
         {
-            var bonus = grupo == Goleiro ? p.SemSofrerGolGoleiro : p.SemSofrerGolDefensor;
+            var bonus = setor switch
+            {
+                Goleiro => p.SemSofrerGolGoleiro,
+                Defesa => p.SemSofrerGolDefensor,
+                Meio => p.SemSofrerGolMeio,
+                Ataque => p.SemSofrerGolAtaque,
+                _ => 0m
+            };
             if (bonus != 0)
                 parcelas.Add(new ParcelaNotaDaLiga(obsSofridos is null ? "sem sofrer gol" : $"sem sofrer gol ({obsSofridos})", bonus));
         }

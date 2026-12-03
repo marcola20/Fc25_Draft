@@ -29,7 +29,11 @@ public static class NotasOficiais
                 Nome = x.Jogador != null ? x.Jogador.Name : x.NomePes,
                 x.Partida.TimeCasaId,
                 x.Partida.GolsCasa,
-                x.Partida.GolsFora
+                x.Partida.GolsFora,
+                Versao = db.LigaPartidaImportacoes
+                    .Where(i => i.PartidaId == x.PartidaId)
+                    .Select(i => (int?)i.VersaoDaNota)
+                    .FirstOrDefault()
             })
             .ToListAsync(ct);
         if (linhas.Count == 0) return [];
@@ -50,7 +54,8 @@ public static class NotasOficiais
                 casa ? l.GolsCasa : l.GolsFora,
                 casa ? l.GolsFora : l.GolsCasa,
                 eventos.GetValueOrDefault(l.Linha.PartidaId) ?? Array.Empty<EventoParaNota>());
-            return new NotaCalculada(l.Linha, l.Nome, NotaDaLiga.Calcular(l.Linha, contexto));
+            return new NotaCalculada(l.Linha, l.Nome,
+                NotaDaLiga.Calcular(l.Linha, contexto, NotaDaLiga.PesosDaVersao(l.Versao)));
         }).ToList();
     }
 

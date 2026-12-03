@@ -13,5 +13,11 @@ public class LigaPartidaImportacao
     public DateTime ImportadoEm { get; set; }
     public DateTime AtualizadoEm { get; set; }
 
+    /// <summary>
+    /// Versão dos pesos da nota da liga (<see cref="Utilities.NotaDaLiga.PesosDaVersao"/>) com que o jogo saiu.
+    /// Fica a da primeira importação: reenviar (correção) não muda a régua do jogo.
+    /// </summary>
+    public int VersaoDaNota { get; set; } = Utilities.NotaDaLiga.VersaoAtual;
+
     public LigaPartida Partida { get; set; } = null!;
 }

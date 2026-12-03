@@ -13,6 +13,8 @@ public class LigaPartidaImportacaoConfiguration : IEntityTypeConfiguration<LigaP
 
         b.Property(x => x.Video).HasMaxLength(500);
         b.Property(x => x.Json).HasColumnType("jsonb").IsRequired();
+        // Os jogos que já existiam saíram com a versão 1 dos pesos (a migração grava 1 neles).
+        b.Property(x => x.VersaoDaNota).HasDefaultValue(1).ValueGeneratedNever();
 
         b.HasOne(x => x.Partida)
             .WithOne()

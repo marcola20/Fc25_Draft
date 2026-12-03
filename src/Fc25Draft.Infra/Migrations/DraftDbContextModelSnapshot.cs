@@ -3266,6 +3266,10 @@ namespace Fc25Draft.Infra.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb");
 
+                    b.Property<int>("VersaoDaNota")
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Video")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");
