@@ -75,10 +75,12 @@ public class AcademiaService : IAcademiaService
             c.PercentualAdministrador, c.TemporadaInicio, c.TemporadaFim, c.ValorLance, c.ValorPago, c.DescontoPercentual,
             c.EncerradaEm, c.MotivoEncerramento)));
 
-    private async Task<Dictionary<Guid, int>> TemporadasInadimplentesAsync(CancellationToken ct)
+    /// <summary>Temporadas seguidas com manutenção em aberto da concessão ATUAL de cada academia (dívida antiga fica com quem devia).</summary>
+    private async Task<Dictionary<Guid, int>> TemporadasInadimplentesAsync(Dictionary<Guid, AcademiaConcessaoDto> concessoes, CancellationToken ct)
     {
+        var ids = concessoes.Values.Select(c => (Guid?)c.ConcessaoId).ToList();
         var cobrancas = await _db.AcademiaCobrancas.AsNoTracking()
-            .Where(c => c.Tipo == TipoManutencao)
+            .Where(c => c.Tipo == TipoManutencao && ids.Contains(c.ConcessaoId))
             .Select(c => new { c.AcademiaId, c.Temporada, c.ValorNaoPago })
             .ToListAsync(ct);
         return cobrancas.GroupBy(c => c.AcademiaId).ToDictionary(g => g.Key, g =>
@@ -112,7 +114,7 @@ public class AcademiaService : IAcademiaService
             .Where(l => l.Status == StatusLeilaoAcademia.Aberto)
             .Select(l => new { l.AcademiaId, Dto = new AcademiaLeilaoResumoDto(l.LeilaoId, l.Temporada, l.Status, l.AbertoEm, l.Lances.Count, l.Resultado) })
             .ToListAsync(ct);
-        var inadimplencia = await TemporadasInadimplentesAsync(ct);
+        var inadimplencia = await TemporadasInadimplentesAsync(concessoes, ct);
 
         return academias.Select(a =>
         {
@@ -147,7 +149,8 @@ public class AcademiaService : IAcademiaService
         var cobrancas = podeVerCaixa
             ? await _db.AcademiaCobrancas.AsNoTracking().Where(c => c.AcademiaId == academiaId)
                 .OrderByDescending(c => c.Temporada).ThenBy(c => c.Tipo)
-                .Select(c => new AcademiaCobrancaDto(c.Temporada, c.Tipo, c.Valor, c.PagoPelaAcademia, c.PagoPelosClubes, c.ValorNaoPago, c.CobradaEm))
+                .Select(c => new AcademiaCobrancaDto(c.Temporada, c.Tipo, c.Valor, c.PagoPelaAcademia, c.PagoPelosClubes, c.ValorNaoPago, c.CobradaEm,
+                    c.ValorQuitado, c.ValorPerdoado, c.QuitadaEm, c.Observacao, c.ConcessaoId))
                 .ToListAsync(ct)
             : null;
         var concessoes = (await ConcessoesQuery(c => c.AcademiaId == academiaId).ToListAsync(ct))
@@ -536,10 +539,17 @@ public class AcademiaService : IAcademiaService
             return leilao.Resultado;
         }, ct);
 
+    async Task<IReadOnlyList<(Guid TeamId, string Nome)>> IAcademiaService.ClubesAsync(CancellationToken ct) =>
+        (await ClubesAsync(ct)).Select(c => (c.TeamId, c.Nome)).ToList();
+
     public async Task RenovarConcessaoAsync(Guid concessaoId, CancellationToken ct)
     {
         var c = await _db.AcademiaConcessoes.FirstOrDefaultAsync(x => x.ConcessaoId == concessaoId && x.EncerradaEm == null, ct)
             ?? throw new KeyNotFoundException("Concessão ativa não encontrada.");
+        // Art. 8: renovação exige regularidade financeira.
+        var divida = await _db.AcademiaCobrancas.Where(x => x.ConcessaoId == concessaoId && x.ValorNaoPago > 0).SumAsync(x => x.ValorNaoPago, ct);
+        if (divida > 0)
+            throw new InvalidOperationException($"A concessão tem {Mi(divida)} de manutenção em aberto: só renova depois de quitar (ou a CBFV perdoar).");
         c.TemporadaFim += AcademiasRegras.TemporadasDaConcessao;
         await _db.SaveChangesAsync(ct);
     }

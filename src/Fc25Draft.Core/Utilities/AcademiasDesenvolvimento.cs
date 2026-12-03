@@ -35,6 +35,8 @@ public static class AcademiasDesenvolvimento
         new(DepartamentoAcademia.DesenvolvimentoTecnico, "Desenvolvimento Técnico", 1_500_000m, 3_000_000m, "+1 PD em Passe ou Finalização"),
         new(DepartamentoAcademia.PreparacaoFisica, "Preparação Física", 1_500_000m, 3_000_000m, "+1 PD no grupo Físico"),
         new(DepartamentoAcademia.AnaliseDeDesempenho, "Análise de Desempenho", 1_000_000m, 2_000_000m, "+1 PD com média ≥ 6,5"),
+        new(DepartamentoAcademia.ObservacaoECaptacao, "Observação e Captação (Scout)", 1_500_000m, 3_000_000m,
+            "relatórios de potencial: II = 1 por temporada (faixa); III = 2 (número exato)"),
     ];
 
     public static DepartamentoRegras Departamento(DepartamentoAcademia d) => Departamentos.First(x => x.Tipo == d);
@@ -218,8 +220,33 @@ public static class AcademiasDesenvolvimento
         return new PotencialMudanca(Math.Min(PotencialMaximo, potencial + 1), 0, 0, "Evolução (+1)");
     }
 
-    /// <summary>Faixa do potencial (scout Nível II, fase 3).</summary>
+    /// <summary>Faixa do potencial (scout Nível II).</summary>
     public static string Faixa(int potencial) => potencial >= 90 ? "90–99" : $"{potencial / 10 * 10}–{potencial / 10 * 10 + 9}";
+
+    // ── Scout, premiação e captação (fase 3) ─────────────────────────────────────
+
+    public const string ScoutDepartamento = "DEPARTAMENTO";
+    public const string ScoutCampea = "CAMPEA";
+
+    /// <summary>Relatórios por temporada do departamento de Observação e Captação (Art. 48). Sem departamento, nenhum.</summary>
+    public static int RelatoriosDeScout(int nivel) => nivel >= 3 ? 2 : nivel == 2 ? 1 : 0;
+
+    /// <summary>Nível III revela o número exato; Nível II (e a oportunidade da campeã sem o III) revela a faixa.</summary>
+    public static bool ScoutExato(int nivel) => nivel >= 3;
+
+    /// <summary>Prêmio da campeã da Liga de Base (Art. 52), no caixa da academia.</summary>
+    public const decimal PremioCampea = 2_000_000m;
+
+    /// <summary>Oportunidade extra de scout da campeã, na temporada seguinte (Art. 52).</summary>
+    public const int RelatoriosExtrasDaCampea = 1;
+
+    /// <summary>Indicações pendentes por academia ao mesmo tempo (decisão própria, para não encher a fila da CBFV).</summary>
+    public const int MaxIndicacoesPendentes = 3;
+
+    public const string IndicacaoPendente = "PENDENTE";
+    public const string IndicacaoAprovada = "APROVADA";
+    public const string IndicacaoRecusada = "RECUSADA";
+    public const string IndicacaoCancelada = "CANCELADA";
 
     // ── Pontos de Reputação (Art. 16) ──────────────────────────────────────────
 

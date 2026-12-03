@@ -129,6 +129,9 @@ public class AcademiaCobrancaConfiguration : IEntityTypeConfiguration<AcademiaCo
         b.Property(x => x.PagoPelaAcademia).HasColumnType("numeric(18,2)");
         b.Property(x => x.PagoPelosClubes).HasColumnType("numeric(18,2)");
         b.Property(x => x.ValorNaoPago).HasColumnType("numeric(18,2)");
+        b.Property(x => x.ValorQuitado).HasColumnType("numeric(18,2)");
+        b.Property(x => x.ValorPerdoado).HasColumnType("numeric(18,2)");
+        b.Property(x => x.Observacao).HasMaxLength(300);
         // A trava: uma cobrança de cada tipo por academia e temporada.
         b.HasIndex(x => new { x.AcademiaId, x.Tipo, x.Temporada }).IsUnique();
         b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
@@ -206,5 +209,51 @@ public class AcademiaReputacaoConfiguration : IEntityTypeConfiguration<AcademiaR
         // Marco de atleta: uma vez por atleta e tipo.
         b.HasIndex(x => new { x.Tipo, x.PlayerId }).IsUnique().HasFilter("\"PlayerId\" IS NOT NULL");
         b.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaScoutRelatorioConfiguration : IEntityTypeConfiguration<AcademiaScoutRelatorio>
+{
+    public void Configure(EntityTypeBuilder<AcademiaScoutRelatorio> b)
+    {
+        b.ToTable("AcademiaScoutRelatorios");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Faixa).IsRequired().HasMaxLength(10);
+        b.Property(x => x.Origem).IsRequired().HasMaxLength(20);
+        b.HasIndex(x => new { x.AcademiaId, x.Temporada });
+        b.HasIndex(x => new { x.TeamId, x.PlayerId });
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaIndicacaoConfiguration : IEntityTypeConfiguration<AcademiaIndicacao>
+{
+    public void Configure(EntityTypeBuilder<AcademiaIndicacao> b)
+    {
+        b.ToTable("AcademiaIndicacoes");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Status).IsRequired().HasMaxLength(12);
+        b.Property(x => x.Observacao).HasMaxLength(300);
+        b.Property(x => x.Resposta).HasMaxLength(300);
+        b.HasIndex(x => new { x.AcademiaId, x.Status });
+        // Um jogador só tem uma indicação pendente.
+        b.HasIndex(x => x.PlayerId).IsUnique().HasFilter("\"Status\" = 'PENDENTE'");
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaPremiacaoConfiguration : IEntityTypeConfiguration<AcademiaPremiacao>
+{
+    public void Configure(EntityTypeBuilder<AcademiaPremiacao> b)
+    {
+        b.ToTable("AcademiaPremiacoes");
+        b.HasKey(x => x.Temporada);
+        b.Property(x => x.Temporada).ValueGeneratedNever();
+        b.Property(x => x.Premio).HasColumnType("numeric(18,2)");
+        b.Property(x => x.Resumo).IsRequired().HasMaxLength(400);
     }
 }

@@ -20,6 +20,7 @@ public static class AcademiaReceitas
     public const string OrigemImposto = "IMPOSTO";
     public const string OrigemAjuste = "AJUSTE";
     public const string OrigemDepartamento = "DEPARTAMENTO";
+    public const string OrigemPremio = "PREMIO";
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 

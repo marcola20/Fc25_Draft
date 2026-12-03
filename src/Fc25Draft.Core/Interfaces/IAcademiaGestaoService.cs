@@ -1,0 +1,53 @@
+using Fc25Draft.Core.DTOs;
+
+namespace Fc25Draft.Core.Interfaces;
+
+/// <summary>
+/// CBFV Academy System, fase 3: scout (relatórios de potencial), indicação de atletas, premiação da Liga de Base,
+/// quitação/perdão de dívidas e revenda da concessão.
+/// </summary>
+public interface IAcademiaGestaoService
+{
+    // ── Clube ──────────────────────────────────────────────────────────────────
+    /// <summary>Painel do clube: cota de scout, relatórios, indicações e dívidas. Nulo sem token/temporada ou sem nada a mostrar.</summary>
+    Task<AcademiaGestaoDoClubeDto?> GestaoDoClubeAsync(string? token, CancellationToken ct);
+
+    /// <summary>Atletas que o scout pode observar (em academia ou indicados pelo clube), pela busca no nome.</summary>
+    Task<IReadOnlyList<AcademiaScoutAlvoDto>> AlvosDoScoutAsync(string? token, string? busca, CancellationToken ct);
+
+    /// <summary>Usa um relatório da cota da temporada. Só o administrador da academia.</summary>
+    Task<AcademiaScoutRelatorioDto> UsarScoutAsync(string? token, int playerId, CancellationToken ct);
+
+    Task<IReadOnlyList<AcademiaIndicavelDto>> IndicaveisAsync(string? busca, CancellationToken ct);
+    Task IndicarAsync(string? token, int playerId, string? observacao, CancellationToken ct);
+    Task CancelarIndicacaoAsync(string? token, Guid indicacaoId, CancellationToken ct);
+
+    /// <summary>Quita a manutenção em aberto: caixa da academia primeiro, depois os clubes da concessão que deve (tudo ou nada).</summary>
+    /// <param name="admin">Admin quita por qualquer academia; clube só a das concessões que administra.</param>
+    Task<string> QuitarDividaAsync(Guid academiaId, string? token, bool admin, CancellationToken ct);
+
+    // ── Admin ──────────────────────────────────────────────────────────────────
+    Task<IReadOnlyList<AcademiaScoutRelatorioDto>> RelatoriosAsync(Guid academiaId, CancellationToken ct);
+
+    /// <summary>Pendentes primeiro e as últimas decididas.</summary>
+    Task<IReadOnlyList<AcademiaIndicacaoDto>> IndicacoesAsync(CancellationToken ct);
+
+    /// <summary>Lota o atleta indicado na academia escolhida (precisa de vaga).</summary>
+    Task<string> AprovarIndicacaoAsync(Guid indicacaoId, Guid academiaDestinoId, CancellationToken ct);
+    Task RecusarIndicacaoAsync(Guid indicacaoId, string? resposta, CancellationToken ct);
+
+    Task<AcademiaPremiacaoPreviaDto> PreviaPremiacaoAsync(int temporada, CancellationToken ct);
+
+    /// <summary>2 mi no caixa da campeã, PR de campeã (+10) e vice (+5) e o scout extra da campeã na temporada seguinte. Uma vez.</summary>
+    Task<string> PagarPremiacaoAsync(int temporada, CancellationToken ct);
+
+    /// <summary>Perdoa a manutenção em aberto da academia (Art. 63, decisão da CBFV).</summary>
+    Task PerdoarDividaAsync(Guid academiaId, string motivo, CancellationToken ct);
+
+    /// <summary>
+    /// Revenda autorizada (Art. 65): encerra a concessão e abre outra para o novo administrador (e parceiro) até o mesmo fim.
+    /// O preço sai do caixa dos novos donos e vai aos antigos, pela contribuição de cada um.
+    /// </summary>
+    Task<string> TransferirConcessaoAsync(Guid concessaoId, Guid novoAdministradorId, Guid? novoParceiroId, int percentualAdministrador,
+        decimal preco, CancellationToken ct);
+}

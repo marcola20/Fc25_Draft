@@ -45,6 +45,9 @@ public interface IAcademiaService
     /// <summary>Fecha: maior lance válido vence (empate → maior influência → rodada final → sorteio), cobra e cria a concessão. Retorna o resumo.</summary>
     Task<string> EncerrarLeilaoAsync(Guid leilaoId, bool sortearEmpate, CancellationToken ct);
 
+    /// <summary>Clubes que podem ter concessão (os do Power Ranking, sem os da base), por nome.</summary>
+    Task<IReadOnlyList<(Guid TeamId, string Nome)>> ClubesAsync(CancellationToken ct);
+
     Task RenovarConcessaoAsync(Guid concessaoId, CancellationToken ct);
     Task EncerrarConcessaoAsync(Guid concessaoId, string motivo, CancellationToken ct);
 

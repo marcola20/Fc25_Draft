@@ -1,8 +1,9 @@
 @using Fc25Draft.Core.Utilities
 @inject IAcademiaService AcademiaSvc
+@inject IAcademiaGestaoService GestaoSvc
 @inject IJSRuntime JSRuntime
 
-@* Academias na virada: imposto sobre o saldo parado, quem passou da idade e a manutenção da próxima temporada. *@
+@* Academias na virada: premiação da Liga de Base, imposto sobre o saldo parado, quem passou da idade e a manutenção da próxima temporada. *@
 <div class="card mb-3">
     <div class="card-header fw-bold"><Icone Nome="sprout" Tamanho="14" /> Academias — virada de @Temporada para @(Temporada + 1)</div>
     <div class="card-body">
@@ -21,8 +22,31 @@
         }
         else
         {
-            @* 1. Imposto *@
-            <h3 class="h6">1. Imposto sobre o saldo parado (fim de @Temporada)</h3>
+            @* 1. Premiação da Liga de Base *@
+            <h3 class="h6">1. Premiação da Liga de Base @Temporada</h3>
+            <p class="small text-muted mb-1">
+                Campeã: @Dinheiro.Curto(_premiacao!.Premio) no caixa da academia, +10 PR ao administrador e 1 relatório de scout extra em @(Temporada + 1).
+                Vice: +5 PR. Rode antes do imposto (o prêmio entra no saldo da virada). Uma vez por temporada.
+            </p>
+            @if (_premiacao.PagaEm is not null)
+            {
+                <p class="small mb-4"><span class="badge bg-success">paga</span> @_premiacao.Resumo</p>
+            }
+            else
+            {
+                <p class="small mb-1">
+                    @if (_premiacao.Campea is not null)
+                    {
+                        <span>Campeã: <strong>@_premiacao.Campea</strong> (@(_premiacao.CampeaAcademia ?? "sem academia")@(_premiacao.CampeaAdministrador is null ? ", sem concessão" : $", administrada pelo {_premiacao.CampeaAdministrador}"))</span>
+                        <span> · Vice: <strong>@(_premiacao.Vice ?? "—")</strong>@(_premiacao.ViceAdministrador is null ? "" : $" ({_premiacao.ViceAdministrador})")</span>
+                    }
+                    @if (_premiacao.Problema is not null) { <span class="text-danger d-block">@_premiacao.Problema</span> }
+                </p>
+                <button class="btn btn-sm btn-success mb-4" @onclick="PagarPremiacaoAsync" disabled="@(_carregando || _premiacao.Problema is not null)">Pagar a premiação de @Temporada</button>
+            }
+
+            @* 2. Imposto *@
+            <h3 class="h6">2. Imposto sobre o saldo parado (fim de @Temporada)</h3>
             <p class="small text-muted mb-1">
                 @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)} {r.Imposto:P0}".Replace(" %", "%")))
                 sobre o caixa de cada academia. O dinheiro sai da economia. Uma vez por temporada.
@@ -45,7 +69,7 @@
                     disabled="@(_carregando || _imposto.All(l => l.JaCobrada || l.Valor <= 0))">Cobrar o imposto de @Temporada</button>
 
             @* 2. Idade *@
-            <h3 class="h6">2. Quem passou da idade sai da academia</h3>
+            <h3 class="h6">3. Quem passou da idade sai da academia</h3>
             <p class="small text-muted mb-1">
                 Atleta com @(AcademiasRegras.IdadeMaxima + 1)+ e complemento com @(AcademiasRegras.IdadeMaximaComplemento + 1)+ saem (sem receita para a academia).
                 Rode <strong>depois</strong> de envelhecer os jogadores (card de idades acima) e de aplicar os PD das academias.
@@ -61,10 +85,11 @@
             }
 
             @* 3. Manutenção *@
-            <h3 class="h6">3. Manutenção de @(Temporada + 1)</h3>
+            <h3 class="h6">4. Manutenção de @(Temporada + 1)</h3>
             <p class="small text-muted mb-1">
                 Sai do caixa da academia; o que faltar, os donos completam (pela contribuição de cada um). O que nem os donos cobrirem fica
                 registrado como inadimplência: 1 temporada = advertência; 2 seguidas = a concessão pode ser encerrada (à mão, em Admin → Academias).
+                Enquanto houver dívida, a academia não compra departamentos nem renova; o administrador quita em Academias (ou você perdoa).
                 A 1ª manutenção de uma concessão nova é cobrada quando o leilão fecha.
             </p>
             @if (_manutencao!.Count == 0)
@@ -104,6 +129,7 @@
     private IReadOnlyList<AcademiaCobrancaPreviaDto>? _imposto;
     private IReadOnlyList<AcademiaCobrancaPreviaDto>? _manutencao;
     private IReadOnlyList<AcademiaSaidaPorIdadeDto>? _idade;
+    private AcademiaPremiacaoPreviaDto? _premiacao;
     private bool _carregando;
     private string? _erro, _ok;
     private int _temporadaCarregada;
@@ -120,12 +146,19 @@
         _carregando = true;
         try
         {
+            _premiacao = await GestaoSvc.PreviaPremiacaoAsync(Temporada, CancellationToken.None);
             _imposto = await AcademiaSvc.PreviaImpostoAsync(Temporada, CancellationToken.None);
             _idade = await AcademiaSvc.SaidasPorIdadeAsync(CancellationToken.None);
             _manutencao = await AcademiaSvc.PreviaManutencaoAsync(Temporada + 1, CancellationToken.None);
         }
         catch (Exception ex) { _erro = ex.Message; }
         finally { _carregando = false; }
+    }
+
+    private async Task PagarPremiacaoAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Pagar a premiação da Liga de Base {Temporada} ({_premiacao!.Campea} campeã)? Não dá para desfazer.")) return;
+        await Executar(async () => _ok = await GestaoSvc.PagarPremiacaoAsync(Temporada, CancellationToken.None));
     }
 
     private async Task CobrarImpostoAsync()

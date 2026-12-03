@@ -68,6 +68,9 @@ public class AcademiaConcessao
     public DateTime? EncerradaEm { get; set; }
     public string? MotivoEncerramento { get; set; }
 
+    /// <summary>Concessão anterior, quando esta veio de uma revenda autorizada pela CBFV (Art. 65).</summary>
+    public Guid? RevendaDeId { get; set; }
+
     public Academia Academia { get; set; } = null!;
     public Team Administrador { get; set; } = null!;
     public Team? Parceiro { get; set; }
@@ -208,7 +211,8 @@ public class AcademiaMovimento
 
 /// <summary>
 /// Cobrança por temporada (manutenção ou imposto): uma por academia/tipo/temporada — é a trava contra cobrar duas vezes.
-/// Na manutenção, <see cref="ValorNaoPago"/> &gt; 0 é inadimplência (fase 1: só registro e aviso).
+/// Na manutenção, <see cref="ValorNaoPago"/> &gt; 0 é inadimplência: advertência, bloqueio de departamentos e de renovação
+/// até quitar (o administrador paga) ou a CBFV perdoar. Dívida é da concessão que foi cobrada (<see cref="ConcessaoId"/>).
 /// </summary>
 public class AcademiaCobranca
 {
@@ -224,6 +228,14 @@ public class AcademiaCobranca
     public decimal ValorNaoPago { get; set; }
     public Guid? ConcessaoId { get; set; }
     public DateTime CobradaEm { get; set; }
+
+    /// <summary>Pago depois, na quitação da dívida (já somado em PagoPelaAcademia/PagoPelosClubes).</summary>
+    public decimal ValorQuitado { get; set; }
+
+    /// <summary>Dívida que a CBFV perdoou (não foi paga).</summary>
+    public decimal ValorPerdoado { get; set; }
+    public DateTime? QuitadaEm { get; set; }
+    public string? Observacao { get; set; }
 
     public Academia Academia { get; set; } = null!;
 }

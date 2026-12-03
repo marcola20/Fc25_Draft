@@ -52,7 +52,8 @@ public record AcademiaAtletaDto(
 
 public record AcademiaMovimentoDto(DateTime DataUtc, decimal Valor, string Origem, string Descricao);
 
-public record AcademiaCobrancaDto(int Temporada, string Tipo, decimal Valor, decimal PagoPelaAcademia, decimal PagoPelosClubes, decimal ValorNaoPago, DateTime CobradaEm);
+public record AcademiaCobrancaDto(int Temporada, string Tipo, decimal Valor, decimal PagoPelaAcademia, decimal PagoPelosClubes, decimal ValorNaoPago, DateTime CobradaEm,
+    decimal ValorQuitado, decimal ValorPerdoado, DateTime? QuitadaEm, string? Observacao, Guid? ConcessaoId);
 
 public record AcademiaDetalheDto(
     AcademiaResumoDto Resumo,

@@ -1,12 +1,13 @@
 namespace Fc25Draft.Core.Entities;
 
-/// <summary>Departamentos que dão PD (fase 2). Scout/Captação fica para a fase 3.</summary>
+/// <summary>Departamentos da academia (Art. 45). Os quatro primeiros dão PD; Observação e Captação dá relatórios de scout.</summary>
 public enum DepartamentoAcademia
 {
     CentroDeTreinamento = 1,
     DesenvolvimentoTecnico = 2,
     PreparacaoFisica = 3,
-    AnaliseDeDesempenho = 4
+    AnaliseDeDesempenho = 4,
+    ObservacaoECaptacao = 5
 }
 
 /// <summary>

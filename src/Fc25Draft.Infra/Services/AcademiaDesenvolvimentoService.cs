@@ -87,8 +87,10 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
 
     // ── Departamentos ──────────────────────────────────────────────────────────
 
-    private async Task<bool> InadimplenteAsync(Guid academiaId, CancellationToken ct) =>
-        await _db.AcademiaCobrancas.AnyAsync(c => c.AcademiaId == academiaId && c.Tipo == TipoManutencao && c.ValorNaoPago > 0, ct);
+    /// <summary>A concessão atual tem manutenção em aberto (dívida de concessão anterior fica com os clubes de antes).</summary>
+    private async Task<bool> InadimplenteAsync(Guid academiaId, AcademiaConcessao? concessao, CancellationToken ct) =>
+        concessao is not null && await _db.AcademiaCobrancas.AnyAsync(c => c.AcademiaId == academiaId && c.Tipo == TipoManutencao
+            && c.ConcessaoId == concessao.ConcessaoId && c.ValorNaoPago > 0, ct);
 
     public async Task<AcademiaDepartamentosDto?> DepartamentosAsync(Guid academiaId, string? token, bool admin, bool principal, CancellationToken ct)
     {
@@ -104,7 +106,7 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         if (!admin && !souDono) return null;
 
         string? bloqueio = null;
-        if (await InadimplenteAsync(academiaId, ct)) bloqueio = "Manutenção em aberto: novos investimentos suspensos até quitar.";
+        if (await InadimplenteAsync(academiaId, concessao, ct)) bloqueio = "Manutenção em aberto: novos investimentos suspensos até quitar.";
         else if (concessao is null && !admin) bloqueio = "Sem concessão ativa.";
         else if (!admin && !souAdministrador) bloqueio = "Só o clube administrador compra departamentos.";
 
@@ -134,7 +136,7 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 if (meuTime is null || concessao?.AdministradorId != meuTime)
                     throw new UnauthorizedAccessException("Só o clube administrador da academia compra departamentos.");
             }
-            if (await InadimplenteAsync(academiaId, ct))
+            if (await InadimplenteAsync(academiaId, concessao, ct))
                 throw new InvalidOperationException("A academia tem manutenção em aberto: novos investimentos estão suspensos.");
 
             var regra = AcademiasDesenvolvimento.Departamento(tipo);
