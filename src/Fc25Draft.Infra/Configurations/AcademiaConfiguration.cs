@@ -134,3 +134,77 @@ public class AcademiaCobrancaConfiguration : IEntityTypeConfiguration<AcademiaCo
         b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
     }
 }
+
+public class AcademiaDepartamentoConfiguration : IEntityTypeConfiguration<AcademiaDepartamento>
+{
+    public void Configure(EntityTypeBuilder<AcademiaDepartamento> b)
+    {
+        b.ToTable("AcademiaDepartamentos");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.TotalPago).HasColumnType("numeric(18,2)");
+        b.HasIndex(x => new { x.AcademiaId, x.Tipo }).IsUnique();
+        b.HasOne(x => x.Academia).WithMany(a => a.Departamentos).HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaPotencialConfiguration : IEntityTypeConfiguration<AcademiaPotencial>
+{
+    public void Configure(EntityTypeBuilder<AcademiaPotencial> b)
+    {
+        b.ToTable("AcademiaPotenciais");
+        b.HasKey(x => x.PlayerId);
+        b.Property(x => x.PlayerId).ValueGeneratedNever();
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaPdAtletaConfiguration : IEntityTypeConfiguration<AcademiaPdAtleta>
+{
+    public void Configure(EntityTypeBuilder<AcademiaPdAtleta> b)
+    {
+        b.ToTable("AcademiaPdAtletas");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Livres).HasMaxLength(120);
+        b.Property(x => x.PotencialMotivo).HasMaxLength(120);
+        b.HasIndex(x => new { x.Temporada, x.PlayerId }).IsUnique();
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaPdLancamentoConfiguration : IEntityTypeConfiguration<AcademiaPdLancamento>
+{
+    public void Configure(EntityTypeBuilder<AcademiaPdLancamento> b)
+    {
+        b.ToTable("AcademiaPdLancamentos");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Atributo).IsRequired().HasMaxLength(40);
+        b.Property(x => x.Origem).IsRequired().HasMaxLength(20);
+        b.HasIndex(x => new { x.Temporada, x.PlayerId });
+    }
+}
+
+public class AcademiaPdFechamentoConfiguration : IEntityTypeConfiguration<AcademiaPdFechamento>
+{
+    public void Configure(EntityTypeBuilder<AcademiaPdFechamento> b)
+    {
+        b.ToTable("AcademiaPdFechamentos");
+        b.HasKey(x => x.Temporada);
+        b.Property(x => x.Temporada).ValueGeneratedNever();
+    }
+}
+
+public class AcademiaReputacaoConfiguration : IEntityTypeConfiguration<AcademiaReputacao>
+{
+    public void Configure(EntityTypeBuilder<AcademiaReputacao> b)
+    {
+        b.ToTable("AcademiaReputacoes");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Tipo).IsRequired().HasMaxLength(20);
+        b.Property(x => x.Descricao).IsRequired().HasMaxLength(200);
+        b.HasIndex(x => new { x.Temporada, x.TeamId });
+        // Marco de atleta: uma vez por atleta e tipo.
+        b.HasIndex(x => new { x.Tipo, x.PlayerId }).IsUnique().HasFilter("\"PlayerId\" IS NOT NULL");
+        b.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

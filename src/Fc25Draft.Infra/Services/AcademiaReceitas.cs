@@ -19,6 +19,7 @@ public static class AcademiaReceitas
     public const string OrigemManutencao = "MANUTENCAO";
     public const string OrigemImposto = "IMPOSTO";
     public const string OrigemAjuste = "AJUSTE";
+    public const string OrigemDepartamento = "DEPARTAMENTO";
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -103,8 +104,8 @@ public static class AcademiaReceitas
     }
 
     /// <summary>
-    /// Draft: o atleta de academia escolhido sai para o clube; a LIGA paga 15% do valor dele no site ao caixa da(s)
-    /// academia(s). O clube não paga nada. Complemento e jogador sem academia: nada acontece.
+    /// Draft: o atleta de academia escolhido sai para o clube; a LIGA paga 15% do valor dele no site ao caixa da academia
+    /// em que ele está na data do draft (Art. 23). O clube não paga nada. Complemento e jogador sem academia: nada acontece.
     /// </summary>
     public static async Task SaidaPeloDraftAsync(DraftDbContext db, Player player, Guid teamId, string teamName, DateTime agoraUtc, CancellationToken ct)
     {
@@ -115,14 +116,16 @@ public static class AcademiaReceitas
         var temporada = await TemporadaAsync(db, ct);
         var valor = ValorNoSite(db, player);
         var receita = decimal.Round(valor * AcademiasRegras.PercentualDraft, 2, MidpointRounding.AwayFromZero);
-        await CreditarFormacaoAsync(db, passagens, receita, OrigemDraft,
+        var atual = passagens.First(v => v.SaidaEm is null);
+        await CreditarFormacaoAsync(db, [atual], receita, OrigemDraft,
             $"Draft: {player.Name} escolhido pelo {teamName} — a liga paga {AcademiasRegras.PercentualDraft:P0} de {Mi(valor)}".Replace(" %", "%"),
             agoraUtc, temporada, player.PlayerId, teamId, ct);
         RegistrarSaida(db, passagens, player, OrigemDraft, teamId, valor, agoraUtc, temporada);
+        await AcademiaReputacoes.SaidaAsync(db, player, atual.AcademiaId, teamId, teamName, null, temporada, agoraUtc, ct);
     }
 
     /// <summary>
-    /// Leilão de atleta de academia (leilão normal ou compra imediata): do valor pago, 50% vai ao caixa da(s) academia(s) e 50%
+    /// Leilão de atleta de academia (leilão normal ou compra imediata): do valor pago, 50% vai ao caixa da academia atual e 50%
     /// aos clubes donos da academia em que ele estava (solo: tudo ao administrador; dupla: metade para cada).
     /// Sem concessão ativa, a parte dos clubes não é paga a ninguém (sai da economia, como antes).
     /// </summary>
@@ -137,7 +140,7 @@ public static class AcademiaReceitas
         var temporada = await TemporadaAsync(db, ct);
         var paraAcademia = decimal.Round(valorPago * AcademiasRegras.PercentualLeilaoAcademia, 2, MidpointRounding.AwayFromZero);
         var paraClubes = valorPago - paraAcademia;
-        await CreditarFormacaoAsync(db, passagens, paraAcademia, OrigemLeilao,
+        await CreditarFormacaoAsync(db, [atual], paraAcademia, OrigemLeilao,
             $"Leilão: {player.Name} arrematado pelo {compradorNome} por {Mi(valorPago)} (50% para a academia)",
             agoraUtc, temporada, player.PlayerId, compradorId, ct);
 
@@ -163,6 +166,7 @@ public static class AcademiaReceitas
         }
 
         RegistrarSaida(db, passagens, player, OrigemLeilao, compradorId, valorPago, agoraUtc, temporada);
+        await AcademiaReputacoes.SaidaAsync(db, player, atual.AcademiaId, compradorId, compradorNome, valorPago, temporada, agoraUtc, ct);
     }
 
     /// <summary>A concessão que vale na temporada (não encerrada e dentro do período).</summary>
@@ -186,10 +190,9 @@ public static class AcademiaReceitas
     {
         if (movimentos.Count == 0) return;
         var ids = movimentos.Select(m => m.Jogador.PlayerId).ToList();
-        var pendentes = await db.AcademiaEgressos
-            .Where(e => ids.Contains(e.PlayerId) && e.PrimeiraTransferenciaEm == null)
-            .ToListAsync(ct);
-        if (pendentes.Count == 0) return;
+        var formados = await db.AcademiaEgressos.Where(e => ids.Contains(e.PlayerId)).ToListAsync(ct);
+        if (formados.Count == 0) return;
+        var pendentes = formados.Where(e => e.PrimeiraTransferenciaEm == null).ToList();
 
         var temporada = await TemporadaAsync(db, ct);
         var entregadores = movimentos.Select(m => m.De.TeamId).Distinct().ToList();
@@ -197,6 +200,18 @@ public static class AcademiaReceitas
         var venda = dinheiro > 0 && pagadorId is Guid pagador && entregadores.Count == 1 && entregadores[0] != pagador;
         var valoresNoSite = movimentos.ToDictionary(m => m.Jogador.PlayerId, m => ValorNoSite(db, m.Jogador));
         var somaNoSite = valoresNoSite.Values.Sum();
+        decimal ValorDaVenda(Movimento m) => movimentos.Count == 1 || somaNoSite <= 0
+            ? dinheiro / movimentos.Count
+            : dinheiro * valoresNoSite[m.Jogador.PlayerId] / somaNoSite;
+
+        // PR: atleta formado em academia negociado por mais de 8 mi (qualquer venda, uma vez por atleta).
+        if (venda)
+            foreach (var e in formados)
+            {
+                var m = movimentos.First(x => x.Jogador.PlayerId == e.PlayerId);
+                await AcademiaReputacoes.NegociacaoAsync(db, m.Jogador, m.Para.TeamName, ValorDaVenda(m), temporada, agoraUtc, ct);
+            }
+        if (pendentes.Count == 0) return;
 
         foreach (var egresso in pendentes)
         {
@@ -206,9 +221,7 @@ public static class AcademiaReceitas
             string como;
             if (venda)
             {
-                baseCalculo = movimentos.Count == 1 || somaNoSite <= 0
-                    ? dinheiro / movimentos.Count
-                    : dinheiro * valoresNoSite[m.Jogador.PlayerId] / somaNoSite;
+                baseCalculo = ValorDaVenda(m);
                 quemPaga = m.De;
                 como = $"venda ao {m.Para.TeamName} por {Mi(decimal.Round(baseCalculo, 0))}";
             }

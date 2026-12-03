@@ -3,6 +3,7 @@
 @using Microsoft.AspNetCore.Authorization
 @attribute [Authorize(Roles = "Admin")]
 @inject IAcademiaService AcademiaSvc
+@inject IAcademiaDesenvolvimentoService DevSvc
 @inject AdminAuthService AdminAuth
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
@@ -25,6 +26,7 @@
         continuam sem clube no site e vão ao draft; o <strong>complemento</strong> (@AcademiasRegras.IdadeMinimaComplemento–@AcademiasRegras.IdadeMaximaComplemento anos,
         até @AcademiasRegras.MaxComplementos por time) só completa o elenco da Liga de Base: não ocupa vaga e não paga nada à academia.
         Temporada atual: <strong>@(_temporada?.ToString() ?? "nenhuma")</strong>.
+        PD da temporada: <a href="/admin/academias/pd">distribuir e aplicar</a> (na virada).
     </p>
 
     @if (_academias is null)
@@ -95,7 +97,7 @@
             </div>
             <div class="card-footer small text-muted">
                 Leilão da concessão (3 temporadas): @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)}: base {Dinheiro.Curto(r.ValorBase)}, teto {Dinheiro.Curto(r.TetoLance)}, manutenção {Dinheiro.Curto(r.Manutencao)}/temporada")).
-                Vence o maior lance; empate → maior influência. Lances fechados: cada clube vê só o seu.
+                Vence o maior lance; empate → maior influência → rodada final → sorteio. Lances fechados: cada clube vê só o seu.
             </div>
         </div>
 
@@ -172,7 +174,7 @@
                     {
                         <div class="table-responsive mb-3">
                             <table class="table table-sm align-middle mb-0">
-                                <thead class="table-light"><tr><th>Jogador</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th><th>Desde</th><th></th></tr></thead>
+                                <thead class="table-light"><tr><th>Jogador</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th><th class="text-center" title="Potencial dinâmico (oculto para os clubes)">Pot.</th><th>Desde</th><th></th></tr></thead>
                                 <tbody>
                                     @foreach (var j in d.Atletas)
                                     {
@@ -186,6 +188,14 @@
                                             <td class="small">@j.Posicao</td>
                                             <td class="text-center">@j.Idade</td>
                                             <td class="text-center">@j.Overall</td>
+                                            <td class="text-center">
+                                                @if (_potenciais.TryGetValue(j.PlayerId, out var pot))
+                                                {
+                                                    <button class="btn btn-link btn-sm p-0" title="Inicial @pot.PotencialInicial · @(pot.TemporadasSemPd) temporada(s) sem PD · clique para corrigir"
+                                                            @onclick="() => AjustarPotencialAsync(j.Nome, pot)" disabled="@_ocupado">@pot.Potencial</button>
+                                                }
+                                                else { <span class="text-muted">—</span> }
+                                            </td>
                                             <td class="small">@j.TemporadaEntrada</td>
                                             <td><button class="btn btn-link btn-sm p-0 text-danger" @onclick="() => RemoverAsync(j)" disabled="@_ocupado">tirar</button></td>
                                         </tr>
@@ -235,6 +245,77 @@
                     <div class="d-flex gap-2 mb-4">
                         <button class="btn btn-sm btn-primary" @onclick="() => LotarAsync(false)" disabled="@(_ocupado || _marcados.Count == 0)">Lotar como atletas</button>
                         <button class="btn btn-sm btn-outline-secondary" @onclick="() => LotarAsync(true)" disabled="@(_ocupado || _marcados.Count == 0)">Marcar como complementos</button>
+                    </div>
+
+                    @if (_departamentos is { } deps)
+                    {
+                        <h3 class="h6">Departamentos</h3>
+                        <p class="small text-muted mb-1">
+                            Nível II dá o +1 PD só a quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas da Liga de Base; Nível III, a todos.
+                            Técnico e Físico não somam no mesmo atleta. Paga com o caixa da academia; o que faltar sai dos donos pela contribuição.
+                            @if (deps.Bloqueio is not null) { <span class="text-danger">@deps.Bloqueio</span> }
+                        </p>
+                        <div class="table-responsive mb-3">
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light"><tr><th>Departamento</th><th>Efeito</th><th class="text-center">Nível</th><th class="text-end">Pago</th><th></th></tr></thead>
+                                <tbody>
+                                    @foreach (var dep in deps.Itens)
+                                    {
+                                        <tr>
+                                            <td>@dep.Nome</td>
+                                            <td class="small text-muted">@dep.Efeito</td>
+                                            <td class="text-center">@(dep.Nivel switch { 3 => "III", 2 => "II", _ => "—" })</td>
+                                            <td class="text-end">@(dep.TotalPago > 0 ? Dinheiro.Curto(dep.TotalPago) : "")</td>
+                                            <td class="text-nowrap">
+                                                @if (dep.Nivel < 2)
+                                                {
+                                                    <button class="btn btn-link btn-sm p-0" @onclick="() => ComprarDepartamentoAsync(dep, 2)" disabled="@_ocupado">Nível II (@Dinheiro.Curto(dep.CustoNivelII))</button>
+                                                }
+                                                @if (dep.Nivel < 3)
+                                                {
+                                                    <button class="btn btn-link btn-sm p-0 ms-2" @onclick="() => ComprarDepartamentoAsync(dep, 3)" disabled="@_ocupado">Nível III (@Dinheiro.Curto(AcademiasDesenvolvimento.CustoPara(dep.Tipo, 3, dep.TotalPago)))</button>
+                                                }
+                                                @if (dep.Nivel >= 2)
+                                                {
+                                                    <button class="btn btn-link btn-sm p-0 ms-2 text-danger" @onclick="() => RemoverDepartamentoAsync(dep)" disabled="@_ocupado">tirar</button>
+                                                }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        </div>
+                    }
+
+                    <h3 class="h6">Dar Pontos de Reputação (PR)</h3>
+                    <p class="small text-muted mb-1">
+                        Vão para o administrador da concessão na temporada e contam na influência da seguinte. Automáticos: atleta para a Série A/B,
+                        negociado por mais de 8 mi e overall 80/85 (marcos valem uma vez por atleta). À mão: campeã/vice da Liga de Base,
+                        seleção da temporada e ajustes.
+                    </p>
+                    <div class="d-flex gap-2 mb-3 align-items-center flex-wrap">
+                        <select class="form-select form-select-sm" style="max-width: 260px;" @bind="_prTipo">
+                            @foreach (var r in AcademiasDesenvolvimento.Reputacao)
+                            {
+                                <option value="@r.Tipo">@r.Nome@(r.Pontos != 0 ? $" (+{r.Pontos})" : "")</option>
+                            }
+                        </select>
+                        @if (AcademiasDesenvolvimento.RegraReputacao(_prTipo).PorAtleta)
+                        {
+                            <select class="form-select form-select-sm" style="max-width: 220px;" @bind="_prJogador">
+                                <option value="0">Atleta…</option>
+                                @foreach (var j in d.Atletas.Where(x => !x.Complemento).Concat(d.Saidas.Where(x => !x.Complemento)).DistinctBy(x => x.PlayerId).OrderBy(x => x.Nome))
+                                {
+                                    <option value="@j.PlayerId">@j.Nome</option>
+                                }
+                            </select>
+                        }
+                        @if (_prTipo == AcademiasDesenvolvimento.ReputacaoAjuste)
+                        {
+                            <input type="number" class="form-control form-control-sm" style="max-width: 90px;" placeholder="PR (±)" @bind="_prPontos" />
+                        }
+                        <input class="form-control form-control-sm" style="max-width: 240px;" placeholder="Descrição (opcional)" @bind="_prDescricao" />
+                        <button class="btn btn-sm btn-outline-primary" @onclick="DarReputacaoAsync" disabled="@(_ocupado || _temporada is null)">Dar PR em @_temporada</button>
                     </div>
 
                     <h3 class="h6">Concessões</h3>
@@ -313,8 +394,9 @@
             </div>
             <div class="card-body">
                 <p class="small text-muted mb-2">
-                    Influência (0–100) = Índice de Caixa × 0,60 + Índice Esportivo × 0,40. Caixa: quem tem menos ganha mais
-                    ((maior − caixa) ÷ (maior − menor) × 100). Esportivo: Power Ranking com os jogos até @(_temporada - 1) — pior nota, mais pontos.
+                    Influência (0–100) = (Índice de Reputação + Índice de Caixa) ÷ 2. Reputação: PR que o clube ganhou em @(_temporada - 1)
+                    ((PR − menor) ÷ (maior − menor) × 100 — mais PR, mais pontos). Caixa: quem tem menos ganha mais
+                    ((maior − caixa) ÷ (maior − menor) × 100).
                     Todos iguais → 50. Congelada para a temporada: só dá para recalcular enquanto não houver lance.
                     Desconto no pagamento: 0–20 → 5% · 21–40 → 10% · 41–60 → 15% · 61–80 → 20% · 81–100 → 25%.
                 </p>
@@ -330,7 +412,7 @@
                                 <tr>
                                     <th>Clube</th><th class="text-center">Influência</th><th class="text-center">Desconto</th>
                                     @if (AdminAuth.IsPrincipal) { <th class="text-end">Caixa</th> }
-                                    <th class="text-center">Índ. caixa</th><th class="text-center">PR</th><th class="text-center">Índ. esportivo</th>
+                                    <th class="text-center">Índ. caixa</th><th class="text-center">PR @(_temporada - 1)</th><th class="text-center">Índ. reputação</th>
                                 </tr>
                             </thead>
                             <tbody>
@@ -342,13 +424,52 @@
                                         <td class="text-center">@($"{i.Desconto:P0}".Replace(" %", "%"))</td>
                                         @if (AdminAuth.IsPrincipal) { <td class="text-end">@Dinheiro.Curto(i.Caixa ?? 0)</td> }
                                         <td class="text-center">@i.IndiceCaixa.ToString("0.0")</td>
-                                        <td class="text-center small">@(i.PosicaoPowerRanking is int p ? $"{p}º ({i.NotaPowerRanking:0.0})" : "—")</td>
-                                        <td class="text-center">@i.IndiceEsportivo.ToString("0.0")</td>
+                                        <td class="text-center">@i.Reputacao</td>
+                                        <td class="text-center">@i.IndiceReputacao.ToString("0.0")</td>
                                     </tr>
                                 }
                             </tbody>
                         </table>
                     </div>
+                }
+            </div>
+        </div>
+
+        @* Reputação *@
+        <div class="card mb-3">
+            <div class="card-header fw-medium d-flex align-items-center gap-2 flex-wrap">
+                <Icone Nome="award" Tamanho="16" /> Pontos de Reputação (PR)
+                <select class="form-select form-select-sm ms-2" style="max-width: 110px;" @onchange="TrocarTemporadaPrAsync">
+                    @if (_temporada is int ta)
+                    {
+                        @foreach (var t in new[] { ta, ta - 1 })
+                        {
+                            <option value="@t" selected="@(t == _prTemporada)">@t</option>
+                        }
+                    }
+                </select>
+                <button class="btn btn-sm btn-outline-secondary ms-auto" @onclick="ApurarMarcosAsync" disabled="@(_ocupado || _temporada is null)">Procurar overall 80/85</button>
+            </div>
+            <div class="card-body">
+                <p class="small text-muted mb-2">O PR de @_prTemporada entra na influência de @(_prTemporada + 1). Os da temporada anterior podem ser corrigidos até calcular a influência.</p>
+                @if (_reputacao.Count == 0)
+                {
+                    <p class="small text-muted mb-0">Nenhum PR em @_prTemporada.</p>
+                }
+                else
+                {
+                    <p class="small mb-2">@string.Join(" · ", _reputacaoTotais.Select(t => $"{t.Time} {t.Pontos}"))</p>
+                    <ul class="list-unstyled small mb-0" style="max-height: 260px; overflow:auto;">
+                        @foreach (var r in _reputacao)
+                        {
+                            <li class="d-flex gap-2 border-bottom py-1 align-items-center">
+                                <span class="badge bg-light text-dark">@(r.Pontos >= 0 ? "+" : "")@r.Pontos</span>
+                                <span class="fw-medium">@r.Time</span>
+                                <span class="flex-grow-1">@r.Descricao@(r.Academia is null ? "" : $" · {r.Academia}")</span>
+                                <button class="btn btn-link btn-sm p-0 text-danger" @onclick="() => RemoverReputacaoAsync(r)" disabled="@_ocupado">tirar</button>
+                            </li>
+                        }
+                    </ul>
                 }
             </div>
         </div>
@@ -373,6 +494,15 @@
     private string _ajusteMotivo = "";
     private bool _ocupado;
     private string? _erro, _ok;
+    private Dictionary<int, AcademiaPotencialDto> _potenciais = new();
+    private AcademiaDepartamentosDto? _departamentos;
+    private IReadOnlyList<AcademiaReputacaoDto> _reputacao = [];
+    private IReadOnlyList<AcademiaReputacaoTotalDto> _reputacaoTotais = [];
+    private int? _prTemporada;
+    private string _prTipo = AcademiasDesenvolvimento.ReputacaoCampea;
+    private int _prJogador;
+    private int? _prPontos;
+    private string _prDescricao = "";
 
     protected override void OnInitialized() =>
         LayoutState.SetPage(NavigationService.GetPageDefinition("/admin/academias"));
@@ -392,6 +522,8 @@
         _temporada = await AcademiaSvc.TemporadaAtualAsync(CancellationToken.None);
         _academias = await AcademiaSvc.ListarAsync(AdminAuth.Token, AdminAuth.IsPrincipal, CancellationToken.None);
         _influencias = _temporada is int t ? await AcademiaSvc.InfluenciasAsync(t, AdminAuth.IsPrincipal, CancellationToken.None) : [];
+        _prTemporada ??= _temporada;
+        await CarregarReputacaoAsync();
         if (_selecionada is Guid id) await CarregarDetalheAsync(id);
     }
 
@@ -399,6 +531,8 @@
     {
         _detalhe = await AcademiaSvc.DetalheAsync(id, AdminAuth.Token, AdminAuth.IsPrincipal, CancellationToken.None);
         if (_detalhe is null) return;
+        _potenciais = (await DevSvc.PotenciaisAsync(id, CancellationToken.None)).ToDictionary(p => p.PlayerId);
+        _departamentos = await DevSvc.DepartamentosAsync(id, AdminAuth.Token, admin: true, AdminAuth.IsPrincipal, CancellationToken.None);
         _nome = _detalhe.Resumo.Nome;
         _categoria = _detalhe.Resumo.Categoria;
         _vagas = _detalhe.Resumo.Vagas;
@@ -491,7 +625,20 @@
                 $"Encerrar o leilão da academia {a.Nome}? O maior lance válido leva a concessão, paga na hora (com o desconto da influência) e paga a 1ª manutenção.")) return;
         await Rodar(async () =>
         {
-            _ok = await AcademiaSvc.EncerrarLeilaoAsync(leilaoId, CancellationToken.None);
+            try
+            {
+                _ok = await AcademiaSvc.EncerrarLeilaoAsync(leilaoId, false, CancellationToken.None);
+            }
+            catch (InvalidOperationException ex) when (ex.Message.StartsWith("Empate"))
+            {
+                // Rodada final já feita e continua empatado → sorteio (Art. 7).
+                if (!await JSRuntime.InvokeAsync<bool>("confirm", ex.Message + " OK = sortear agora entre os empatados. Cancelar = deixar aberto para a rodada final."))
+                {
+                    _erro = ex.Message;
+                    return;
+                }
+                _ok = await AcademiaSvc.EncerrarLeilaoAsync(leilaoId, true, CancellationToken.None);
+            }
             _lances = null;
         });
     }
@@ -535,6 +682,75 @@
         _ok = $"Saldo ajustado em {Dinheiro.Curto(_ajuste)}.";
         _ajuste = 0;
         _ajusteMotivo = "";
+    });
+
+    private async Task CarregarReputacaoAsync()
+    {
+        if (_prTemporada is not int t) return;
+        _reputacao = await DevSvc.ReputacaoAsync(t, CancellationToken.None);
+        _reputacaoTotais = await DevSvc.ReputacaoTotaisAsync(t, CancellationToken.None);
+    }
+
+    private async Task TrocarTemporadaPrAsync(ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var t)) _prTemporada = t;
+        await CarregarReputacaoAsync();
+    }
+
+    private async Task AjustarPotencialAsync(string nome, AcademiaPotencialDto pot)
+    {
+        var valor = await JSRuntime.InvokeAsync<string?>("prompt", $"Potencial de {nome} (oculto para os clubes). Correção do admin:", pot.Potencial.ToString());
+        if (!int.TryParse(valor, out var novo) || novo == pot.Potencial) return;
+        await Rodar(async () =>
+        {
+            await DevSvc.AjustarPotencialAsync(pot.PlayerId, novo, CancellationToken.None);
+            _ok = $"Potencial de {nome}: {pot.Potencial} → {Math.Clamp(novo, AcademiasDesenvolvimento.PotencialMinimo, AcademiasDesenvolvimento.PotencialMaximo)}.";
+        });
+    }
+
+    private async Task ComprarDepartamentoAsync(AcademiaDepartamentoDto dep, int nivel)
+    {
+        var custo = AcademiasDesenvolvimento.CustoPara(dep.Tipo, nivel, dep.TotalPago);
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"{dep.Nome} Nível {(nivel == 3 ? "III" : "II")} para a academia {_detalhe?.Resumo.Nome}: {Dinheiro.Curto(custo)} do caixa da academia (o que faltar sai dos donos). Confirmar?")) return;
+        await Rodar(async () => _ok = await DevSvc.ComprarDepartamentoAsync(_selecionada!.Value, dep.Tipo, nivel, AdminAuth.Token, admin: true, CancellationToken.None));
+    }
+
+    private async Task RemoverDepartamentoAsync(AcademiaDepartamentoDto dep)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Tirar {dep.Nome} da academia? Nada é devolvido.")) return;
+        await Rodar(async () =>
+        {
+            await DevSvc.RemoverDepartamentoAsync(_selecionada!.Value, dep.Tipo, CancellationToken.None);
+            _ok = $"{dep.Nome} tirado.";
+        });
+    }
+
+    private Task DarReputacaoAsync() => Rodar(async () =>
+    {
+        var regra = AcademiasDesenvolvimento.RegraReputacao(_prTipo);
+        await DevSvc.DarReputacaoAsync(_temporada!.Value, _selecionada!.Value, _prTipo, regra.PorAtleta && _prJogador > 0 ? _prJogador : null,
+            _prPontos, _prDescricao, CancellationToken.None);
+        _prDescricao = "";
+        _prPontos = null;
+        _prTemporada = _temporada;
+        _ok = $"PR dado: {regra.Nome}.";
+    });
+
+    private async Task RemoverReputacaoAsync(AcademiaReputacaoDto r)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Tirar {r.Pontos} PR do {r.Time} ({r.Descricao})?")) return;
+        await Rodar(async () =>
+        {
+            await DevSvc.RemoverReputacaoAsync(r.Id, CancellationToken.None);
+            _ok = "PR tirado.";
+        });
+    }
+
+    private Task ApurarMarcosAsync() => Rodar(async () =>
+    {
+        var n = await DevSvc.ApurarMarcosDeOverallAsync(CancellationToken.None);
+        _ok = n == 0 ? "Nenhum marco novo de overall 80/85." : $"{n} PR por overall 80/85.";
     });
 
     private async Task Rodar(Func<Task> acao)

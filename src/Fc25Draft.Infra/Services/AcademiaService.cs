@@ -254,8 +254,11 @@ public class AcademiaService : IAcademiaService
 
             var ids = playerIds.Distinct().ToList();
             var jogadores = await _db.Players.Where(p => ids.Contains(p.PlayerId))
-                .Select(p => new { p.PlayerId, p.Name, p.Age, p.CurrentTeamId, ComClube = p.TeamRosters.Any() })
+                .Select(p => new { p.PlayerId, p.Name, p.Age, p.Overall, p.CurrentTeamId, ComClube = p.TeamRosters.Any() })
                 .ToListAsync(ct);
+            // Potencial dinâmico: calculado na 1ª entrada em academia (complemento não tem).
+            var comPotencial = (await _db.AcademiaPotenciais.Where(x => ids.Contains(x.PlayerId)).Select(x => x.PlayerId).ToListAsync(ct))
+                .ToHashSet();
             var emOutras = await _db.AcademiaVinculos.Where(v => ids.Contains(v.PlayerId) && v.SaidaEm == null).ToListAsync(ct);
             if (await _db.AcademiaEgressos.AnyAsync(e => ids.Contains(e.PlayerId), ct) && !complemento)
                 throw new InvalidOperationException("Um dos jogadores já saiu de academia para um clube; não volta como atleta.");
@@ -297,6 +300,8 @@ public class AcademiaService : IAcademiaService
                     VinculoId = Guid.NewGuid(), AcademiaId = academiaId, PlayerId = j.PlayerId, Complemento = complemento,
                     TemporadaEntrada = temporada, EntradaEm = agora
                 });
+                if (!complemento && comPotencial.Add(j.PlayerId))
+                    _db.AcademiaPotenciais.Add(AcademiaDesenvolvimentoService.NovoPotencial(j.PlayerId, j.Overall, idade, agora));
                 lotados++;
             }
             return lotados;
@@ -332,36 +337,6 @@ public class AcademiaService : IAcademiaService
             .ToListAsync(ct))
         .Select(t => (t.TeamId, t.TeamName, t.Budget)).ToList();
 
-    /// <summary>Power Ranking só com os jogos até a temporada pedida (elencos de hoje).</summary>
-    private async Task<PowerRankingDto> PowerRankingAteAsync(int temporada, CancellationToken ct)
-    {
-        var elencos = await _db.TeamRosters.AsNoTracking()
-            .Where(r => !r.Team.EhBase)
-            .Select(r => new { r.TeamId, r.Team.TeamName, r.Player.Overall })
-            .ToListAsync(ct);
-        var times = elencos.GroupBy(e => (e.TeamId, e.TeamName))
-            .Select(g => new PowerRankingTimeInput(g.Key.TeamId, g.Key.TeamName, null, g.Select(e => e.Overall).ToList()))
-            .ToList();
-        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
-            .Where(p => p.Status == PartidaStatus.Encerrada && !p.IsWO)
-            .Select(p => new
-            {
-                p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora, p.EncerradaEm,
-                p.Rodada.DataHora, p.Rodada.Numero, p.Rodada.Liga.Temporada, LigaCriadaEm = p.Rodada.Liga.CriadoEm
-            })
-            .ToListAsync(ct);
-        var inputs = partidas
-            .Where(p => (p.Temporada ?? p.LigaCriadaEm.Year) <= temporada)
-            .Select(p =>
-            {
-                var quando = p.EncerradaEm ?? p.DataHora ?? p.LigaCriadaEm.AddMinutes(p.Numero);
-                return new PowerRankingPartidaInput(p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora,
-                    p.Temporada ?? p.LigaCriadaEm.Year, DateOnly.FromDateTime(quando.AddHours(-3)), quando);
-            })
-            .ToList();
-        return PowerRanking.Calcular(times, inputs);
-    }
-
     public async Task<IReadOnlyList<AcademiaInfluenciaDto>> InfluenciasAsync(int temporada, bool principal, CancellationToken ct) =>
         (await _db.AcademiaInfluencias.AsNoTracking()
             .Where(i => i.Temporada == temporada)
@@ -369,7 +344,7 @@ public class AcademiaService : IAcademiaService
             .ToListAsync(ct))
         .OrderByDescending(x => x.i.Influencia).ThenBy(x => x.Time)
         .Select(x => new AcademiaInfluenciaDto(x.i.TeamId, x.Time, x.i.Influencia, AcademiasRegras.Desconto(x.i.Influencia),
-            principal ? x.i.Caixa : null, x.i.IndiceCaixa, x.i.PosicaoPowerRanking, x.i.NotaPowerRanking, x.i.IndiceEsportivo))
+            principal ? x.i.Caixa : null, x.i.IndiceCaixa, x.i.Reputacao, x.i.IndiceReputacao))
         .ToList();
 
     public async Task<IReadOnlyList<AcademiaInfluenciaDto>> CalcularInfluenciaAsync(int temporada, CancellationToken ct)
@@ -380,10 +355,14 @@ public class AcademiaService : IAcademiaService
                 throw new InvalidOperationException($"Já há lances na temporada {temporada}: a influência está congelada.");
 
             var clubes = await ClubesAsync(ct);
-            var pr = await PowerRankingAteAsync(temporada - 1, ct);
-            var porTime = pr.Itens.ToDictionary(i => i.TimeId);
+            // PR acumulados na temporada anterior (Art. 14).
+            var pr = await _db.AcademiaReputacoes.AsNoTracking()
+                .Where(r => r.Temporada == temporada - 1)
+                .GroupBy(r => r.TeamId)
+                .Select(g => new { TeamId = g.Key, Pontos = g.Sum(r => r.Pontos) })
+                .ToDictionaryAsync(x => x.TeamId, x => x.Pontos, ct);
             var calculo = AcademiasRegras.Influencia(clubes
-                .Select(c => new AcademiasRegras.InfluenciaEntrada(c.TeamId, c.Caixa, porTime.GetValueOrDefault(c.TeamId)?.Nota))
+                .Select(c => new AcademiasRegras.InfluenciaEntrada(c.TeamId, c.Caixa, pr.GetValueOrDefault(c.TeamId)))
                 .ToList());
 
             await _db.AcademiaInfluencias.Where(i => i.Temporada == temporada).ExecuteDeleteAsync(ct);
@@ -391,12 +370,11 @@ public class AcademiaService : IAcademiaService
             foreach (var r in calculo)
             {
                 var clube = clubes.First(c => c.TeamId == r.TeamId);
-                var item = porTime.GetValueOrDefault(r.TeamId);
                 _db.AcademiaInfluencias.Add(new AcademiaInfluencia
                 {
                     Id = Guid.NewGuid(), Temporada = temporada, TeamId = r.TeamId, Influencia = r.Influencia,
-                    Caixa = clube.Caixa, IndiceCaixa = r.IndiceCaixa, PosicaoPowerRanking = item?.Posicao,
-                    NotaPowerRanking = item is null ? null : Math.Round(item.Nota, 1), IndiceEsportivo = r.IndiceEsportivo,
+                    Caixa = clube.Caixa, IndiceCaixa = r.IndiceCaixa, Reputacao = pr.GetValueOrDefault(r.TeamId),
+                    IndiceReputacao = r.IndiceReputacao,
                     CalculadaEm = agora
                 });
             }
@@ -478,7 +456,7 @@ public class AcademiaService : IAcademiaService
     private async Task<decimal> DisponivelAsync(Guid teamId, CancellationToken ct) =>
         await _db.Teams.Where(t => t.TeamId == teamId).Select(t => t.Budget - t.BudgetBlocked).FirstOrDefaultAsync(ct);
 
-    public Task<string> EncerrarLeilaoAsync(Guid leilaoId, CancellationToken ct) =>
+    public Task<string> EncerrarLeilaoAsync(Guid leilaoId, bool sortearEmpate, CancellationToken ct) =>
         EmTransacaoAsync(async () =>
         {
             var leilao = await _db.AcademiaLeiloes.Include(l => l.Academia).Include(l => l.Lances).ThenInclude(x => x.Administrador)
@@ -489,14 +467,26 @@ public class AcademiaService : IAcademiaService
             leilao.Status = StatusLeilaoAcademia.Encerrado;
             leilao.EncerradoEm = agora;
 
+            // Maior lance nominal válido; empate → mais influência; ainda empatado → rodada final (os empatados mudam o
+            // lance e o admin encerra de novo) e, se continuar, sorteio (Art. 7).
             var pulados = new List<string>();
-            AcademiaLance? vencedor = null;
+            var empatados = new List<AcademiaLance>();
             foreach (var lance in leilao.Lances.OrderByDescending(l => l.Valor).ThenByDescending(l => l.Influencia).ThenBy(l => l.AtualizadoEm))
             {
+                if (empatados.Count > 0 && (lance.Valor != empatados[0].Valor || lance.Influencia != empatados[0].Influencia)) break;
                 var problema = await ProblemaDoLanceAsync(lance, academia.Categoria, leilao.Temporada, ct);
-                if (problema is null) { vencedor = lance; break; }
-                pulados.Add($"{lance.Administrador.TeamName} ({Mi(lance.Valor)}): {problema}");
+                if (problema is null) empatados.Add(lance);
+                else pulados.Add($"{lance.Administrador.TeamName} ({Mi(lance.Valor)}): {problema}");
             }
+            var sorteio = "";
+            if (empatados.Count > 1 && !sortearEmpate)
+                throw new InvalidOperationException(
+                    $"Empate em {Mi(empatados[0].Valor)} e influência {empatados[0].Influencia} entre "
+                    + string.Join(", ", empatados.Select(l => l.Administrador.TeamName))
+                    + ". Rodada final: os empatados podem mudar o lance e você encerra de novo; se continuar empatado, use o sorteio.");
+            if (empatados.Count > 1)
+                sorteio = $" Sorteio entre {string.Join(", ", empatados.Select(l => l.Administrador.TeamName))}.";
+            var vencedor = empatados.Count == 0 ? null : empatados[Random.Shared.Next(empatados.Count)];
 
             if (vencedor is null)
             {
@@ -541,7 +531,7 @@ public class AcademiaService : IAcademiaService
             var nomes = vencedor.ParceiroId is Guid parc
                 ? $"{vencedor.Administrador.TeamName} + {await _db.Teams.Where(t => t.TeamId == parc).Select(t => t.TeamName).FirstAsync(ct)}"
                 : vencedor.Administrador.TeamName;
-            leilao.Resultado = $"Vencedor: {nomes}, lance de {Mi(vencedor.Valor)}, pago {Mi(preco)} ({desconto:P0} de desconto).".Replace(" %", "%")
+            leilao.Resultado = $"Vencedor: {nomes}, lance de {Mi(vencedor.Valor)}, pago {Mi(preco)} ({desconto:P0} de desconto).{sorteio}".Replace(" %", "%")
                                + (pulados.Count > 0 ? " Pulados: " + string.Join("; ", pulados) : "");
             return leilao.Resultado;
         }, ct);

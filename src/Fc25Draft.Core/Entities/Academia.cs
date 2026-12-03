@@ -25,7 +25,7 @@ public class Academia
     /// <summary>Vagas de atleta (complementos não contam).</summary>
     public int Vagas { get; set; }
 
-    /// <summary>PD-base da categoria (fase 2: pontos de desenvolvimento). Guardado, sem uso ainda.</summary>
+    /// <summary>PD-base da categoria (pontos de desenvolvimento por atleta e temporada).</summary>
     public int PdBase { get; set; }
 
     /// <summary>Caixa próprio da academia. Todo movimento grava um <see cref="AcademiaMovimento"/>.</summary>
@@ -36,6 +36,7 @@ public class Academia
     public Team TimeBase { get; set; } = null!;
     public ICollection<AcademiaVinculo> Vinculos { get; set; } = new List<AcademiaVinculo>();
     public ICollection<AcademiaConcessao> Concessoes { get; set; } = new List<AcademiaConcessao>();
+    public ICollection<AcademiaDepartamento> Departamentos { get; set; } = new List<AcademiaDepartamento>();
 }
 
 /// <summary>
@@ -181,10 +182,9 @@ public class AcademiaInfluencia
     public decimal Caixa { get; set; }
     public double IndiceCaixa { get; set; }
 
-    /// <summary>Posição e nota do clube no Power Ranking usado (fim da temporada anterior).</summary>
-    public int? PosicaoPowerRanking { get; set; }
-    public double? NotaPowerRanking { get; set; }
-    public double IndiceEsportivo { get; set; }
+    /// <summary>Pontos de Reputação (PR) do clube na temporada anterior (Art. 13–14).</summary>
+    public int Reputacao { get; set; }
+    public double IndiceReputacao { get; set; }
     public DateTime CalculadaEm { get; set; }
 
     public Team Team { get; set; } = null!;

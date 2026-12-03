@@ -2,6 +2,7 @@
 @using Fc25Draft.Core.Utilities
 @implements IDisposable
 @inject IAcademiaService AcademiaSvc
+@inject IAcademiaDesenvolvimentoService DevSvc
 @inject AdminAuthService AdminAuth
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
@@ -131,7 +132,7 @@
                                     custa <strong>@Dinheiro.Curto(comDesconto)</strong>; com a 1ª manutenção, o caixa exigido é
                                     <strong>@Dinheiro.Curto(exigido)</strong>@(temParceiro ? $", dos quais {Dinheiro.Curto(minhaParte)} seus" : "").
                                     @if (minhaParte > p.CaixaDisponivel) { <span class="text-danger"> Seu caixa não cobre.</span> }
-                                    O desconto da candidatura em dupla é sempre o do administrador. Vence o maior lance; empate → maior influência.
+                                    O desconto da candidatura em dupla é sempre o do administrador. Vence o maior lance; empate → maior influência; ainda empatado → rodada final e, se preciso, sorteio.
                                 </p>
                             }
                             else
@@ -170,6 +171,30 @@
                             @if (a.TemporadasInadimplente > 0)
                             {
                                 <div><span class="badge bg-danger">@(a.TemporadasInadimplente >= 2 ? "2 temporadas sem pagar a manutenção" : "advertência: manutenção não paga")</span></div>
+                            }
+                            @if (_departamentos.TryGetValue(a.AcademiaId, out var deps))
+                            {
+                                <div class="mt-2 fw-semibold">Departamentos</div>
+                                <div class="text-muted mb-1">
+                                    Dão PD aos atletas na virada. Nível II: só quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas da Liga de Base; Nível III: todos.
+                                    Pagos com o caixa da academia; o que faltar sai dos donos pela contribuição.
+                                </div>
+                                @if (deps.Bloqueio is not null) { <div class="text-danger mb-1">@deps.Bloqueio</div> }
+                                <ul class="list-unstyled mb-1">
+                                    @foreach (var dep in deps.Itens)
+                                    {
+                                        <li class="d-flex gap-2 align-items-center border-bottom py-1 flex-wrap">
+                                            <span class="flex-grow-1" title="@dep.Efeito">@dep.Nome <span class="text-muted">· @dep.Efeito</span></span>
+                                            <span class="badge @(dep.Nivel >= 2 ? "bg-success" : "bg-light text-muted")">@(dep.Nivel switch { 3 => "Nível III", 2 => "Nível II", _ => "não tem" })</span>
+                                            @if (deps.PodeComprar && deps.Bloqueio is null && dep.ProximoCusto is decimal custo)
+                                            {
+                                                <button class="btn btn-sm btn-outline-primary py-0" @onclick="() => ComprarDepartamentoAsync(a, dep)" disabled="@_ocupado">
+                                                    @(dep.Nivel < 2 ? "Nível II" : "Nível III") por @Dinheiro.Curto(custo)
+                                                </button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
                             }
                             <button class="btn btn-link btn-sm p-0 mt-1" @onclick="() => AlternarAsync(a.AcademiaId)">
                                 @(_abertas.ContainsKey(a.AcademiaId) ? "esconder atletas" : "ver atletas")
@@ -221,6 +246,7 @@
     private AcademiaPainelDoClubeDto? _painel;
     private readonly Dictionary<Guid, AcademiaDetalheDto?> _abertas = new();
     private readonly Dictionary<Guid, LanceForm> _forms = new();
+    private readonly Dictionary<Guid, AcademiaDepartamentosDto> _departamentos = new();
     private bool _ocupado;
     private string? _erro, _ok;
 
@@ -261,6 +287,10 @@
             var token = await AdminAuth.GetTokenAsync();
             _academias = await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None);
             _painel = await AcademiaSvc.PainelDoClubeAsync(token, CancellationToken.None);
+            _departamentos.Clear();
+            foreach (var a in _academias.Where(a => a.SouDono))
+                if (await DevSvc.DepartamentosAsync(a.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None) is { } deps)
+                    _departamentos[a.AcademiaId] = deps;
             foreach (var id in _abertas.Keys.ToList())
                 _abertas[id] = await AcademiaSvc.DetalheAsync(id, token, AdminAuth.IsPrincipal, CancellationToken.None);
         }
@@ -304,6 +334,15 @@
         await AcademiaSvc.ResponderParceriaAsync(await AdminAuth.GetTokenAsync(), convite.LanceId, aceita, CancellationToken.None);
         _ok = aceita ? "Parceria confirmada." : "Você saiu da parceria.";
     });
+
+    private async Task ComprarDepartamentoAsync(AcademiaResumoDto a, AcademiaDepartamentoDto dep)
+    {
+        var nivel = dep.Nivel < 2 ? 2 : 3;
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"{dep.Nome} Nível {(nivel == 3 ? "III" : "II")} na academia {a.Nome} por {Dinheiro.Curto(dep.ProximoCusto ?? 0)}? Sai do caixa da academia; o que faltar sai do caixa dos donos.")) return;
+        await Rodar(async () =>
+            _ok = await DevSvc.ComprarDepartamentoAsync(a.AcademiaId, dep.Tipo, nivel, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None));
+    }
 
     private async Task Rodar(Func<Task> acao)
     {

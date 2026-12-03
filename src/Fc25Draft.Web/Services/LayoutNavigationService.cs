@@ -104,6 +104,7 @@ public class LayoutNavigationService
             new("Treino da Semana", "/admin/treinos", "activity"),
             new("Clássicos", "/admin/classicos", "flame"),
             new("Academias", "/admin/academias", "sprout"),
+            new("PD das Academias", "/admin/academias/pd", "trending-up"),
             new("Prêmios da Temporada", "/admin/premios", "star"),
             new("Gerenciar Regulamento", "/admin/regulamento", "file-text"),
             new("Anúncios", "/admin/anuncios", "megaphone"),
@@ -829,6 +830,19 @@ public class LayoutNavigationService
                 new("Início", "/home"),
                 new("Admin"),
                 new("Academias")
+            }
+        },
+        ["/admin/academias/pd"] = new PageDefinition
+        {
+            Route = "/admin/academias/pd",
+            Title = "PD das Academias",
+            Subtitle = "Pontos de desenvolvimento da temporada: conta, distribuição nos atributos e potencial — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Academias", "/admin/academias"),
+                new("PD")
             }
         },
         ["/admin/classicos"] = new PageDefinition

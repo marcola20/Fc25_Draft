@@ -12,7 +12,7 @@ public sealed record CategoriaAcademiaRegras(
     decimal TetoLance,
     decimal Imposto);
 
-/// <summary>Regras do CBFV Academy System (fase 1). Números só mudam com o usuário.</summary>
+/// <summary>Regras do CBFV Academy System (regulamento definitivo de 03/12/2026). Números só mudam com o usuário.</summary>
 public static class AcademiasRegras
 {
     public const int IdadeMinima = 15;
@@ -88,29 +88,27 @@ public static class AcademiasRegras
         return (valor - parceiro, parceiro);
     }
 
-    public sealed record InfluenciaEntrada(Guid TeamId, decimal Caixa, double? NotaPowerRanking);
-    public sealed record InfluenciaCalculada(Guid TeamId, double IndiceCaixa, double IndiceEsportivo, int Influencia);
+    public sealed record InfluenciaEntrada(Guid TeamId, decimal Caixa, int Reputacao);
+    public sealed record InfluenciaCalculada(Guid TeamId, double IndiceCaixa, double IndiceReputacao, int Influencia);
 
     /// <summary>
-    /// Influência (0–100) = Índice de Caixa × 0,60 + Índice Esportivo × 0,40, normalizados entre os clubes:
-    /// menos caixa e pior Power Ranking dão mais pontos; todos iguais → 50. Sem nota no PR, o clube conta como o pior.
+    /// Influência (0–100) = (Índice de Reputação + Índice de Caixa) ÷ 2 (Art. 13), normalizados entre os clubes:
+    /// mais PR e menos caixa dão mais pontos; todos iguais num indicador → 50 nele. Arredonda para o inteiro mais próximo.
     /// </summary>
     public static IReadOnlyList<InfluenciaCalculada> Influencia(IReadOnlyList<InfluenciaEntrada> clubes)
     {
         if (clubes.Count == 0) return [];
         var maxCaixa = clubes.Max(c => c.Caixa);
         var minCaixa = clubes.Min(c => c.Caixa);
-        var notas = clubes.Where(c => c.NotaPowerRanking is not null).Select(c => c.NotaPowerRanking!.Value).ToList();
-        var maxNota = notas.Count > 0 ? notas.Max() : 0;
-        var minNota = notas.Count > 0 ? notas.Min() : 0;
+        var maxPr = clubes.Max(c => c.Reputacao);
+        var minPr = clubes.Min(c => c.Reputacao);
 
         return clubes.Select(c =>
         {
             var indiceCaixa = maxCaixa == minCaixa ? 50.0 : (double)((maxCaixa - c.Caixa) / (maxCaixa - minCaixa)) * 100.0;
-            var nota = c.NotaPowerRanking ?? minNota;
-            var indiceEsportivo = maxNota == minNota ? 50.0 : (maxNota - nota) / (maxNota - minNota) * 100.0;
-            var influencia = (int)Math.Round(indiceCaixa * 0.60 + indiceEsportivo * 0.40, MidpointRounding.AwayFromZero);
-            return new InfluenciaCalculada(c.TeamId, Math.Round(indiceCaixa, 1), Math.Round(indiceEsportivo, 1), Math.Clamp(influencia, 0, 100));
+            var indiceReputacao = maxPr == minPr ? 50.0 : (c.Reputacao - minPr) * 100.0 / (maxPr - minPr);
+            var influencia = (int)Math.Round((indiceCaixa + indiceReputacao) / 2, MidpointRounding.AwayFromZero);
+            return new InfluenciaCalculada(c.TeamId, Math.Round(indiceCaixa, 1), Math.Round(indiceReputacao, 1), Math.Clamp(influencia, 0, 100));
         }).ToList();
     }
 

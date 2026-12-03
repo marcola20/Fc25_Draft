@@ -81,9 +81,8 @@ public record AcademiaInfluenciaDto(
     decimal Desconto,
     decimal? Caixa,
     double IndiceCaixa,
-    int? PosicaoPowerRanking,
-    double? NotaPowerRanking,
-    double IndiceEsportivo);
+    int Reputacao,
+    double IndiceReputacao);
 
 public record AcademiaLanceDto(
     Guid LanceId,
