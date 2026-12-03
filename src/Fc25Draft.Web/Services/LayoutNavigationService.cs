@@ -53,6 +53,7 @@ public class LayoutNavigationService
             new("Clássicos", "/classicos", "flame"),
             new("Ídolos dos Clubes", "/idolos", "crown"),
             new("Associação de Treinadores", "/associacao", "landmark"),
+            new("Academias", "/academias", "sprout"),
             new("Valor de Elenco", "/times/caixa", "banknote"),
             new("Virada de Temporada", "/virada", "refresh-cw"),
             new("Como o overall é calculado", "/overall", "calculator")
@@ -102,6 +103,8 @@ public class LayoutNavigationService
             new("Metas da Diretoria", "/admin/diretoria", "briefcase"),
             new("Treino da Semana", "/admin/treinos", "activity"),
             new("Clássicos", "/admin/classicos", "flame"),
+            new("Academias", "/admin/academias", "sprout"),
+            new("PD das Academias", "/admin/academias/pd", "trending-up"),
             new("Prêmios da Temporada", "/admin/premios", "star"),
             new("Gerenciar Regulamento", "/admin/regulamento", "file-text"),
             new("Anúncios", "/admin/anuncios", "megaphone"),
@@ -803,6 +806,43 @@ public class LayoutNavigationService
                 new("Início", "/home"),
                 new("Clubes e Jogadores"),
                 new("Ídolos dos Clubes")
+            }
+        },
+        ["/academias"] = new PageDefinition
+        {
+            Route = "/academias",
+            Title = "Academias",
+            Subtitle = "CBFV Academy System: as 10 academias, quem administra e os leilões de concessão",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Clubes e Jogadores"),
+                new("Academias")
+            }
+        },
+        ["/admin/academias"] = new PageDefinition
+        {
+            Route = "/admin/academias",
+            Title = "Academias",
+            Subtitle = "Cadastro, atletas, influência e leilão de concessão — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Academias")
+            }
+        },
+        ["/admin/academias/pd"] = new PageDefinition
+        {
+            Route = "/admin/academias/pd",
+            Title = "PD das Academias",
+            Subtitle = "Pontos de desenvolvimento da temporada: conta, distribuição nos atributos e potencial — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Academias", "/admin/academias"),
+                new("PD")
             }
         },
         ["/admin/classicos"] = new PageDefinition

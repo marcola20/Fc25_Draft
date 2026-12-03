@@ -1,0 +1,316 @@
+@page "/admin/academias/pd"
+@using Fc25Draft.Core.Utilities
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IAcademiaService AcademiaSvc
+@inject IAcademiaDesenvolvimentoService DevSvc
+@inject AdminAuthService AdminAuth
+@inject IJSRuntime JSRuntime
+@inject LayoutState LayoutState
+@inject LayoutNavigationService NavigationService
+
+<PageTitle>PD das Academias — Admin</PageTitle>
+
+<div>
+    @if (_erro is not null)
+    {
+        <div class="alert alert-danger alert-dismissible">@_erro<button type="button" class="btn-close" @onclick="() => _erro = null"></button></div>
+    }
+    @if (_ok is not null)
+    {
+        <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+    }
+
+    <p class="text-muted small mb-2">
+        Uma vez por temporada, na virada, junto com a evolução da temporada. Conta de cada atleta (15–23 anos, sem os complementos):
+        PD-base da categoria + idade (15–17 +2 · 18–19 +1) + potencial (90+ +2 · 80–89 +1 · até 64 −1) + desempenho na Liga de Base
+        (@AcademiasDesenvolvimento.JogosMinimos+ jogos: média ≥ 7,0 +1 · ≥ 8,0 +2) + departamentos (CT, Técnico <em>ou</em> Físico, Análise com média ≥ 6,5).
+        Máximo @AcademiasDesenvolvimento.TetoPd PD por atleta e @AcademiasDesenvolvimento.MaxPdPorAtributo no mesmo atributo.
+        Você escolhe o atributo de cada PD (a sugestão põe nos que mais pesam no overall da posição). Ao aplicar, os atributos sobem,
+        o overall é recalculado, as mudanças vão para o Editor PES e o potencial evolui (abandono −5, estagnação −2/−4, evolução +1, recuperação +2).
+    </p>
+
+    <div class="d-flex gap-2 align-items-center flex-wrap mb-3">
+        <label class="small text-muted">Temporada</label>
+        <select class="form-select form-select-sm" style="max-width: 110px;" @onchange="TrocarTemporadaAsync">
+            @foreach (var t in _temporadas)
+            {
+                <option value="@t" selected="@(t == _temporada)">@t</option>
+            }
+        </select>
+        @if (_previa is { AplicadoEm: null } p)
+        {
+            <button class="btn btn-sm btn-outline-primary" @onclick="() => SugerirAsync(false)" disabled="@_ocupado">Sugerir para os pendentes</button>
+            <button class="btn btn-sm btn-outline-secondary" @onclick="() => SugerirAsync(true)" disabled="@_ocupado">Refazer todas pela sugestão</button>
+            <button class="btn btn-sm btn-success ms-auto" @onclick="AplicarAsync" disabled="@(_ocupado || p.Linhas.Count == 0)">Aplicar os PD de @_temporada</button>
+        }
+        else if (_previa is { AplicadoEm: DateTime quando })
+        {
+            <span class="badge bg-success">aplicados em @quando.ToLocalTime().ToString("dd/MM/yy HH:mm")</span>
+        }
+    </div>
+
+    @if (_previa is null)
+    {
+        <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+    }
+    else if (_previa.Linhas.Count == 0)
+    {
+        <p class="text-muted">Nenhum atleta de academia nesta temporada.</p>
+    }
+    else
+    {
+        var pendentes = _previa.Linhas.Count(l => l.Problema is not null);
+        <p class="small mb-2">
+            <strong>@_previa.Linhas.Count</strong> atleta(s) · <strong>@_previa.Linhas.Sum(l => l.Total)</strong> PD
+            @if (_previa.AplicadoEm is null)
+            {
+                <span class="@(pendentes > 0 ? "text-danger" : "text-success")">@(pendentes == 0 ? " · tudo distribuído" : $" · {pendentes} pendente(s)")</span>
+            }
+        </p>
+
+        @foreach (var grupo in _previa.Linhas.GroupBy(l => (l.Academia, l.Categoria)))
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-medium">
+                    @grupo.Key.Academia <span class="badge @Academias.CorCategoria(grupo.Key.Categoria)">@AcademiasRegras.Nome(grupo.Key.Categoria)</span>
+                    <span class="small text-muted ms-2">@grupo.Sum(l => l.Total) PD</span>
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Atleta</th><th class="text-center">Idade</th><th class="text-center">Over</th><th class="text-center">Jogos</th>
+                                <th class="text-center">Média</th><th class="text-center">Pot.</th><th>Conta</th><th class="text-center">PD</th><th>Distribuição</th><th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in grupo)
+                            {
+                                <tr class="@(_editando?.Id == l.Id ? "table-active" : "")">
+                                    <td>@l.Nome <span class="small text-muted">@l.Posicao</span></td>
+                                    <td class="text-center">@l.Idade</td>
+                                    <td class="text-center">@l.Overall@(l.OverallDepois is int od && od != l.Overall ? $" → {od}" : "")</td>
+                                    <td class="text-center">@l.Jogos</td>
+                                    <td class="text-center">@(l.Media?.ToString("0.00") ?? "—")</td>
+                                    <td class="text-center" title="@l.MotivoPotencial">@l.Potencial@(l.PotencialPrevisto != l.Potencial ? $" → {l.PotencialPrevisto}" : "")</td>
+                                    <td class="small text-muted text-nowrap">@Conta(l)</td>
+                                    <td class="text-center fw-semibold">@l.Total</td>
+                                    <td class="small">
+                                        @Distribuicao(l)
+                                        @if (l.Problema is not null) { <div class="text-danger">@l.Problema</div> }
+                                    </td>
+                                    <td>
+                                        @if (_previa.AplicadoEm is null && l.Atributos is not null && l.Total > 0)
+                                        {
+                                            <button class="btn btn-link btn-sm p-0" @onclick="() => Editar(l)" disabled="@_ocupado">editar</button>
+                                        }
+                                    </td>
+                                </tr>
+                                @if (_editando is { } ed && ed.Id == l.Id)
+                                {
+                                    <tr>
+                                        <td colspan="10" class="bg-light">
+                                            @Editor(l, ed)
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private sealed class Edicao
+    {
+        public Guid Id { get; init; }
+        public int[] Livres { get; init; } = [];
+        public int? Especial { get; set; }
+        public DepartamentoAcademia? Departamento { get; set; }
+    }
+
+    private int _temporada;
+    private List<int> _temporadas = [];
+    private AcademiaPdPreviaDto? _previa;
+    private Edicao? _editando;
+    private bool _ocupado;
+    private string? _erro, _ok;
+
+    protected override void OnInitialized() =>
+        LayoutState.SetPage(NavigationService.GetPageDefinition("/admin/academias/pd"));
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await AdminAuth.EnsureInitializedAsync();
+            var atual = await AcademiaSvc.TemporadaAtualAsync(CancellationToken.None) ?? DateTime.Now.Year;
+            _temporada = atual;
+            _temporadas = [atual, atual - 1];
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+    }
+
+    private async Task CarregarAsync()
+    {
+        _previa = await DevSvc.PreviaPdAsync(_temporada, CancellationToken.None);
+        if (_editando is not null && _previa.Linhas.All(l => l.Id != _editando.Id)) _editando = null;
+    }
+
+    private async Task TrocarTemporadaAsync(ChangeEventArgs e)
+    {
+        if (!int.TryParse(e.Value?.ToString(), out var t)) return;
+        _temporada = t;
+        _editando = null;
+        _previa = null;
+        await Rodar(() => Task.CompletedTask);
+    }
+
+    private static string Conta(AcademiaPdLinhaDto l)
+    {
+        var partes = new List<string> { $"base {l.PdBase}" };
+        if (l.PdIdade != 0) partes.Add($"idade {Sinal(l.PdIdade)}");
+        if (l.PdPotencial != 0) partes.Add($"pot. {Sinal(l.PdPotencial)}");
+        if (l.PdDesempenho != 0) partes.Add($"desemp. {Sinal(l.PdDesempenho)}");
+        if (l.PdCentro != 0) partes.Add("CT +1");
+        if (l.PdEspecial != 0) partes.Add(l.Especial == DepartamentoAcademia.PreparacaoFisica ? "Físico +1" : "Técnico +1");
+        if (l.PdAnalise != 0) partes.Add("Análise +1");
+        return string.Join(" · ", partes);
+    }
+
+    private static string Sinal(int v) => v > 0 ? $"+{v}" : v.ToString();
+
+    private static string Distribuicao(AcademiaPdLinhaDto l)
+    {
+        var itens = new List<string>();
+        for (var i = 0; i < l.Distribuicao.Length; i++)
+        {
+            var n = l.Distribuicao[i] + (l.AtributoEspecial == i ? 1 : 0);
+            if (n > 0) itens.Add($"{AtributosPes.Todos[i].Nome} +{n}");
+        }
+        return itens.Count == 0 ? (l.Total == 0 ? "—" : "") : string.Join(", ", itens);
+    }
+
+    private void Editar(AcademiaPdLinhaDto l)
+    {
+        _editando = _editando?.Id == l.Id
+            ? null
+            : new Edicao { Id = l.Id, Livres = l.Distribuicao.ToArray(), Especial = l.AtributoEspecial, Departamento = l.Especial };
+    }
+
+    private RenderFragment Editor(AcademiaPdLinhaDto l, Edicao ed) => __builder =>
+    {
+        var usados = ed.Livres.Sum();
+        var especial = l.Total - l.Livres; // PD do departamento que coube no total
+        var grupoEspecial = ed.Departamento is DepartamentoAcademia d ? AcademiasDesenvolvimento.AtributosDoEspecial(d) : [];
+        <div class="d-flex gap-3 align-items-center flex-wrap mb-2 small">
+            <span>PD livres: <strong class="@(usados == l.Livres ? "text-success" : "text-danger")">@usados / @l.Livres</strong></span>
+            @if (especial > 0)
+            {
+                <span>
+                    PD do departamento:
+                    @if (l.PodeTrocarEspecial)
+                    {
+                        <select class="form-select form-select-sm d-inline-block w-auto" @onchange="e => TrocarDepartamento(ed, e)">
+                            <option value="@DepartamentoAcademia.DesenvolvimentoTecnico" selected="@(ed.Departamento == DepartamentoAcademia.DesenvolvimentoTecnico)">Técnico (Passe/Finalização)</option>
+                            <option value="@DepartamentoAcademia.PreparacaoFisica" selected="@(ed.Departamento == DepartamentoAcademia.PreparacaoFisica)">Físico</option>
+                        </select>
+                    }
+                    else
+                    {
+                        <strong>@(ed.Departamento == DepartamentoAcademia.PreparacaoFisica ? "Físico" : "Técnico (Passe/Finalização)")</strong>
+                    }
+                    → <strong class="@(ed.Especial is null ? "text-danger" : "text-success")">@(ed.Especial is int ei ? AtributosPes.Todos[ei].Nome : "escolha com ★")</strong>
+                </span>
+            }
+            <button class="btn btn-sm btn-outline-secondary ms-auto" @onclick="() => Limpar(ed)">Limpar</button>
+            <button class="btn btn-sm btn-primary" @onclick="() => SalvarAsync(ed)" disabled="@_ocupado">Salvar</button>
+        </div>
+        <div class="row g-2">
+            @foreach (var g in AtributosPes.PorGrupo)
+            {
+                <div class="col-md-3 col-6">
+                    <div class="fw-medium small mb-1">@g.Key</div>
+                    @foreach (var a in g)
+                    {
+                        var i = AtributosPes.Todos.ToList().IndexOf(a);
+                        var atual = l.Atributos![i];
+                        var n = ed.Livres[i] + (ed.Especial == i ? 1 : 0);
+                        <div class="d-flex align-items-center gap-1 small mb-1">
+                            <span class="flex-grow-1 text-truncate" title="@a.Nome">@a.Nome</span>
+                            <span class="text-muted">@atual@(n > 0 ? $"→{atual + n}" : "")</span>
+                            <button class="btn btn-outline-secondary btn-sm py-0 px-1" @onclick="() => Mudar(ed, i, -1)" disabled="@(ed.Livres[i] == 0)">−</button>
+                            <span class="fw-semibold" style="min-width: 1.2em; text-align: center;">@(ed.Livres[i] > 0 ? ed.Livres[i].ToString() : "")</span>
+                            <button class="btn btn-outline-secondary btn-sm py-0 px-1" @onclick="() => Mudar(ed, i, 1)"
+                                    disabled="@(usados >= l.Livres || n >= AcademiasDesenvolvimento.MaxPdPorAtributo || atual + n >= AtributosPes.Maximo)">+</button>
+                            @if (especial > 0 && grupoEspecial.Contains(i))
+                            {
+                                <button class="btn btn-sm py-0 px-1 @(ed.Especial == i ? "btn-warning" : "btn-outline-warning")" title="PD do departamento aqui"
+                                        @onclick="() => ed.Especial = ed.Especial == i ? null : i">★</button>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    };
+
+    private static void Mudar(Edicao ed, int i, int delta) => ed.Livres[i] = Math.Max(0, ed.Livres[i] + delta);
+
+    private static void Limpar(Edicao ed)
+    {
+        Array.Clear(ed.Livres);
+        ed.Especial = null;
+    }
+
+    private static void TrocarDepartamento(Edicao ed, ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<DepartamentoAcademia>(e.Value?.ToString(), out var d) || d == ed.Departamento) return;
+        ed.Departamento = d;
+        ed.Especial = null;
+    }
+
+    private Task SalvarAsync(Edicao ed) => Rodar(async () =>
+    {
+        await DevSvc.SalvarDistribuicaoAsync(ed.Id, ed.Livres, ed.Especial, ed.Departamento, CancellationToken.None);
+        _editando = null;
+        _ok = "Distribuição salva.";
+    });
+
+    private Task SugerirAsync(bool todas) => Rodar(async () =>
+    {
+        if (todas && !await JSRuntime.InvokeAsync<bool>("confirm", "Trocar TODAS as distribuições pela sugestão (inclusive as que você já fez)?")) return;
+        var n = await DevSvc.SugerirAsync(_temporada, todas, CancellationToken.None);
+        _editando = null;
+        _ok = n == 0 ? "Nada a sugerir." : $"Sugestão aplicada em {n} atleta(s). Confira e ajuste o que quiser antes de aplicar.";
+    });
+
+    private async Task AplicarAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Aplicar os PD de {_temporada}? Os atributos sobem, o overall é recalculado, as mudanças vão para o Editor PES e o potencial é atualizado. Só uma vez por temporada.")) return;
+        await Rodar(async () =>
+        {
+            _ok = await DevSvc.AplicarPdAsync(_temporada, CancellationToken.None);
+            _editando = null;
+        });
+    }
+
+    private async Task Rodar(Func<Task> acao)
+    {
+        _ocupado = true;
+        _erro = null;
+        try
+        {
+            await acao();
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; _ok = null; }
+        finally { _ocupado = false; }
+    }
+}

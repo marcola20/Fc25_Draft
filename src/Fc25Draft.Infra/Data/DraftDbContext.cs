@@ -157,6 +157,25 @@ public class DraftDbContext : DbContext
     public DbSet<LigaTime> LigaTimes => Set<LigaTime>();
     public DbSet<LigaBaseJogador> LigaBaseJogadores => Set<LigaBaseJogador>();
 
+    public DbSet<Academia> Academias => Set<Academia>();
+    public DbSet<AcademiaConcessao> AcademiaConcessoes => Set<AcademiaConcessao>();
+    public DbSet<AcademiaLeilao> AcademiaLeiloes => Set<AcademiaLeilao>();
+    public DbSet<AcademiaLance> AcademiaLances => Set<AcademiaLance>();
+    public DbSet<AcademiaVinculo> AcademiaVinculos => Set<AcademiaVinculo>();
+    public DbSet<AcademiaEgresso> AcademiaEgressos => Set<AcademiaEgresso>();
+    public DbSet<AcademiaInfluencia> AcademiaInfluencias => Set<AcademiaInfluencia>();
+    public DbSet<AcademiaMovimento> AcademiaMovimentos => Set<AcademiaMovimento>();
+    public DbSet<AcademiaCobranca> AcademiaCobrancas => Set<AcademiaCobranca>();
+    public DbSet<AcademiaDepartamento> AcademiaDepartamentos => Set<AcademiaDepartamento>();
+    public DbSet<AcademiaPotencial> AcademiaPotenciais => Set<AcademiaPotencial>();
+    public DbSet<AcademiaPdAtleta> AcademiaPdAtletas => Set<AcademiaPdAtleta>();
+    public DbSet<AcademiaPdLancamento> AcademiaPdLancamentos => Set<AcademiaPdLancamento>();
+    public DbSet<AcademiaPdFechamento> AcademiaPdFechamentos => Set<AcademiaPdFechamento>();
+    public DbSet<AcademiaReputacao> AcademiaReputacoes => Set<AcademiaReputacao>();
+    public DbSet<AcademiaScoutRelatorio> AcademiaScoutRelatorios => Set<AcademiaScoutRelatorio>();
+    public DbSet<AcademiaIndicacao> AcademiaIndicacoes => Set<AcademiaIndicacao>();
+    public DbSet<AcademiaPremiacao> AcademiaPremiacoes => Set<AcademiaPremiacao>();
+
     public DbSet<PricingConfig> PricingConfigs => Set<PricingConfig>();
     public DbSet<TransferConfig> TransferConfigs => Set<TransferConfig>();
 

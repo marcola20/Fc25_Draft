@@ -477,6 +477,11 @@ public class DraftStateService
                 TeamId = currentPick.TeamId,
                 PlayerId = player.PlayerId
             });
+
+            // Atleta de academia: a liga paga 15% do valor dele ao caixa da academia (o clube não paga nada).
+            var timeNome = currentPick.Team?.TeamName
+                ?? await _db.Teams.Where(t => t.TeamId == currentPick.TeamId).Select(t => t.TeamName).FirstAsync(ct);
+            await Fc25Draft.Infra.Services.AcademiaReceitas.SaidaPeloDraftAsync(_db, player, currentPick.TeamId, timeNome, DateTime.UtcNow, ct);
         }
 
         currentPick.PlayerId = player.PlayerId;

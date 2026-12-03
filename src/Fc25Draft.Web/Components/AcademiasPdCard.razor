@@ -1,0 +1,58 @@
+@inject IAcademiaDesenvolvimentoService DevSvc
+
+@* PD das academias: na virada, junto com a evolução da temporada. A distribuição fica em /admin/academias/pd. *@
+<div class="card mb-3">
+    <div class="card-header fw-bold"><Icone Nome="trending-up" Tamanho="14" /> PD das academias — @Temporada</div>
+    <div class="card-body small">
+        @if (_erro is not null)
+        {
+            <span class="text-danger">@_erro</span>
+        }
+        else if (_previa is null)
+        {
+            <button class="btn btn-sm btn-outline-primary" @onclick="CarregarAsync" disabled="@_carregando">@(_carregando ? "Carregando…" : "Ver a conta de PD")</button>
+        }
+        else if (_previa.AplicadoEm is DateTime quando)
+        {
+            <span class="badge bg-success">aplicados em @quando.ToLocalTime().ToString("dd/MM/yy HH:mm")</span>
+            <span class="ms-2">@_previa.Linhas.Count atleta(s), @_previa.Linhas.Sum(l => l.Total) PD.</span>
+            <a class="ms-2" href="/admin/academias/pd">ver</a>
+        }
+        else
+        {
+            var pendentes = _previa.Linhas.Count(l => l.Problema is not null);
+            <p class="mb-2">
+                @_previa.Linhas.Count atleta(s), @_previa.Linhas.Sum(l => l.Total) PD a distribuir ·
+                <span class="@(pendentes > 0 ? "text-danger" : "text-success")">@(pendentes == 0 ? "tudo distribuído" : $"{pendentes} pendente(s)")</span>.
+                Aplique <strong>antes</strong> de tirar quem passou da idade (card das academias abaixo).
+            </p>
+            <a class="btn btn-sm btn-primary" href="/admin/academias/pd">Distribuir e aplicar</a>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public int Temporada { get; set; }
+
+    private AcademiaPdPreviaDto? _previa;
+    private bool _carregando;
+    private string? _erro;
+    private int _carregada;
+
+    protected override void OnParametersSet()
+    {
+        if (_carregada != Temporada) { _previa = null; _erro = null; }
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        try
+        {
+            _previa = await DevSvc.PreviaPdAsync(Temporada, CancellationToken.None);
+            _carregada = Temporada;
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _carregando = false; }
+    }
+}

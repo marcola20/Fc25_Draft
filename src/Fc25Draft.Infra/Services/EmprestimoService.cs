@@ -95,6 +95,10 @@ public class EmprestimoService : IEmprestimoService
         ExtratoCaixa.Lancar(_db, tomador.TeamId, -preco, ExtratoCaixa.OpcaoDeCompra, descricao, now);
         ExtratoCaixa.Lancar(_db, dono.TeamId, preco, ExtratoCaixa.OpcaoDeCompra, descricao, now);
 
+        // Empréstimo que vira compra: se é a 1ª transferência de quem saiu de academia, o dono paga 10% à academia.
+        await AcademiaReceitas.PrimeiraTransferenciaAsync(_db,
+            [new AcademiaReceitas.Movimento(emprestimo.Player, dono, tomador)], preco, tomador.TeamId, now, ct);
+
         emprestimo.Status = EmprestimoStatus.Comprado;
         emprestimo.FimUtc = now;
 

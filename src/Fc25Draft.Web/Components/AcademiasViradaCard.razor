@@ -1,0 +1,225 @@
+@using Fc25Draft.Core.Utilities
+@inject IAcademiaService AcademiaSvc
+@inject IAcademiaGestaoService GestaoSvc
+@inject IJSRuntime JSRuntime
+@inject AdminAuthService AdminAuth
+
+@* Academias na virada: premiação da Liga de Base, imposto sobre o saldo parado, quem passou da idade e a manutenção da próxima temporada. *@
+<div class="card mb-3">
+    <div class="card-header fw-bold"><Icone Nome="sprout" Tamanho="14" /> Academias — virada de @Temporada para @(Temporada + 1)</div>
+    <div class="card-body">
+        @if (_erro is not null)
+        {
+            <div class="alert alert-danger alert-dismissible py-2">@_erro<button type="button" class="btn-close" @onclick="() => _erro = null"></button></div>
+        }
+        @if (_ok is not null)
+        {
+            <div class="alert alert-success alert-dismissible py-2">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+        }
+
+        @if (_imposto is null)
+        {
+            <button class="btn btn-outline-primary" @onclick="CarregarAsync" disabled="@_carregando">@(_carregando ? "Carregando…" : "Abrir as academias")</button>
+        }
+        else
+        {
+            @* 1. Premiação e seleção da Liga de Base *@
+            <h3 class="h6">1. Premiação e seleção da Liga de Base @Temporada</h3>
+            <p class="small text-muted mb-1">
+                Campeã: @Dinheiro.Curto(_premiacao!.Premio) no caixa da academia, +10 PR ao administrador e 1 relatório de scout extra em @(Temporada + 1).
+                Vice: +5 PR. Seleção da temporada: +5 PR por atleta de academia. Rode antes do imposto (o prêmio entra no saldo da virada). Uma vez por temporada.
+            </p>
+            @if (_premiacao.PagaEm is not null)
+            {
+                <p class="small mb-4"><span class="badge bg-success">paga</span> @_premiacao.Resumo</p>
+            }
+            else
+            {
+                <p class="small mb-1">
+                    @if (_premiacao.Campea is not null)
+                    {
+                        <span>Campeã: <strong>@_premiacao.Campea</strong> (@(_premiacao.CampeaAcademia ?? "sem academia")@(_premiacao.CampeaAdministrador is null ? ", sem concessão" : $", administrada pelo {_premiacao.CampeaAdministrador}"))</span>
+                        <span> · Vice: <strong>@(_premiacao.Vice ?? "—")</strong>@(_premiacao.ViceAdministrador is null ? "" : $" ({_premiacao.ViceAdministrador})")</span>
+                    }
+                    @if (_premiacao.Problema is not null) { <span class="text-danger d-block">@_premiacao.Problema</span> }
+                </p>
+                <button class="btn btn-sm btn-success mb-3" @onclick="PagarPremiacaoAsync" disabled="@(_carregando || _premiacao.Problema is not null)">Pagar a premiação de @Temporada</button>
+            }
+            @if (_selecao is not null)
+            {
+                <p class="small mb-1">
+                    <strong>Seleção da temporada</strong>@(_selecao.Formacao is null ? "" : $" ({_selecao.Formacao})")
+                    <span class="text-muted">— média das notas de quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas, mesma regra da seleção da rodada.</span>
+                    @if (_selecao.Problema is not null) { <span class="text-danger d-block">@_selecao.Problema</span> }
+                </p>
+                <SelecaoDaBaseTabela Selecao="_selecao" MostrarPr="true" />
+                @if (_premiacao.PagaEm is not null && _selecao.Jogadores.Any(j => j.DaAcademia && !j.PrDado))
+                {
+                    <button class="btn btn-sm btn-outline-success mb-3" @onclick="DarPrDaSelecaoAsync" disabled="@_carregando">Dar o PR da seleção que falta</button>
+                }
+            }
+            <div class="mb-4"></div>
+
+            @* 2. Imposto *@
+            <h3 class="h6">2. Imposto sobre o saldo parado (fim de @Temporada)</h3>
+            <p class="small text-muted mb-1">
+                @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)} {r.Imposto:P0}".Replace(" %", "%")))
+                sobre o caixa de cada academia. O dinheiro sai da economia. Uma vez por temporada.
+                @if (!_principal) { <span class="d-block">Os valores (que mostram o caixa das academias) só aparecem para o admin principal.</span> }
+            </p>
+            <table class="table table-sm align-middle mb-2">
+                <thead class="table-light"><tr><th>Academia</th>@if (_principal) { <th class="text-end">Saldo</th><th class="text-end">Imposto</th> }<th></th></tr></thead>
+                <tbody>
+                    @foreach (var l in _imposto)
+                    {
+                        <tr>
+                            <td>@l.Academia <span class="text-muted small">(@AcademiasRegras.Nome(l.Categoria))</span></td>
+                            @if (_principal)
+                            {
+                                <td class="text-end">@Dinheiro.Curto(l.Saldo)</td>
+                                <td class="text-end">@Dinheiro.Curto(l.Valor)</td>
+                            }
+                            <td>@if (l.JaCobrada) { <span class="badge bg-success">cobrado</span> }</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            <button class="btn btn-sm btn-danger mb-4" @onclick="CobrarImpostoAsync"
+                    disabled="@(_carregando || _imposto.All(l => l.JaCobrada || l.Valor <= 0))">Cobrar o imposto de @Temporada</button>
+
+            @* 2. Idade *@
+            <h3 class="h6">3. Quem passou da idade sai da academia</h3>
+            <p class="small text-muted mb-1">
+                Atleta com @(AcademiasRegras.IdadeMaxima + 1)+ e complemento com @(AcademiasRegras.IdadeMaximaComplemento + 1)+ saem (sem receita para a academia).
+                Rode <strong>depois</strong> de envelhecer os jogadores (card de idades acima) e de aplicar os PD das academias.
+            </p>
+            @if (_idade!.Count == 0)
+            {
+                <p class="small text-muted mb-4">Ninguém.</p>
+            }
+            else
+            {
+                <p class="small mb-1">@string.Join(", ", _idade.Select(j => $"{j.Nome} ({j.Idade}, {j.Academia}{(j.Complemento ? ", complemento" : "")})"))</p>
+                <button class="btn btn-sm btn-outline-danger mb-4" @onclick="TirarPorIdadeAsync" disabled="@_carregando">Tirar @_idade.Count jogador(es)</button>
+            }
+
+            @* 3. Manutenção *@
+            <h3 class="h6">4. Manutenção de @(Temporada + 1)</h3>
+            <p class="small text-muted mb-1">
+                Sai do caixa da academia; o que faltar, os donos completam (pela contribuição de cada um). O que nem os donos cobrirem fica
+                registrado como inadimplência: 1 temporada = advertência; 2 seguidas = a concessão pode ser encerrada (à mão, em Admin → Academias).
+                Enquanto houver dívida, a academia não compra departamentos nem renova; o administrador quita em Academias (ou você perdoa).
+                A 1ª manutenção de uma concessão nova é cobrada quando o leilão fecha.
+            </p>
+            @if (_manutencao!.Count == 0)
+            {
+                <p class="small text-muted mb-0">Nenhuma academia com concessão em @(Temporada + 1).</p>
+            }
+            else
+            {
+                <table class="table table-sm align-middle mb-2">
+                    <thead class="table-light"><tr><th>Academia</th><th>Donos</th><th class="text-end">Manutenção</th>@if (_principal) { <th class="text-end">Da academia</th><th class="text-end">Dos clubes</th><th class="text-end">Fica devendo</th> }<th></th></tr></thead>
+                    <tbody>
+                        @foreach (var l in _manutencao)
+                        {
+                            <tr>
+                                <td>@l.Academia</td>
+                                <td class="small">@l.Donos</td>
+                                <td class="text-end">@Dinheiro.Curto(l.Valor)</td>
+                                @if (_principal)
+                                {
+                                    <td class="text-end">@Dinheiro.Curto(l.DaAcademia)</td>
+                                    <td class="text-end">@Dinheiro.Curto(l.DosClubes)</td>
+                                    <td class="text-end @(l.NaoPago > 0 ? "text-danger fw-semibold" : "")">@Dinheiro.Curto(l.NaoPago)</td>
+                                }
+                                <td>@if (l.JaCobrada) { <span class="badge bg-success">cobrada</span> }</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <button class="btn btn-sm btn-primary" @onclick="CobrarManutencaoAsync" disabled="@(_carregando || _manutencao.All(l => l.JaCobrada))">
+                    Cobrar a manutenção de @(Temporada + 1)
+                </button>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public int Temporada { get; set; }
+
+    private IReadOnlyList<AcademiaCobrancaPreviaDto>? _imposto;
+    private IReadOnlyList<AcademiaCobrancaPreviaDto>? _manutencao;
+    private IReadOnlyList<AcademiaSaidaPorIdadeDto>? _idade;
+    private AcademiaPremiacaoPreviaDto? _premiacao;
+    private AcademiaSelecaoBaseDto? _selecao;
+    /// <summary>Caixa da academia (e o que entrega ele: imposto, quanto a academia cobriu) só para o admin principal.</summary>
+    private bool _principal => AdminAuth.IsPrincipal;
+    private bool _carregando;
+    private string? _erro, _ok;
+    private int _temporadaCarregada;
+
+    protected override void OnParametersSet()
+    {
+        if (_temporadaCarregada == Temporada) return;
+        _imposto = null;
+        _temporadaCarregada = Temporada;
+    }
+
+    private async Task CarregarAsync()
+    {
+        _carregando = true;
+        try
+        {
+            _premiacao = await GestaoSvc.PreviaPremiacaoAsync(Temporada, CancellationToken.None);
+            _selecao = await GestaoSvc.SelecaoDaBaseAsync(Temporada, CancellationToken.None);
+            _imposto = await AcademiaSvc.PreviaImpostoAsync(Temporada, CancellationToken.None);
+            _idade = await AcademiaSvc.SaidasPorIdadeAsync(CancellationToken.None);
+            _manutencao = await AcademiaSvc.PreviaManutencaoAsync(Temporada + 1, CancellationToken.None);
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _carregando = false; }
+    }
+
+    private async Task PagarPremiacaoAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Pagar a premiação da Liga de Base {Temporada} ({_premiacao!.Campea} campeã)? Não dá para desfazer.")) return;
+        await Executar(async () => _ok = await GestaoSvc.PagarPremiacaoAsync(Temporada, CancellationToken.None));
+    }
+
+    private async Task DarPrDaSelecaoAsync() =>
+        await Executar(async () => _ok = await GestaoSvc.DarPrDaSelecaoAsync(Temporada, CancellationToken.None));
+
+    private async Task CobrarImpostoAsync()
+    {
+        var total = _imposto!.Where(l => !l.JaCobrada).Sum(l => l.Valor);
+        var quanto = _principal ? $"{Dinheiro.Curto(total)} de imposto" : "o imposto";
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Cobrar {quanto} das academias (temporada {Temporada})? Não dá para desfazer.")) return;
+        await Executar(async () => _ok = $"Imposto cobrado de {await AcademiaSvc.CobrarImpostoAsync(Temporada, CancellationToken.None)} academia(s).");
+    }
+
+    private async Task TirarPorIdadeAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Tirar {_idade!.Count} jogador(es) das academias por idade?")) return;
+        await Executar(async () => _ok = $"{await AcademiaSvc.TirarPorIdadeAsync(CancellationToken.None)} jogador(es) saíram das academias.");
+    }
+
+    private async Task CobrarManutencaoAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Cobrar a manutenção de {Temporada + 1} das academias com concessão? Não dá para desfazer.")) return;
+        await Executar(async () => _ok = $"Manutenção cobrada de {await AcademiaSvc.CobrarManutencaoAsync(Temporada + 1, CancellationToken.None)} academia(s).");
+    }
+
+    private async Task Executar(Func<Task> acao)
+    {
+        _carregando = true;
+        _erro = null;
+        try
+        {
+            await acao();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _carregando = false; }
+        await CarregarAsync();
+    }
+}

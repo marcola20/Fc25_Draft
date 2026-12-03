@@ -25,6 +25,14 @@ internal static class ExtratoCaixa
     public const string Comissao = "COMISSAO";
     public const string Aposentadoria = "APOSENTADORIA";
 
+    // CBFV Academy System.
+    public const string AcademiaConcessao = "ACADEMIA_CONCESSAO";
+    public const string AcademiaManutencao = "ACADEMIA_MANUTENCAO";
+    public const string AcademiaLeilao = "ACADEMIA_LEILAO";
+    public const string AcademiaTransferencia = "ACADEMIA_TRANSFERENCIA";
+    public const string AcademiaDepartamento = "ACADEMIA_DEPARTAMENTO";
+    public const string AcademiaRevenda = "ACADEMIA_REVENDA";
+
     /// <summary><paramref name="valor"/> com sinal: positivo entrou no caixa, negativo saiu.</summary>
     public static void Lancar(DraftDbContext db, Guid teamId, decimal valor, string origem, string descricao, DateTime quando)
     {

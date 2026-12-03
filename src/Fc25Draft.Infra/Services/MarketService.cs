@@ -370,6 +370,8 @@ public class MarketService : IMarketService
 
             player.CurrentTeamId = team.TeamId;
             await SyncRosterAsync(team.TeamId, player.PlayerId, ct2);
+            await AcademiaReceitas.SaidaPeloLeilaoAsync(_dbContext, player, team.TeamId, team.TeamName, buyNowPrice,
+                _timeProvider.GetUtcNow().UtcDateTime, ct2);
 
             item.Status = MarketItemStatus.Sold;
             item.WinnerTeamId = team.TeamId;
