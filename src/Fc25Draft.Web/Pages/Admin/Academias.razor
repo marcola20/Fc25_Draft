@@ -396,7 +396,10 @@
                                     }
                                     else
                                     {
-                                        <button class="btn btn-link btn-sm p-0 ms-2" @onclick="() => RenovarAsync(c)" disabled="@_ocupado">renovar +3</button>
+                                        @if (_temporada is int tr && c.TemporadaFim <= tr)
+                                        {
+                                            <button class="btn btn-link btn-sm p-0 ms-2" @onclick="() => RenovarAsync(c)" disabled="@_ocupado">renovar +@AcademiasRegras.TemporadasDaConcessao</button>
+                                        }
                                         <button class="btn btn-link btn-sm p-0 ms-2 text-danger" @onclick="() => EncerrarConcessaoAsync(c)" disabled="@_ocupado">encerrar</button>
                                     }
                                 </li>
@@ -915,7 +918,7 @@
     {
         if (_detalhe is not { } d) return;
         if (!await JSRuntime.InvokeAsync<bool>("confirm",
-                $"Quitar a manutenção em aberto da academia {d.Resumo.Nome}? Sai do caixa da academia; o resto, dos clubes da concessão que deve (tudo ou nada).")) return;
+                $"Quitar a manutenção em aberto da academia {d.Resumo.Nome}? Sai do caixa da academia (só a da concessão de agora); o resto, dos clubes da concessão que deve (tudo ou nada).")) return;
         await Rodar(async () => _ok = await GestaoSvc.QuitarDividaAsync(d.Resumo.AcademiaId, AdminAuth.Token, admin: true, CancellationToken.None));
     }
 

@@ -187,7 +187,7 @@
                                 </div>
                             }
                             <div class="text-muted">Enquanto houver dívida a academia não compra departamentos nem renova a concessão. Duas temporadas seguidas sem pagar podem tirar a concessão (Art. 21).
-                                A quitação usa o caixa da academia primeiro; o resto sai dos clubes pela contribuição.</div>
+                                A quitação usa o caixa da academia primeiro; o resto sai dos clubes pela contribuição. Dívida de uma concessão que já acabou sai só dos clubes dela.</div>
                         </div>
                     }
 
@@ -576,7 +576,7 @@
     private async Task QuitarAsync(Guid academiaId, string academia, decimal total)
     {
         if (!await JSRuntime.InvokeAsync<bool>("confirm",
-                $"Quitar {Dinheiro.Curto(total)} de manutenção da academia {academia}? Sai do caixa da academia primeiro; o resto, do caixa dos clubes.")) return;
+                $"Quitar {Dinheiro.Curto(total)} de manutenção da academia {academia}? Sai do caixa da academia primeiro (dívida de concessão que já acabou, só dos clubes dela); o resto, do caixa dos clubes.")) return;
         await Rodar(async () => _ok = await GestaoSvc.QuitarDividaAsync(academiaId, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None));
     }
 

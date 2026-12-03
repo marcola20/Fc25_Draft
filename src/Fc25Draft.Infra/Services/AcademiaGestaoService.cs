@@ -502,6 +502,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         return r;
     }
 
+    /// <summary>A Liga de Base da temporada (o índice único de Ligas por temporada e divisão garante uma só).</summary>
     private async Task<Liga?> LigaDeBaseAsync(int temporada, CancellationToken ct) =>
         await _db.Ligas.AsNoTracking()
             .Where(l => l.Divisao == Divisao.Base && l.Temporada == temporada && l.Tipo == TipoCompetition.Liga)
@@ -578,19 +579,26 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             }
 
             // Plano: caixa da academia primeiro; o resto, os clubes da concessão que deve, pela contribuição. Tudo ou nada.
+            // Dívida de concessão que já não vale fica com quem devia: o caixa da academia (que sustenta os donos de agora) não entra.
+            var ativa = await TemporadaAtualAsync(ct) is int temporadaAtual
+                ? await AcademiaReceitas.ConcessaoAtivaAsync(_db, academiaId, temporadaAtual, ct)
+                : null;
             var saldo = Math.Max(0m, academia.Saldo);
             var plano = new List<(AcademiaCobranca Cobranca, decimal DaAcademia, List<(Guid TeamId, decimal Parte)> Clubes)>();
             var porClube = new Dictionary<Guid, decimal>();
             foreach (var c in cobrancas)
             {
-                var daAcademia = Math.Min(c.ValorNaoPago, saldo);
+                var daConcessaoAtual = c.ConcessaoId is null || c.ConcessaoId == ativa?.ConcessaoId;
+                var daAcademia = daConcessaoAtual ? Math.Min(c.ValorNaoPago, saldo) : 0m;
                 saldo -= daAcademia;
                 var falta = c.ValorNaoPago - daAcademia;
                 var clubes = new List<(Guid, decimal)>();
                 if (falta > 0)
                 {
                     if (c.ConcessaoId is not Guid cid || !concessoes.TryGetValue(cid, out var conc))
-                        throw new InvalidOperationException($"A manutenção de {c.Temporada} não tem clubes para completar e o caixa da academia não cobre.");
+                        throw new InvalidOperationException(daConcessaoAtual
+                            ? $"A manutenção de {c.Temporada} não tem clubes para completar e o caixa da academia não cobre."
+                            : $"A manutenção de {c.Temporada} é de uma concessão antiga sem clubes registrados: perdoe ou ajuste à mão.");
                     var (doAdmin, doParceiro) = AcademiasRegras.Dividir(falta, conc.PercentualAdministrador, conc.ParceiroId is not null);
                     clubes.Add((conc.AdministradorId, doAdmin));
                     if (conc.ParceiroId is Guid p && doParceiro > 0) clubes.Add((p, doParceiro));

@@ -603,6 +603,18 @@ public partial class AdminTransferService
                 .ConfigureAwait(false);
             if (hasActiveListing) throw new InvalidOperationException("Remova o jogador do mercado antes de concluir a movimentação.");
 
+            // Atleta de academia sai só por draft ou leilão (é o que paga a academia e registra a saída). Complemento sai à mão.
+            var vinculoAcademia = await _dbContext.AcademiaVinculos
+                .FirstOrDefaultAsync(v => v.PlayerId == player.PlayerId && v.SaidaEm == null, ctoken).ConfigureAwait(false);
+            if (vinculoAcademia is { Complemento: false })
+                throw new InvalidOperationException(
+                    $"{player.Name} é atleta de academia: sai pelo draft ou pelo leilão. Para movê-lo à mão, tire-o da academia antes (Admin → Academias).");
+            if (vinculoAcademia is not null)
+            {
+                vinculoAcademia.SaidaEm = now;
+                vinculoAcademia.MotivoSaida = "ADMIN";
+            }
+
             var currentToTeamCount = await _dbContext.Players.CountAsync(p => p.CurrentTeamId == toTeamId, ctoken).ConfigureAwait(false);
             var finalToTeamCount = currentToTeamCount + (fromTeamId != toTeamId ? 1 : 0);
             var maximo = await MaximoDeElencoAsync(ctoken).ConfigureAwait(false);

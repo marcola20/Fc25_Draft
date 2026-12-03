@@ -2,6 +2,7 @@
 @inject IAcademiaService AcademiaSvc
 @inject IAcademiaGestaoService GestaoSvc
 @inject IJSRuntime JSRuntime
+@inject AdminAuthService AdminAuth
 
 @* Academias na virada: premiação da Liga de Base, imposto sobre o saldo parado, quem passou da idade e a manutenção da próxima temporada. *@
 <div class="card mb-3">
@@ -64,16 +65,20 @@
             <p class="small text-muted mb-1">
                 @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)} {r.Imposto:P0}".Replace(" %", "%")))
                 sobre o caixa de cada academia. O dinheiro sai da economia. Uma vez por temporada.
+                @if (!_principal) { <span class="d-block">Os valores (que mostram o caixa das academias) só aparecem para o admin principal.</span> }
             </p>
             <table class="table table-sm align-middle mb-2">
-                <thead class="table-light"><tr><th>Academia</th><th class="text-end">Saldo</th><th class="text-end">Imposto</th><th></th></tr></thead>
+                <thead class="table-light"><tr><th>Academia</th>@if (_principal) { <th class="text-end">Saldo</th><th class="text-end">Imposto</th> }<th></th></tr></thead>
                 <tbody>
                     @foreach (var l in _imposto)
                     {
                         <tr>
                             <td>@l.Academia <span class="text-muted small">(@AcademiasRegras.Nome(l.Categoria))</span></td>
-                            <td class="text-end">@Dinheiro.Curto(l.Saldo)</td>
-                            <td class="text-end">@Dinheiro.Curto(l.Valor)</td>
+                            @if (_principal)
+                            {
+                                <td class="text-end">@Dinheiro.Curto(l.Saldo)</td>
+                                <td class="text-end">@Dinheiro.Curto(l.Valor)</td>
+                            }
                             <td>@if (l.JaCobrada) { <span class="badge bg-success">cobrado</span> }</td>
                         </tr>
                     }
@@ -113,7 +118,7 @@
             else
             {
                 <table class="table table-sm align-middle mb-2">
-                    <thead class="table-light"><tr><th>Academia</th><th>Donos</th><th class="text-end">Manutenção</th><th class="text-end">Da academia</th><th class="text-end">Dos clubes</th><th class="text-end">Fica devendo</th><th></th></tr></thead>
+                    <thead class="table-light"><tr><th>Academia</th><th>Donos</th><th class="text-end">Manutenção</th>@if (_principal) { <th class="text-end">Da academia</th><th class="text-end">Dos clubes</th><th class="text-end">Fica devendo</th> }<th></th></tr></thead>
                     <tbody>
                         @foreach (var l in _manutencao)
                         {
@@ -121,9 +126,12 @@
                                 <td>@l.Academia</td>
                                 <td class="small">@l.Donos</td>
                                 <td class="text-end">@Dinheiro.Curto(l.Valor)</td>
-                                <td class="text-end">@Dinheiro.Curto(l.DaAcademia)</td>
-                                <td class="text-end">@Dinheiro.Curto(l.DosClubes)</td>
-                                <td class="text-end @(l.NaoPago > 0 ? "text-danger fw-semibold" : "")">@Dinheiro.Curto(l.NaoPago)</td>
+                                @if (_principal)
+                                {
+                                    <td class="text-end">@Dinheiro.Curto(l.DaAcademia)</td>
+                                    <td class="text-end">@Dinheiro.Curto(l.DosClubes)</td>
+                                    <td class="text-end @(l.NaoPago > 0 ? "text-danger fw-semibold" : "")">@Dinheiro.Curto(l.NaoPago)</td>
+                                }
                                 <td>@if (l.JaCobrada) { <span class="badge bg-success">cobrada</span> }</td>
                             </tr>
                         }
@@ -145,6 +153,8 @@
     private IReadOnlyList<AcademiaSaidaPorIdadeDto>? _idade;
     private AcademiaPremiacaoPreviaDto? _premiacao;
     private AcademiaSelecaoBaseDto? _selecao;
+    /// <summary>Caixa da academia (e o que entrega ele: imposto, quanto a academia cobriu) só para o admin principal.</summary>
+    private bool _principal => AdminAuth.IsPrincipal;
     private bool _carregando;
     private string? _erro, _ok;
     private int _temporadaCarregada;
@@ -183,7 +193,8 @@
     private async Task CobrarImpostoAsync()
     {
         var total = _imposto!.Where(l => !l.JaCobrada).Sum(l => l.Valor);
-        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Cobrar {Dinheiro.Curto(total)} de imposto das academias (temporada {Temporada})? Não dá para desfazer.")) return;
+        var quanto = _principal ? $"{Dinheiro.Curto(total)} de imposto" : "o imposto";
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Cobrar {quanto} das academias (temporada {Temporada})? Não dá para desfazer.")) return;
         await Executar(async () => _ok = $"Imposto cobrado de {await AcademiaSvc.CobrarImpostoAsync(Temporada, CancellationToken.None)} academia(s).");
     }
 

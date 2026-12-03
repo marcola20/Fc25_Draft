@@ -550,6 +550,10 @@ public class AcademiaService : IAcademiaService
         var divida = await _db.AcademiaCobrancas.Where(x => x.ConcessaoId == concessaoId && x.ValorNaoPago > 0).SumAsync(x => x.ValorNaoPago, ct);
         if (divida > 0)
             throw new InvalidOperationException($"A concessão tem {Mi(divida)} de manutenção em aberto: só renova depois de quitar (ou a CBFV perdoar).");
+        // Renova uma vez, perto do fim: na última temporada da concessão (ou depois dela, antes do leilão seguinte).
+        var temporada = await TemporadaObrigatoriaAsync(ct);
+        if (c.TemporadaFim > temporada)
+            throw new InvalidOperationException($"A concessão vai até {c.TemporadaFim}: a renovação só abre na última temporada dela.");
         c.TemporadaFim += AcademiasRegras.TemporadasDaConcessao;
         await _db.SaveChangesAsync(ct);
     }
@@ -698,7 +702,8 @@ public class AcademiaService : IAcademiaService
     // ── Cobranças e virada ─────────────────────────────────────────────────────
 
     /// <summary>Divide o que falta entre os clubes da concessão pela contribuição e debita até o disponível. Retorna (pago, não pago).</summary>
-    private async Task<(decimal Pago, decimal NaoPago)> CobrarDosClubesAsync(AcademiaConcessao c, decimal falta, string texto, bool simular, CancellationToken ct)
+    private async Task<(decimal Pago, decimal NaoPago)> CobrarDosClubesAsync(AcademiaConcessao c, decimal falta, string texto, bool simular,
+        Dictionary<Guid, decimal>? comprometido, CancellationToken ct)
     {
         var (doAdmin, doParceiro) = AcademiasRegras.Dividir(falta, c.PercentualAdministrador, c.ParceiroId is not null);
         decimal pago = 0, naoPago = 0;
@@ -706,9 +711,12 @@ public class AcademiaService : IAcademiaService
         {
             if (teamId == Guid.Empty || parte <= 0) continue;
             var time = await _db.Teams.FirstAsync(t => t.TeamId == teamId, ct);
-            var paga = Math.Min(parte, Math.Max(0m, time.Budget - time.BudgetBlocked));
+            // Na prévia o caixa não muda: desconta o que o clube já comprometeu nas academias anteriores da lista.
+            var jaComprometido = simular ? comprometido?.GetValueOrDefault(teamId) ?? 0m : 0m;
+            var paga = Math.Min(parte, Math.Max(0m, time.Budget - time.BudgetBlocked - jaComprometido));
             pago += paga;
             naoPago += parte - paga;
+            if (simular && comprometido is not null) comprometido[teamId] = jaComprometido + paga;
             if (simular || paga <= 0) continue;
             time.Budget = decimal.Round(time.Budget - paga, 2, MidpointRounding.AwayFromZero);
             ExtratoCaixa.Lancar(_db, teamId, -paga, ExtratoCaixa.AcademiaManutencao, texto, AgoraUtc);
@@ -716,12 +724,13 @@ public class AcademiaService : IAcademiaService
         return (pago, naoPago);
     }
 
-    private async Task<AcademiaCobrancaPreviaDto> ManutencaoDaAcademiaAsync(Academia a, AcademiaConcessao c, int temporada, bool simular, CancellationToken ct)
+    private async Task<AcademiaCobrancaPreviaDto> ManutencaoDaAcademiaAsync(Academia a, AcademiaConcessao c, int temporada, bool simular,
+        CancellationToken ct, Dictionary<Guid, decimal>? comprometido = null)
     {
         var valor = AcademiasRegras.Da(a.Categoria).Manutencao;
         var daAcademia = Math.Min(valor, Math.Max(0m, a.Saldo));
         var texto = $"Manutenção {temporada} da academia {a.Nome}";
-        var (dosClubes, naoPago) = await CobrarDosClubesAsync(c, valor - daAcademia, texto + " (o caixa da academia não cobriu)", simular, ct);
+        var (dosClubes, naoPago) = await CobrarDosClubesAsync(c, valor - daAcademia, texto + " (o caixa da academia não cobriu)", simular, comprometido, ct);
         var donos = await _db.Teams.AsNoTracking().Where(t => t.TeamId == c.AdministradorId || t.TeamId == c.ParceiroId)
             .Select(t => t.TeamName).ToListAsync(ct);
 
@@ -737,7 +746,7 @@ public class AcademiaService : IAcademiaService
             if (naoPago > 0)
             {
                 var anterior = await _db.AcademiaCobrancas.AnyAsync(x => x.AcademiaId == a.AcademiaId && x.Tipo == TipoManutencao
-                    && x.Temporada == temporada - 1 && x.ValorNaoPago > 0, ct);
+                    && x.ConcessaoId == c.ConcessaoId && x.Temporada == temporada - 1 && x.ValorNaoPago > 0, ct);
                 var aviso = anterior
                     ? $"Academia {a.Nome}: 2ª temporada seguida sem pagar a manutenção ({Mi(naoPago)} em aberto). A concessão pode ser perdida."
                     : $"Academia {a.Nome}: advertência — faltaram {Mi(naoPago)} da manutenção de {temporada}.";
@@ -762,6 +771,7 @@ public class AcademiaService : IAcademiaService
         var cobradas = await _db.AcademiaCobrancas.Where(x => x.Tipo == TipoManutencao && x.Temporada == temporada)
             .Select(x => x.AcademiaId).ToListAsync(ct);
         var linhas = new List<AcademiaCobrancaPreviaDto>();
+        var comprometido = new Dictionary<Guid, decimal>();
         foreach (var a in academias)
         {
             var c = await AcademiaReceitas.ConcessaoAtivaAsync(_db, a.AcademiaId, temporada, ct);
@@ -773,7 +783,7 @@ public class AcademiaService : IAcademiaService
                     feita.PagoPelosClubes, feita.ValorNaoPago, null, true));
                 continue;
             }
-            linhas.Add(await ManutencaoDaAcademiaAsync(a, c, temporada, simular, ct));
+            linhas.Add(await ManutencaoDaAcademiaAsync(a, c, temporada, simular, ct, comprometido));
         }
         return linhas;
     }
