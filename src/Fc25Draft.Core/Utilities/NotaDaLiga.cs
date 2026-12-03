@@ -27,22 +27,22 @@ public sealed record PesosDaNotaDaLiga
     /// <summary>Assistência pela sigla da posição do PES: vale mais quanto mais atrás o jogador.</summary>
     public IReadOnlyDictionary<string, decimal> AssistenciaPorPosicao { get; init; } = new Dictionary<string, decimal>
     {
-        ["CA"] = 0.7m, ["SA"] = 0.7m, ["PTE"] = 0.7m, ["PTD"] = 0.7m, ["PE"] = 0.7m, ["PD"] = 0.7m,
-        ["MLE"] = 0.7m, ["MLD"] = 0.7m, ["MAT"] = 0.7m,
-        ["MLG"] = 0.9m,
-        ["VOL"] = 1.0m,
-        ["LE"] = 1.1m, ["LD"] = 1.1m,
-        ["ZC"] = 1.3m, ["GO"] = 1.3m,
+        ["CA"] = 1.0m, ["SA"] = 1.0m, ["PTE"] = 1.0m, ["PTD"] = 1.0m, ["PE"] = 1.0m, ["PD"] = 1.0m,
+        ["MLE"] = 1.0m, ["MLD"] = 1.0m, ["MAT"] = 1.0m,
+        ["MLG"] = 1.2m,
+        ["VOL"] = 1.25m,
+        ["LE"] = 1.5m, ["LD"] = 1.5m,
+        ["ZC"] = 1.5m, ["GO"] = 1.5m,
     };
 
     /// <summary>Posição sem peso próprio (ou sem posição): vale o do grupo. A decomposição avisa.</summary>
     public IReadOnlyDictionary<string, decimal> AssistenciaPorGrupo { get; init; } = new Dictionary<string, decimal>
     {
-        [NotaDaLiga.Ataque] = 0.7m, [NotaDaLiga.Meio] = 0.7m, [NotaDaLiga.Defesa] = 1.1m, [NotaDaLiga.Goleiro] = 1.3m,
+        [NotaDaLiga.Ataque] = 1.0m, [NotaDaLiga.Meio] = 1.0m, [NotaDaLiga.Defesa] = 1.5m, [NotaDaLiga.Goleiro] = 1.5m,
     };
 
     /// <summary>Nem posição nem grupo conhecidos.</summary>
-    public decimal AssistenciaSemPosicao { get; init; } = 0.7m;
+    public decimal AssistenciaSemPosicao { get; init; } = 1.0m;
 
     public decimal ChuteAGol { get; init; } = 0.20m;
     public decimal ChuteParaFora { get; init; } = -0.05m;
@@ -106,12 +106,26 @@ public static class NotaDaLiga
     public static PesosDaNotaDaLiga Pesos { get; } = new();
 
     /// <summary>
-    /// Versão 1 (25/11 a 03/12/2026): passe certo +0,03, desarme +0,20, interceptação +0,15, afastamento +0,10,
+    /// Versão 1 (25/11 a 03/12/2026): assistência 0,7 (ataque, MLE, MLD, MAT) a 1,3 (ZC, GO), passe certo +0,03, desarme +0,20, interceptação +0,15, afastamento +0,10,
     /// defesa +0,30; gol sofrido −0,10 para meio e ataque; sem sofrer gol só goleiro (+0,5) e defensor (+0,3).
     /// </summary>
     public static PesosDaNotaDaLiga PesosV1 { get; } = new()
     {
         Versao = 1,
+        AssistenciaPorPosicao = new Dictionary<string, decimal>
+        {
+            ["CA"] = 0.7m, ["SA"] = 0.7m, ["PTE"] = 0.7m, ["PTD"] = 0.7m, ["PE"] = 0.7m, ["PD"] = 0.7m,
+            ["MLE"] = 0.7m, ["MLD"] = 0.7m, ["MAT"] = 0.7m,
+            ["MLG"] = 0.9m,
+            ["VOL"] = 1.0m,
+            ["LE"] = 1.1m, ["LD"] = 1.1m,
+            ["ZC"] = 1.3m, ["GO"] = 1.3m,
+        },
+        AssistenciaPorGrupo = new Dictionary<string, decimal>
+        {
+            [Ataque] = 0.7m, [Meio] = 0.7m, [Defesa] = 1.1m, [Goleiro] = 1.3m,
+        },
+        AssistenciaSemPosicao = 0.7m,
         PasseCerto = 0.03m,
         DesarmeCerto = 0.20m,
         Interceptacao = 0.15m,
