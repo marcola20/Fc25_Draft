@@ -616,18 +616,6 @@ public partial class LigaAdminService : ILigaAdminService
             rodadasCriadas.Add(rodada);
         }
 
-        // Liga de base: turno e returno (decisão de 01/12/2026). O returno repete o turno com o mando invertido.
-        if (liga.Divisao == Divisao.Base)
-        {
-            foreach (var volta in Returno(rodadasCriadas.ToList(), ligaId))
-            {
-                _db.LigaRodadas.Add(volta);
-                rodadasCriadas.Add(volta);
-            }
-            await _db.Ligas.Where(l => l.LigaId == ligaId)
-                .ExecuteUpdateAsync(s => s.SetProperty(l => l.TotalRodadas, rodadasCriadas.Count), ct);
-        }
-
         // Já nascem marcadas com a data do calendário da temporada.
         var datasDoCalendario = await DatasDoCalendarioAsync(liga, ct);
         for (int i = 0; i < rodadasCriadas.Count && i < datasDoCalendario.Count; i++)
@@ -637,57 +625,6 @@ public partial class LigaAdminService : ILigaAdminService
 
         return rodadasCriadas.Select(r => new LigaRodadaDto(r.RodadaId, r.LigaId, r.Numero, r.Partidas.Count, false, r.DataHora)).ToArray();
     }
-
-    /// <summary>
-    /// Liga de base que só tem o turno (n - 1 rodadas): cria o returno (rodadas n até 2(n - 1)), cada rodada
-    /// repetindo a do turno com o mando invertido, já com as datas do calendário (segunda, quarta e sexta).
-    /// </summary>
-    public async Task<IReadOnlyList<LigaRodadaDto>> GerarReturnoAsync(Guid ligaId, CancellationToken ct)
-    {
-        var liga = await _db.Ligas.FirstOrDefaultAsync(x => x.LigaId == ligaId, ct)
-            ?? throw new InvalidOperationException("Liga não encontrada.");
-        if (liga.Divisao != Divisao.Base)
-            throw new InvalidOperationException("O returno automático é só da Liga de Base.");
-
-        var times = await _db.LigaTimes.CountAsync(t => t.LigaId == ligaId, ct);
-        var turno = await _db.LigaRodadas.Include(r => r.Partidas)
-            .Where(r => r.LigaId == ligaId && r.Numero > 0 && !r.Desempate)
-            .OrderBy(r => r.Numero)
-            .ToListAsync(ct);
-        if (times < 2 || turno.Count != times - 1 || turno.Last().Numero != times - 1)
-            throw new InvalidOperationException(
-                $"Para gerar o returno a liga precisa ter só o turno ({times - 1} rodadas); hoje tem {turno.Count}.");
-
-        var returno = Returno(turno, ligaId);
-        _db.LigaRodadas.AddRange(returno);
-        liga.TotalRodadas = turno.Count + returno.Count;
-        liga.AtualizadoEm = _time.GetUtcNow().UtcDateTime;
-        await _db.SaveChangesAsync(ct);
-
-        // Datas: o calendário já conta as rodadas novas (TotalRodadas).
-        var datas = await DatasDoCalendarioAsync(liga, ct);
-        foreach (var r in returno.Where(r => r.Numero - 1 < datas.Count))
-            r.DataHora = datas[r.Numero - 1];
-        await _db.SaveChangesAsync(ct);
-
-        return returno.Select(r => new LigaRodadaDto(r.RodadaId, r.LigaId, r.Numero, r.Partidas.Count, false, r.DataHora)).ToArray();
-    }
-
-    /// <summary>As rodadas do returno: a mesma sequência do turno, com mandante e visitante trocados.</summary>
-    private static List<LigaRodada> Returno(IReadOnlyList<LigaRodada> turno, Guid ligaId) =>
-        turno.Select((ida, i) =>
-        {
-            var volta = new LigaRodada { RodadaId = Guid.NewGuid(), LigaId = ligaId, Numero = turno.Count + i + 1 };
-            foreach (var p in ida.Partidas)
-                volta.Partidas.Add(new LigaPartida
-                {
-                    PartidaId = Guid.NewGuid(),
-                    TimeCasaId = p.TimeForaId,
-                    TimeForaId = p.TimeCasaId,
-                    Status = PartidaStatus.Agendada
-                });
-            return volta;
-        }).ToList();
 
     public async Task DeleteRodadaAsync(Guid rodadaId, CancellationToken ct)
     {

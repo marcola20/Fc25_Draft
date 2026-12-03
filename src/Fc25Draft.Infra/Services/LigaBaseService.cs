@@ -88,7 +88,7 @@ public sealed class LigaBaseService : ILigaBaseService
             {
                 LigaId = Guid.NewGuid(),
                 Nome = $"Liga de Base {temporada}",
-                TotalRodadas = 2 * (times.Count - 1),   // turno e returno
+                TotalRodadas = times.Count - 1,   // turno único
                 DataInicio = agora,
                 DataFim = agora,
                 Status = LigaStatus.Criada,
@@ -156,7 +156,7 @@ public sealed class LigaBaseService : ILigaBaseService
             }
         }
 
-        liga.TotalRodadas = 2 * (times.Count - 1);   // turno e returno (decisão de 01/12/2026)
+        liga.TotalRodadas = times.Count - 1;   // turno único (decisão de 03/12/2026)
         liga.AtualizadoEm = agora;
         await _db.SaveChangesAsync(ct);
 

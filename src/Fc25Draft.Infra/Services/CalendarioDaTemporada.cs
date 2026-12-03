@@ -41,7 +41,7 @@ internal static class CalendarioDaTemporada
             .Select(l => (FormatoCopa?)l.FormatoCopa)
             .FirstOrDefaultAsync(ct) ?? FormatoCopa.FaseDeLiga;
 
-        // Liga de base (turno e returno): o maior entre o previsto na liga e as rodadas já criadas.
+        // Liga de base (turno único): o maior entre o previsto na liga e as rodadas já criadas.
         var base_ = await db.Ligas.AsNoTracking()
             .Where(l => l.Temporada == temporada && l.Divisao == Divisao.Base)
             .Select(l => new { l.TotalRodadas, Criadas = l.Rodadas.Count(r => r.Numero > 0 && !r.Desempate) })

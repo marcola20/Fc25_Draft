@@ -26,9 +26,6 @@ public interface ILigaAdminService
     Task<LigaRodadaDto> DefinirDataRodadaAsync(Guid rodadaId, DateTime? dataHora, CancellationToken ct);
 
     Task<IReadOnlyList<LigaRodadaDto>> GerarRodadasAutoAsync(Guid ligaId, CancellationToken ct);
-
-    /// <summary>Liga de base só com o turno: cria o returno (mando invertido), com as datas do calendário.</summary>
-    Task<IReadOnlyList<LigaRodadaDto>> GerarReturnoAsync(Guid ligaId, CancellationToken ct);
     Task DeleteRodadaAsync(Guid rodadaId, CancellationToken ct);
 
     // Partidas

@@ -38,7 +38,7 @@ public static class CalendarioTemporada
     /// <summary>
     /// Liga de base: três rodadas por semana, segunda, quarta e sexta (decisão de 01/12/2026), a partir da primeira
     /// quarta depois da estreia da Série A (o primeiro da lista é o dia da estreia). Fica de fora da conta do
-    /// playoff de acesso. Em 2011: de 02/12 a 11/01, com o turno e returno.
+    /// playoff de acesso. Turno único, 9 rodadas (decisão de 03/12/2026): em 2011, de 02/12 a 21/12.
     /// </summary>
     public static readonly DayOfWeek[] DiasDaBase = { DayOfWeek.Wednesday, DayOfWeek.Friday, DayOfWeek.Monday };
 
