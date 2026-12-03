@@ -1,0 +1,64 @@
+using Fc25Draft.Core.DTOs;
+using Fc25Draft.Core.Entities;
+
+namespace Fc25Draft.Core.Interfaces;
+
+/// <summary>CBFV Academy System (fase 1): academias, concessão por leilão, influência, caixa da academia e cobranças.</summary>
+public interface IAcademiaService
+{
+    /// <summary>Temporada atual (a da Série A/B em andamento).</summary>
+    Task<int?> TemporadaAtualAsync(CancellationToken ct);
+
+    // ── Leitura ────────────────────────────────────────────────────────────────
+    /// <param name="token">Token de quem vê (dono vê o caixa da própria academia).</param>
+    /// <param name="principal">Admin principal vê o caixa de todas.</param>
+    Task<IReadOnlyList<AcademiaResumoDto>> ListarAsync(string? token, bool principal, CancellationToken ct);
+
+    Task<AcademiaDetalheDto?> DetalheAsync(Guid academiaId, string? token, bool principal, CancellationToken ct);
+
+    // ── Admin: cadastro e elenco ─────────────────────────────────────────────────
+    /// <summary>Cria as 10 academias (uma por time da Liga de Base) que ainda não existem. Retorna quantas criou.</summary>
+    Task<int> CriarPadraoAsync(CancellationToken ct);
+
+    Task SalvarAsync(Guid academiaId, string nome, CategoriaAcademia categoria, int vagas, CancellationToken ct);
+
+    Task<IReadOnlyList<AcademiaCandidatoDto>> CandidatosAsync(Guid academiaId, string? busca, CancellationToken ct);
+
+    /// <summary>Lota jogadores sem clube na academia (atleta 15–23 dentro das vagas; complemento 24–25, até 4).</summary>
+    Task<int> LotarAsync(Guid academiaId, IReadOnlyCollection<int> playerIds, bool complemento, CancellationToken ct);
+
+    Task RemoverVinculoAsync(Guid vinculoId, CancellationToken ct);
+
+    Task AjustarSaldoAsync(Guid academiaId, decimal valor, string motivo, CancellationToken ct);
+
+    // ── Influência ─────────────────────────────────────────────────────────────
+    Task<IReadOnlyList<AcademiaInfluenciaDto>> InfluenciasAsync(int temporada, bool principal, CancellationToken ct);
+
+    /// <summary>Calcula e congela. Recalcular só enquanto não houver lance na temporada.</summary>
+    Task<IReadOnlyList<AcademiaInfluenciaDto>> CalcularInfluenciaAsync(int temporada, CancellationToken ct);
+
+    // ── Leilão da concessão (admin) ─────────────────────────────────────────────
+    Task AbrirLeilaoAsync(Guid academiaId, CancellationToken ct);
+    Task CancelarLeilaoAsync(Guid leilaoId, CancellationToken ct);
+    Task<IReadOnlyList<AcademiaLanceDto>> LancesAsync(Guid leilaoId, CancellationToken ct);
+
+    /// <summary>Fecha: maior lance válido vence (empate → maior influência), cobra e cria a concessão. Retorna o resumo.</summary>
+    Task<string> EncerrarLeilaoAsync(Guid leilaoId, CancellationToken ct);
+
+    Task RenovarConcessaoAsync(Guid concessaoId, CancellationToken ct);
+    Task EncerrarConcessaoAsync(Guid concessaoId, string motivo, CancellationToken ct);
+
+    // ── Clubes ─────────────────────────────────────────────────────────────────
+    Task<AcademiaPainelDoClubeDto?> PainelDoClubeAsync(string? token, CancellationToken ct);
+    Task DarLanceAsync(string? token, Guid leilaoId, decimal valor, Guid? parceiroId, int percentualAdministrador, CancellationToken ct);
+    Task RetirarLanceAsync(string? token, Guid leilaoId, CancellationToken ct);
+    Task ResponderParceriaAsync(string? token, Guid lanceId, bool aceita, CancellationToken ct);
+
+    // ── Cobranças e virada ─────────────────────────────────────────────────────
+    Task<IReadOnlyList<AcademiaCobrancaPreviaDto>> PreviaManutencaoAsync(int temporada, CancellationToken ct);
+    Task<int> CobrarManutencaoAsync(int temporada, CancellationToken ct);
+    Task<IReadOnlyList<AcademiaCobrancaPreviaDto>> PreviaImpostoAsync(int temporada, CancellationToken ct);
+    Task<int> CobrarImpostoAsync(int temporada, CancellationToken ct);
+    Task<IReadOnlyList<AcademiaSaidaPorIdadeDto>> SaidasPorIdadeAsync(CancellationToken ct);
+    Task<int> TirarPorIdadeAsync(CancellationToken ct);
+}

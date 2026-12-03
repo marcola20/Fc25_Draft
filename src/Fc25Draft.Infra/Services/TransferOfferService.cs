@@ -1062,6 +1062,12 @@ public class TransferOfferService : ITransferOfferService
             ClausulasDeRevenda.Criar(_db, player.PlayerId, fromTeam.TeamId, toTeam.TeamId, offer.SellOnPercentage, offer.OfferId, now);
         }
 
+        // Quem saiu de academia: a 1ª transferência entre clubes paga 10% às academias de formação.
+        var movimentosAcademia = targetPlayers.Select(p => new AcademiaReceitas.Movimento(p, toTeam, fromTeam))
+            .Concat(offeredPlayers.Select(p => new AcademiaReceitas.Movimento(p, fromTeam, toTeam)))
+            .ToList();
+        await AcademiaReceitas.PrimeiraTransferenciaAsync(_db, movimentosAcademia, offer.Money, offer.MoneyPayerTeamId, now, ct);
+
         fromTeam.TransferCount++;
         if (offer.Type == OfferType.Swap)
             toTeam.TransferCount++;

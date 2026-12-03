@@ -221,6 +221,10 @@ public class AuctionSettlementService : IAuctionSettlementService
             {
                 player.CurrentTeamId = team.TeamId;
                 await SyncRosterAsync(team.TeamId, player.PlayerId, ct).ConfigureAwait(false);
+
+                // Atleta de academia: metade do valor para a academia, metade para os clubes donos.
+                await AcademiaReceitas.SaidaPeloLeilaoAsync(_dbContext, player, team.TeamId, team.TeamName, amount,
+                    _timeProvider.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
             }
 
             item.Status = MarketItemStatus.Sold;

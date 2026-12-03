@@ -119,6 +119,7 @@ else
         new("mercado", "Leilão", l => l.Origem is "LEILAO" or "COMPRA_IMEDIATA"),
         new("transferencias", "Transferências", l => l.Origem is "TRANSFERENCIA" or "TROCA" or "EMPRESTIMO" or "OPCAO_COMPRA" or "VENDA_ADMIN" or "TROCA_ADMIN" or "REVENDA"),
         new("vendarapida", "Vendas rápidas", l => l.Origem is "VENDA_RAPIDA" or "APOSENTADORIA"),
+        new("academias", "Academias", l => l.Origem.StartsWith("ACADEMIA_")),
         new("premios", "Prêmios e organização", l => l.Origem is "PREMIACAO" or "DIRETORIA" or "BOLAO" or "CLASSICO" or "COMISSAO" or "DRAFT_EXPANSAO" or "EXPANSAO_CAIXA_INICIAL" or "AJUSTE_ADMIN"),
     ];
 
@@ -139,6 +140,10 @@ else
         "DIRETORIA" => "Bônus da diretoria",
         "BOLAO" => "Prêmio do bolão",
         "CLASSICO" => "Vitória no clássico",
+        "ACADEMIA_CONCESSAO" => "Concessão de academia",
+        "ACADEMIA_MANUTENCAO" => "Manutenção da academia",
+        "ACADEMIA_LEILAO" => "Leilão de atleta da academia",
+        "ACADEMIA_TRANSFERENCIA" => "Compensação de formação",
         "COMISSAO" => "Comissão técnica",
         "APOSENTADORIA" => "Aposentadoria",
         "DRAFT_EXPANSAO" => "Draft de expansão",

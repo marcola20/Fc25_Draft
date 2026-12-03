@@ -1,0 +1,229 @@
+namespace Fc25Draft.Core.Entities;
+
+/// <summary>Categoria da academia: define vagas, PD-base, leilão da concessão, manutenção e imposto.</summary>
+public enum CategoriaAcademia
+{
+    Regional = 1,
+    Nacional = 2,
+    Elite = 3
+}
+
+/// <summary>
+/// Academia da CBFV (CBFV Academy System). Cada uma é um time da Liga de Base (<see cref="Team.EhBase"/>).
+/// Os atletas continuam SEM CLUBE no site: pertencem à CBFV e ficam ligados à academia por <see cref="AcademiaVinculo"/>.
+/// O caixa da academia (<see cref="Saldo"/>) é dela, não dos clubes donos; o extrato fica em <see cref="AcademiaMovimento"/>.
+/// </summary>
+public class Academia
+{
+    public Guid AcademiaId { get; set; }
+    public string Nome { get; set; } = null!;
+    public CategoriaAcademia Categoria { get; set; }
+
+    /// <summary>Time da Liga de Base que joga com os atletas desta academia.</summary>
+    public Guid TimeBaseId { get; set; }
+
+    /// <summary>Vagas de atleta (complementos não contam).</summary>
+    public int Vagas { get; set; }
+
+    /// <summary>PD-base da categoria (fase 2: pontos de desenvolvimento). Guardado, sem uso ainda.</summary>
+    public int PdBase { get; set; }
+
+    /// <summary>Caixa próprio da academia. Todo movimento grava um <see cref="AcademiaMovimento"/>.</summary>
+    public decimal Saldo { get; set; }
+
+    public DateTime CriadaEm { get; set; }
+
+    public Team TimeBase { get; set; } = null!;
+    public ICollection<AcademiaVinculo> Vinculos { get; set; } = new List<AcademiaVinculo>();
+    public ICollection<AcademiaConcessao> Concessoes { get; set; } = new List<AcademiaConcessao>();
+}
+
+/// <summary>
+/// Concessão da academia a um clube administrador (e um parceiro investidor, opcional) por 3 temporadas, renovável.
+/// A contribuição de cada um (em %) divide o que os clubes pagam e recebem.
+/// </summary>
+public class AcademiaConcessao
+{
+    public Guid ConcessaoId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public Guid AdministradorId { get; set; }
+    public Guid? ParceiroId { get; set; }
+
+    /// <summary>Parte do administrador (1–100). Sem parceiro é sempre 100.</summary>
+    public int PercentualAdministrador { get; set; } = 100;
+
+    public int TemporadaInicio { get; set; }
+    public int TemporadaFim { get; set; }
+
+    /// <summary>Lance vencedor (nominal) e quanto foi pago com o desconto da influência.</summary>
+    public decimal ValorLance { get; set; }
+    public decimal ValorPago { get; set; }
+    public decimal DescontoPercentual { get; set; }
+
+    public Guid? LeilaoId { get; set; }
+    public DateTime CriadaEm { get; set; }
+
+    /// <summary>Encerrada antes do fim (pelo admin, ex.: inadimplência). Nula = segue até <see cref="TemporadaFim"/>.</summary>
+    public DateTime? EncerradaEm { get; set; }
+    public string? MotivoEncerramento { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public Team Administrador { get; set; } = null!;
+    public Team? Parceiro { get; set; }
+}
+
+public enum StatusLeilaoAcademia
+{
+    Aberto = 1,
+    Encerrado = 2,
+    Cancelado = 3
+}
+
+/// <summary>Leilão da concessão de uma academia. Lances fechados: cada clube só vê o seu; o admin vê todos.</summary>
+public class AcademiaLeilao
+{
+    public Guid LeilaoId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int Temporada { get; set; }
+    public StatusLeilaoAcademia Status { get; set; }
+    public DateTime AbertoEm { get; set; }
+    public DateTime? EncerradoEm { get; set; }
+    public Guid? ConcessaoId { get; set; }
+
+    /// <summary>Resumo do encerramento ("sem lances", "vencedor…", "lances inválidos pulados…").</summary>
+    public string? Resultado { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public ICollection<AcademiaLance> Lances { get; set; } = new List<AcademiaLance>();
+}
+
+/// <summary>Lance de um clube (administrador, com parceiro opcional). Um lance por administrador por leilão; trocar o valor substitui.</summary>
+public class AcademiaLance
+{
+    public Guid LanceId { get; set; }
+    public Guid LeilaoId { get; set; }
+    public Guid AdministradorId { get; set; }
+    public Guid? ParceiroId { get; set; }
+    public int PercentualAdministrador { get; set; } = 100;
+    public decimal Valor { get; set; }
+
+    /// <summary>
+    /// O parceiro aceitou entrar (com este valor e esta divisão). Mudar o lance zera a confirmação.
+    /// Lance com parceiro sem confirmação não vale no encerramento.
+    /// </summary>
+    public DateTime? ParceiroConfirmadoEm { get; set; }
+
+    /// <summary>Influência do administrador (congelada na temporada) no momento do lance: desempate e desconto.</summary>
+    public int Influencia { get; set; }
+
+    public DateTime CriadoEm { get; set; }
+    public DateTime AtualizadoEm { get; set; }
+
+    public AcademiaLeilao Leilao { get; set; } = null!;
+    public Team Administrador { get; set; } = null!;
+    public Team? Parceiro { get; set; }
+}
+
+/// <summary>
+/// Passagem de um jogador por uma academia (entrada/saída), para dividir a compensação pelo tempo de formação.
+/// <see cref="Complemento"/>: jogador de 24–25 anos que só completa o elenco da Liga de Base — NÃO é da academia
+/// (sem vaga, sem compensação, vendido pelo leilão normal).
+/// </summary>
+public class AcademiaVinculo
+{
+    public Guid VinculoId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int PlayerId { get; set; }
+    public bool Complemento { get; set; }
+    public int TemporadaEntrada { get; set; }
+    public DateTime EntradaEm { get; set; }
+    public DateTime? SaidaEm { get; set; }
+
+    /// <summary>"DRAFT", "LEILAO", "IDADE", "TRANSFERIDO" (outra academia), "ADMIN" (tirado à mão).</summary>
+    public string? MotivoSaida { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public Player Jogador { get; set; } = null!;
+}
+
+/// <summary>
+/// Atleta que saiu de academia para um clube (draft ou leilão). Guarda a 1ª transferência entre clubes, que paga 10%
+/// às academias de formação; depois dela, nada mais.
+/// </summary>
+public class AcademiaEgresso
+{
+    public Guid EgressoId { get; set; }
+    public int PlayerId { get; set; }
+
+    /// <summary>"DRAFT" ou "LEILAO".</summary>
+    public string Via { get; set; } = null!;
+    public Guid TeamId { get; set; }
+    public int? Temporada { get; set; }
+    public DateTime SaiuEm { get; set; }
+
+    /// <summary>Valor que gerou a receita da saída (valor do site no draft; lance no leilão).</summary>
+    public decimal ValorBase { get; set; }
+
+    public DateTime? PrimeiraTransferenciaEm { get; set; }
+    public decimal? PrimeiraTransferenciaValor { get; set; }
+
+    public Player Jogador { get; set; } = null!;
+    public Team Team { get; set; } = null!;
+}
+
+/// <summary>Pontos de Influência de um clube numa temporada (calculados no início e congelados).</summary>
+public class AcademiaInfluencia
+{
+    public Guid Id { get; set; }
+    public int Temporada { get; set; }
+    public Guid TeamId { get; set; }
+    public int Influencia { get; set; }
+    public decimal Caixa { get; set; }
+    public double IndiceCaixa { get; set; }
+
+    /// <summary>Posição e nota do clube no Power Ranking usado (fim da temporada anterior).</summary>
+    public int? PosicaoPowerRanking { get; set; }
+    public double? NotaPowerRanking { get; set; }
+    public double IndiceEsportivo { get; set; }
+    public DateTime CalculadaEm { get; set; }
+
+    public Team Team { get; set; } = null!;
+}
+
+/// <summary>Extrato do caixa da academia. <see cref="Valor"/> com sinal: positivo entrou, negativo saiu.</summary>
+public class AcademiaMovimento
+{
+    public Guid MovimentoId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public DateTime DataUtc { get; set; }
+    public decimal Valor { get; set; }
+    public string Origem { get; set; } = null!;
+    public string Descricao { get; set; } = null!;
+    public int? Temporada { get; set; }
+    public int? PlayerId { get; set; }
+    public Guid? TeamId { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+}
+
+/// <summary>
+/// Cobrança por temporada (manutenção ou imposto): uma por academia/tipo/temporada — é a trava contra cobrar duas vezes.
+/// Na manutenção, <see cref="ValorNaoPago"/> &gt; 0 é inadimplência (fase 1: só registro e aviso).
+/// </summary>
+public class AcademiaCobranca
+{
+    public Guid CobrancaId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int Temporada { get; set; }
+
+    /// <summary>"MANUTENCAO" ou "IMPOSTO".</summary>
+    public string Tipo { get; set; } = null!;
+    public decimal Valor { get; set; }
+    public decimal PagoPelaAcademia { get; set; }
+    public decimal PagoPelosClubes { get; set; }
+    public decimal ValorNaoPago { get; set; }
+    public Guid? ConcessaoId { get; set; }
+    public DateTime CobradaEm { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+}

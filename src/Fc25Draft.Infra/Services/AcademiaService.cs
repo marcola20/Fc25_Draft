@@ -1,0 +1,850 @@
+using System.Data;
+using Fc25Draft.Core.DTOs;
+using Fc25Draft.Core.Entities;
+using Fc25Draft.Core.Enums;
+using Fc25Draft.Core.Interfaces;
+using Fc25Draft.Core.Utilities;
+using Fc25Draft.Infra.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Fc25Draft.Infra.Services;
+
+/// <summary>CBFV Academy System, fase 1 (regras em <see cref="AcademiasRegras"/>; receitas em <see cref="AcademiaReceitas"/>).</summary>
+public class AcademiaService : IAcademiaService
+{
+    private const string TipoManutencao = "MANUTENCAO";
+    private const string TipoImposto = "IMPOSTO";
+
+    private readonly DraftDbContext _db;
+    private readonly TimeProvider _time;
+
+    public AcademiaService(DraftDbContext db, TimeProvider? time = null)
+    {
+        _db = db;
+        _time = time ?? TimeProvider.System;
+    }
+
+    private DateTime AgoraUtc => _time.GetUtcNow().UtcDateTime;
+    private static string Mi(decimal v) => AcademiaReceitas.Mi(v);
+
+    public async Task<int?> TemporadaAtualAsync(CancellationToken ct) =>
+        (await ComissaoService.TemporadaAtualAsync(_db, HorarioDeBrasilia.Agora(_time), ct)).Temporada;
+
+    private async Task<int> TemporadaObrigatoriaAsync(CancellationToken ct) =>
+        await TemporadaAtualAsync(ct) ?? throw new InvalidOperationException("Nenhuma temporada em andamento (Série A/B com data de início).");
+
+    private async Task<T> EmTransacaoAsync<T>(Func<Task<T>> acao, CancellationToken ct)
+    {
+        var strategy = _db.Database.CreateExecutionStrategy();
+        return await strategy.ExecuteAsync(async () =>
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+            try
+            {
+                var r = await acao();
+                await _db.SaveChangesAsync(ct);
+                await tx.CommitAsync(ct);
+                return r;
+            }
+            catch
+            {
+                _db.ChangeTracker.Clear();
+                throw;
+            }
+        });
+    }
+
+    private Task EmTransacaoAsync(Func<Task> acao, CancellationToken ct) =>
+        EmTransacaoAsync(async () => { await acao(); return true; }, ct);
+
+    // ── Leitura ────────────────────────────────────────────────────────────────
+
+    private async Task<Dictionary<Guid, AcademiaConcessaoDto>> ConcessoesAtivasAsync(int? temporada, CancellationToken ct)
+    {
+        if (temporada is not int t) return new();
+        var lista = await ConcessoesQuery(c => c.EncerradaEm == null && c.TemporadaInicio <= t && c.TemporadaFim >= t)
+            .ToListAsync(ct);
+        return lista.GroupBy(c => c.AcademiaId).ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.Dto.TemporadaInicio).First().Dto);
+    }
+
+    private sealed record ConcessaoLinha(Guid AcademiaId, AcademiaConcessaoDto Dto);
+
+    private IQueryable<ConcessaoLinha> ConcessoesQuery(System.Linq.Expressions.Expression<Func<AcademiaConcessao, bool>> filtro) =>
+        _db.AcademiaConcessoes.AsNoTracking().Where(filtro).Select(c => new ConcessaoLinha(c.AcademiaId, new AcademiaConcessaoDto(
+            c.ConcessaoId, c.AdministradorId, c.Administrador.TeamName, c.ParceiroId, c.Parceiro != null ? c.Parceiro.TeamName : null,
+            c.PercentualAdministrador, c.TemporadaInicio, c.TemporadaFim, c.ValorLance, c.ValorPago, c.DescontoPercentual,
+            c.EncerradaEm, c.MotivoEncerramento)));
+
+    private async Task<Dictionary<Guid, int>> TemporadasInadimplentesAsync(CancellationToken ct)
+    {
+        var cobrancas = await _db.AcademiaCobrancas.AsNoTracking()
+            .Where(c => c.Tipo == TipoManutencao)
+            .Select(c => new { c.AcademiaId, c.Temporada, c.ValorNaoPago })
+            .ToListAsync(ct);
+        return cobrancas.GroupBy(c => c.AcademiaId).ToDictionary(g => g.Key, g =>
+        {
+            // Temporadas seguidas (da mais recente para trás) com manutenção não paga.
+            var n = 0;
+            foreach (var c in g.OrderByDescending(c => c.Temporada))
+            {
+                if (c.ValorNaoPago <= 0) break;
+                n++;
+            }
+            return n;
+        });
+    }
+
+    public async Task<IReadOnlyList<AcademiaResumoDto>> ListarAsync(string? token, bool principal, CancellationToken ct)
+    {
+        var temporada = await TemporadaAtualAsync(ct);
+        var meuTime = await _db.TimeIdPorTokenAsync(token, ct);
+        var academias = await _db.Academias.AsNoTracking()
+            .OrderByDescending(a => a.Categoria).ThenBy(a => a.Nome)
+            .Select(a => new
+            {
+                a.AcademiaId, a.Nome, a.Categoria, a.TimeBaseId, TimeBase = a.TimeBase.TeamName, a.Vagas, a.Saldo,
+                Atletas = a.Vinculos.Count(v => v.SaidaEm == null && !v.Complemento),
+                Complementos = a.Vinculos.Count(v => v.SaidaEm == null && v.Complemento)
+            })
+            .ToListAsync(ct);
+        var concessoes = await ConcessoesAtivasAsync(temporada, ct);
+        var leiloes = await _db.AcademiaLeiloes.AsNoTracking()
+            .Where(l => l.Status == StatusLeilaoAcademia.Aberto)
+            .Select(l => new { l.AcademiaId, Dto = new AcademiaLeilaoResumoDto(l.LeilaoId, l.Temporada, l.Status, l.AbertoEm, l.Lances.Count, l.Resultado) })
+            .ToListAsync(ct);
+        var inadimplencia = await TemporadasInadimplentesAsync(ct);
+
+        return academias.Select(a =>
+        {
+            var concessao = concessoes.GetValueOrDefault(a.AcademiaId);
+            var souDono = meuTime is Guid eu && concessao is not null && (concessao.AdministradorId == eu || concessao.ParceiroId == eu);
+            return new AcademiaResumoDto(a.AcademiaId, a.Nome, a.Categoria, a.TimeBaseId, a.TimeBase, a.Vagas, a.Atletas, a.Complementos,
+                principal || souDono ? a.Saldo : null, concessao, leiloes.FirstOrDefault(l => l.AcademiaId == a.AcademiaId)?.Dto,
+                souDono, inadimplencia.GetValueOrDefault(a.AcademiaId));
+        }).ToList();
+    }
+
+    public async Task<AcademiaDetalheDto?> DetalheAsync(Guid academiaId, string? token, bool principal, CancellationToken ct)
+    {
+        var resumo = (await ListarAsync(token, principal, ct)).FirstOrDefault(a => a.AcademiaId == academiaId);
+        if (resumo is null) return null;
+
+        var vinculos = await _db.AcademiaVinculos.AsNoTracking()
+            .Where(v => v.AcademiaId == academiaId)
+            .OrderBy(v => v.Complemento).ThenByDescending(v => v.Jogador.Overall).ThenBy(v => v.Jogador.Name)
+            .Select(v => new AcademiaAtletaDto(v.VinculoId, v.PlayerId, v.Jogador.PlayerGuid, v.Jogador.Name,
+                v.Jogador.Position.Name, v.Jogador.Age, v.Jogador.Overall, v.Complemento,
+                v.TemporadaEntrada, v.EntradaEm, v.SaidaEm, v.MotivoSaida,
+                v.Jogador.CurrentTeamId != null ? _db.Teams.Where(t => t.TeamId == v.Jogador.CurrentTeamId).Select(t => t.TeamName).FirstOrDefault() : null))
+            .ToListAsync(ct);
+
+        var podeVerCaixa = resumo.Saldo is not null;
+        var extrato = podeVerCaixa
+            ? await _db.AcademiaMovimentos.AsNoTracking().Where(m => m.AcademiaId == academiaId)
+                .OrderByDescending(m => m.DataUtc).Take(200)
+                .Select(m => new AcademiaMovimentoDto(m.DataUtc, m.Valor, m.Origem, m.Descricao)).ToListAsync(ct)
+            : null;
+        var cobrancas = podeVerCaixa
+            ? await _db.AcademiaCobrancas.AsNoTracking().Where(c => c.AcademiaId == academiaId)
+                .OrderByDescending(c => c.Temporada).ThenBy(c => c.Tipo)
+                .Select(c => new AcademiaCobrancaDto(c.Temporada, c.Tipo, c.Valor, c.PagoPelaAcademia, c.PagoPelosClubes, c.ValorNaoPago, c.CobradaEm))
+                .ToListAsync(ct)
+            : null;
+        var concessoes = (await ConcessoesQuery(c => c.AcademiaId == academiaId).ToListAsync(ct))
+            .Select(c => c.Dto).OrderByDescending(c => c.TemporadaInicio).ToList();
+
+        return new AcademiaDetalheDto(resumo,
+            vinculos.Where(v => v.SaidaEm is null).ToList(),
+            vinculos.Where(v => v.SaidaEm is not null).OrderByDescending(v => v.SaidaEm).ToList(),
+            extrato, cobrancas, concessoes);
+    }
+
+    // ── Admin: cadastro e elenco ─────────────────────────────────────────────────
+
+    public async Task<int> CriarPadraoAsync(CancellationToken ct)
+    {
+        var base_ = await _db.Teams.Where(t => t.EhBase).Select(t => new { t.TeamId, t.TeamName }).ToListAsync(ct);
+        var existentes = await _db.Academias.Select(a => a.TimeBaseId).ToListAsync(ct);
+        var criadas = 0;
+        foreach (var (nome, categoria, nomesDoTime) in AcademiasRegras.Padrao)
+        {
+            var time = base_.FirstOrDefault(t => nomesDoTime.Any(n => TextoBusca.Normalizar(n) == TextoBusca.Normalizar(t.TeamName)));
+            if (time is null || existentes.Contains(time.TeamId)) continue;
+            var regras = AcademiasRegras.Da(categoria);
+            _db.Academias.Add(new Academia
+            {
+                AcademiaId = Guid.NewGuid(), Nome = nome, Categoria = categoria, TimeBaseId = time.TeamId,
+                Vagas = regras.Vagas, PdBase = regras.PdBase, CriadaEm = AgoraUtc
+            });
+            criadas++;
+        }
+        await _db.SaveChangesAsync(ct);
+        return criadas;
+    }
+
+    public async Task SalvarAsync(Guid academiaId, string nome, CategoriaAcademia categoria, int vagas, CancellationToken ct)
+    {
+        var a = await _db.Academias.FirstOrDefaultAsync(x => x.AcademiaId == academiaId, ct)
+            ?? throw new KeyNotFoundException("Academia não encontrada.");
+        if (string.IsNullOrWhiteSpace(nome)) throw new InvalidOperationException("Informe o nome.");
+        if (vagas < 1 || vagas > 40) throw new InvalidOperationException("Vagas entre 1 e 40.");
+        var ocupadas = await _db.AcademiaVinculos.CountAsync(v => v.AcademiaId == academiaId && v.SaidaEm == null && !v.Complemento, ct);
+        if (vagas < ocupadas) throw new InvalidOperationException($"A academia já tem {ocupadas} atletas: tire alguém antes de diminuir as vagas.");
+        a.Nome = nome.Trim();
+        if (a.Categoria != categoria) a.PdBase = AcademiasRegras.Da(categoria).PdBase;
+        a.Categoria = categoria;
+        a.Vagas = vagas;
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<AcademiaCandidatoDto>> CandidatosAsync(Guid academiaId, string? busca, CancellationToken ct)
+    {
+        var academia = await _db.Academias.AsNoTracking().FirstOrDefaultAsync(a => a.AcademiaId == academiaId, ct)
+            ?? throw new KeyNotFoundException("Academia não encontrada.");
+
+        // Elenco do time na Liga de Base mais recente.
+        var ligaBase = await _db.LigaBaseJogadores.AsNoTracking()
+            .Where(j => j.TimeId == academia.TimeBaseId)
+            .OrderByDescending(j => j.Liga.CriadoEm)
+            .Select(j => (Guid?)j.LigaId)
+            .FirstOrDefaultAsync(ct);
+        var doElenco = ligaBase is Guid ligaId
+            ? await _db.LigaBaseJogadores.AsNoTracking().Where(j => j.LigaId == ligaId && j.TimeId == academia.TimeBaseId)
+                .Select(j => j.PlayerId).ToListAsync(ct)
+            : new List<int>();
+
+        var q = _db.Players.AsNoTracking().Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any());
+        if (!string.IsNullOrWhiteSpace(busca))
+        {
+            var termo = $"%{busca.Trim()}%";
+            q = q.Where(p => EF.Functions.ILike(EF.Functions.Unaccent(p.Name), EF.Functions.Unaccent(termo)))
+                 .Where(p => p.Age >= AcademiasRegras.IdadeMinima && p.Age <= AcademiasRegras.IdadeMaximaComplemento);
+        }
+        else
+        {
+            q = q.Where(p => doElenco.Contains(p.PlayerId));
+        }
+
+        var jogadores = await q
+            .OrderByDescending(p => p.Overall).ThenBy(p => p.Name)
+            .Take(60)
+            .Select(p => new
+            {
+                p.PlayerId, p.Name, Posicao = p.Position.Name, p.Age, p.Overall,
+                Academia = _db.AcademiaVinculos.Where(v => v.PlayerId == p.PlayerId && v.SaidaEm == null).Select(v => v.Academia.Nome).FirstOrDefault()
+            })
+            .ToListAsync(ct);
+
+        return jogadores.Select(j => new AcademiaCandidatoDto(j.PlayerId, j.Name, j.Posicao, j.Age, j.Overall, doElenco.Contains(j.PlayerId),
+                j.Academia,
+                j.Age is >= AcademiasRegras.IdadeMinima and <= AcademiasRegras.IdadeMaxima,
+                j.Age is >= AcademiasRegras.IdadeMinimaComplemento and <= AcademiasRegras.IdadeMaximaComplemento))
+            .ToList();
+    }
+
+    public Task<int> LotarAsync(Guid academiaId, IReadOnlyCollection<int> playerIds, bool complemento, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var academia = await _db.Academias.FirstOrDefaultAsync(a => a.AcademiaId == academiaId, ct)
+                ?? throw new KeyNotFoundException("Academia não encontrada.");
+            var temporada = await TemporadaAtualAsync(ct) ?? HorarioDeBrasilia.Agora(_time).Year;
+            var abertos = await _db.AcademiaVinculos.Where(v => v.AcademiaId == academiaId && v.SaidaEm == null).ToListAsync(ct);
+            var atletas = abertos.Count(v => !v.Complemento);
+            var complementos = abertos.Count(v => v.Complemento);
+
+            var ids = playerIds.Distinct().ToList();
+            var jogadores = await _db.Players.Where(p => ids.Contains(p.PlayerId))
+                .Select(p => new { p.PlayerId, p.Name, p.Age, p.CurrentTeamId, ComClube = p.TeamRosters.Any() })
+                .ToListAsync(ct);
+            var emOutras = await _db.AcademiaVinculos.Where(v => ids.Contains(v.PlayerId) && v.SaidaEm == null).ToListAsync(ct);
+            if (await _db.AcademiaEgressos.AnyAsync(e => ids.Contains(e.PlayerId), ct) && !complemento)
+                throw new InvalidOperationException("Um dos jogadores já saiu de academia para um clube; não volta como atleta.");
+
+            var agora = AgoraUtc;
+            var lotados = 0;
+            foreach (var j in jogadores)
+            {
+                if (j.CurrentTeamId is not null || j.ComClube)
+                    throw new InvalidOperationException($"{j.Name} tem clube: só jogador sem clube vai para a academia.");
+                if (j.Age is not int idade)
+                    throw new InvalidOperationException($"{j.Name} está sem idade cadastrada.");
+                if (complemento && idade is < AcademiasRegras.IdadeMinimaComplemento or > AcademiasRegras.IdadeMaximaComplemento)
+                    throw new InvalidOperationException($"{j.Name} tem {idade} anos: complemento é de {AcademiasRegras.IdadeMinimaComplemento} a {AcademiasRegras.IdadeMaximaComplemento}.");
+                if (!complemento && idade is < AcademiasRegras.IdadeMinima or > AcademiasRegras.IdadeMaxima)
+                    throw new InvalidOperationException($"{j.Name} tem {idade} anos: atleta de academia é de {AcademiasRegras.IdadeMinima} a {AcademiasRegras.IdadeMaxima}.");
+
+                var atual = emOutras.FirstOrDefault(v => v.PlayerId == j.PlayerId);
+                if (atual is not null && atual.AcademiaId == academiaId && atual.Complemento == complemento) continue;
+
+                if (complemento && ++complementos > AcademiasRegras.MaxComplementos)
+                    throw new InvalidOperationException($"Até {AcademiasRegras.MaxComplementos} complementos por time.");
+                if (!complemento && ++atletas > academia.Vagas)
+                    throw new InvalidOperationException($"A academia {academia.Nome} tem {academia.Vagas} vagas: não cabe mais ninguém.");
+
+                if (atual is not null)
+                {
+                    // Muda de academia (ou de atleta para complemento e vice-versa): fecha o vínculo de antes.
+                    atual.SaidaEm = agora;
+                    atual.MotivoSaida = atual.AcademiaId == academiaId ? "ADMIN" : "TRANSFERIDO";
+                    if (atual.AcademiaId == academiaId)
+                    {
+                        if (atual.Complemento) complementos--; else atletas--;
+                    }
+                    await _db.SaveChangesAsync(ct); // libera o índice de "um vínculo aberto por jogador"
+                }
+                _db.AcademiaVinculos.Add(new AcademiaVinculo
+                {
+                    VinculoId = Guid.NewGuid(), AcademiaId = academiaId, PlayerId = j.PlayerId, Complemento = complemento,
+                    TemporadaEntrada = temporada, EntradaEm = agora
+                });
+                lotados++;
+            }
+            return lotados;
+        }, ct);
+
+    public async Task RemoverVinculoAsync(Guid vinculoId, CancellationToken ct)
+    {
+        var v = await _db.AcademiaVinculos.FirstOrDefaultAsync(x => x.VinculoId == vinculoId && x.SaidaEm == null, ct)
+            ?? throw new KeyNotFoundException("Vínculo não encontrado (ou o jogador já saiu).");
+        v.SaidaEm = AgoraUtc;
+        v.MotivoSaida = "ADMIN";
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public Task AjustarSaldoAsync(Guid academiaId, decimal valor, string motivo, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            if (string.IsNullOrWhiteSpace(motivo)) throw new InvalidOperationException("Informe o motivo do ajuste.");
+            var a = await _db.Academias.FirstOrDefaultAsync(x => x.AcademiaId == academiaId, ct)
+                ?? throw new KeyNotFoundException("Academia não encontrada.");
+            AcademiaReceitas.Movimentar(_db, a, valor, AcademiaReceitas.OrigemAjuste, $"Ajuste da organização: {motivo.Trim()}",
+                AgoraUtc, await TemporadaAtualAsync(ct));
+        }, ct);
+
+    // ── Influência ─────────────────────────────────────────────────────────────
+
+    /// <summary>Clubes do site que contam: os que têm elenco (os mesmos do Power Ranking), sem os da base.</summary>
+    private async Task<List<(Guid TeamId, string Nome, decimal Caixa)>> ClubesAsync(CancellationToken ct) =>
+        (await _db.Teams.AsNoTracking().SemBase()
+            .Where(t => t.Roster.Any())
+            .OrderBy(t => t.TeamName)
+            .Select(t => new { t.TeamId, t.TeamName, t.Budget })
+            .ToListAsync(ct))
+        .Select(t => (t.TeamId, t.TeamName, t.Budget)).ToList();
+
+    /// <summary>Power Ranking só com os jogos até a temporada pedida (elencos de hoje).</summary>
+    private async Task<PowerRankingDto> PowerRankingAteAsync(int temporada, CancellationToken ct)
+    {
+        var elencos = await _db.TeamRosters.AsNoTracking()
+            .Where(r => !r.Team.EhBase)
+            .Select(r => new { r.TeamId, r.Team.TeamName, r.Player.Overall })
+            .ToListAsync(ct);
+        var times = elencos.GroupBy(e => (e.TeamId, e.TeamName))
+            .Select(g => new PowerRankingTimeInput(g.Key.TeamId, g.Key.TeamName, null, g.Select(e => e.Overall).ToList()))
+            .ToList();
+        var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
+            .Where(p => p.Status == PartidaStatus.Encerrada && !p.IsWO)
+            .Select(p => new
+            {
+                p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora, p.EncerradaEm,
+                p.Rodada.DataHora, p.Rodada.Numero, p.Rodada.Liga.Temporada, LigaCriadaEm = p.Rodada.Liga.CriadoEm
+            })
+            .ToListAsync(ct);
+        var inputs = partidas
+            .Where(p => (p.Temporada ?? p.LigaCriadaEm.Year) <= temporada)
+            .Select(p =>
+            {
+                var quando = p.EncerradaEm ?? p.DataHora ?? p.LigaCriadaEm.AddMinutes(p.Numero);
+                return new PowerRankingPartidaInput(p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora,
+                    p.Temporada ?? p.LigaCriadaEm.Year, DateOnly.FromDateTime(quando.AddHours(-3)), quando);
+            })
+            .ToList();
+        return PowerRanking.Calcular(times, inputs);
+    }
+
+    public async Task<IReadOnlyList<AcademiaInfluenciaDto>> InfluenciasAsync(int temporada, bool principal, CancellationToken ct) =>
+        (await _db.AcademiaInfluencias.AsNoTracking()
+            .Where(i => i.Temporada == temporada)
+            .Select(i => new { i, Time = i.Team.TeamName })
+            .ToListAsync(ct))
+        .OrderByDescending(x => x.i.Influencia).ThenBy(x => x.Time)
+        .Select(x => new AcademiaInfluenciaDto(x.i.TeamId, x.Time, x.i.Influencia, AcademiasRegras.Desconto(x.i.Influencia),
+            principal ? x.i.Caixa : null, x.i.IndiceCaixa, x.i.PosicaoPowerRanking, x.i.NotaPowerRanking, x.i.IndiceEsportivo))
+        .ToList();
+
+    public async Task<IReadOnlyList<AcademiaInfluenciaDto>> CalcularInfluenciaAsync(int temporada, CancellationToken ct)
+    {
+        await EmTransacaoAsync(async () =>
+        {
+            if (await _db.AcademiaLances.AnyAsync(l => l.Leilao.Temporada == temporada, ct))
+                throw new InvalidOperationException($"Já há lances na temporada {temporada}: a influência está congelada.");
+
+            var clubes = await ClubesAsync(ct);
+            var pr = await PowerRankingAteAsync(temporada - 1, ct);
+            var porTime = pr.Itens.ToDictionary(i => i.TimeId);
+            var calculo = AcademiasRegras.Influencia(clubes
+                .Select(c => new AcademiasRegras.InfluenciaEntrada(c.TeamId, c.Caixa, porTime.GetValueOrDefault(c.TeamId)?.Nota))
+                .ToList());
+
+            await _db.AcademiaInfluencias.Where(i => i.Temporada == temporada).ExecuteDeleteAsync(ct);
+            var agora = AgoraUtc;
+            foreach (var r in calculo)
+            {
+                var clube = clubes.First(c => c.TeamId == r.TeamId);
+                var item = porTime.GetValueOrDefault(r.TeamId);
+                _db.AcademiaInfluencias.Add(new AcademiaInfluencia
+                {
+                    Id = Guid.NewGuid(), Temporada = temporada, TeamId = r.TeamId, Influencia = r.Influencia,
+                    Caixa = clube.Caixa, IndiceCaixa = r.IndiceCaixa, PosicaoPowerRanking = item?.Posicao,
+                    NotaPowerRanking = item is null ? null : Math.Round(item.Nota, 1), IndiceEsportivo = r.IndiceEsportivo,
+                    CalculadaEm = agora
+                });
+            }
+        }, ct);
+        return await InfluenciasAsync(temporada, principal: true, ct);
+    }
+
+    // ── Leilão da concessão (admin) ─────────────────────────────────────────────
+
+    public Task AbrirLeilaoAsync(Guid academiaId, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var temporada = await TemporadaObrigatoriaAsync(ct);
+            var academia = await _db.Academias.FirstOrDefaultAsync(a => a.AcademiaId == academiaId, ct)
+                ?? throw new KeyNotFoundException("Academia não encontrada.");
+            if (await _db.AcademiaLeiloes.AnyAsync(l => l.AcademiaId == academiaId && l.Status == StatusLeilaoAcademia.Aberto, ct))
+                throw new InvalidOperationException("Já há um leilão aberto para esta academia.");
+            if (await AcademiaReceitas.ConcessaoAtivaAsync(_db, academiaId, temporada, ct) is { } c)
+                throw new InvalidOperationException($"A academia {academia.Nome} já tem concessão até {c.TemporadaFim}.");
+            _db.AcademiaLeiloes.Add(new AcademiaLeilao
+            {
+                LeilaoId = Guid.NewGuid(), AcademiaId = academiaId, Temporada = temporada,
+                Status = StatusLeilaoAcademia.Aberto, AbertoEm = AgoraUtc
+            });
+        }, ct);
+
+    public async Task CancelarLeilaoAsync(Guid leilaoId, CancellationToken ct)
+    {
+        var l = await _db.AcademiaLeiloes.FirstOrDefaultAsync(x => x.LeilaoId == leilaoId && x.Status == StatusLeilaoAcademia.Aberto, ct)
+            ?? throw new KeyNotFoundException("Leilão aberto não encontrado.");
+        l.Status = StatusLeilaoAcademia.Cancelado;
+        l.EncerradoEm = AgoraUtc;
+        l.Resultado = "Cancelado pela organização.";
+        await _db.SaveChangesAsync(ct);
+    }
+
+    private async Task<List<AcademiaLanceDto>> LancesDtoAsync(Func<IQueryable<AcademiaLance>, IQueryable<AcademiaLance>> filtro, CancellationToken ct)
+    {
+        var lances = await filtro(_db.AcademiaLances.AsNoTracking())
+            .Select(l => new
+            {
+                l.LanceId, l.AdministradorId, Administrador = l.Administrador.TeamName, l.ParceiroId,
+                Parceiro = l.Parceiro != null ? l.Parceiro.TeamName : null, l.PercentualAdministrador, l.ParceiroConfirmadoEm,
+                l.Valor, l.Influencia, l.AtualizadoEm, l.Leilao.Academia.Categoria
+            })
+            .ToListAsync(ct);
+        return lances
+            .OrderByDescending(l => l.Valor).ThenByDescending(l => l.Influencia).ThenBy(l => l.AtualizadoEm)
+            .Select(l => new AcademiaLanceDto(l.LanceId, l.AdministradorId, l.Administrador, l.ParceiroId, l.Parceiro, l.PercentualAdministrador,
+                l.ParceiroConfirmadoEm is not null, l.Valor, l.Influencia, AcademiasRegras.ValorComDesconto(l.Valor, l.Influencia),
+                AcademiasRegras.SaldoExigido(l.Categoria, l.Valor, l.Influencia), l.AtualizadoEm))
+            .ToList();
+    }
+
+    public async Task<IReadOnlyList<AcademiaLanceDto>> LancesAsync(Guid leilaoId, CancellationToken ct) =>
+        await LancesDtoAsync(q => q.Where(l => l.LeilaoId == leilaoId), ct);
+
+    /// <summary>Por que o lance não vale agora (nulo = vale).</summary>
+    private async Task<string?> ProblemaDoLanceAsync(AcademiaLance lance, CategoriaAcademia categoria, int temporada, CancellationToken ct)
+    {
+        if (lance.ParceiroId is not null && lance.ParceiroConfirmadoEm is null)
+            return "o parceiro não confirmou";
+        if (await _db.AcademiaConcessoes.AnyAsync(c => c.AdministradorId == lance.AdministradorId && c.EncerradaEm == null
+                && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada, ct))
+            return "o administrador já administra outra academia";
+        if (lance.ParceiroId is Guid parceiro && await _db.AcademiaConcessoes.AnyAsync(c => c.ParceiroId == parceiro && c.EncerradaEm == null
+                && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada, ct))
+            return "o parceiro já é parceiro de outra academia";
+
+        var exigido = AcademiasRegras.SaldoExigido(categoria, lance.Valor, lance.Influencia);
+        var (doAdmin, doParceiro) = AcademiasRegras.Dividir(exigido, lance.PercentualAdministrador, lance.ParceiroId is not null);
+        if (await DisponivelAsync(lance.AdministradorId, ct) < doAdmin)
+            return $"o administrador não tem {Mi(doAdmin)} no caixa";
+        if (lance.ParceiroId is Guid p && await DisponivelAsync(p, ct) < doParceiro)
+            return $"o parceiro não tem {Mi(doParceiro)} no caixa";
+        return null;
+    }
+
+    private async Task<decimal> DisponivelAsync(Guid teamId, CancellationToken ct) =>
+        await _db.Teams.Where(t => t.TeamId == teamId).Select(t => t.Budget - t.BudgetBlocked).FirstOrDefaultAsync(ct);
+
+    public Task<string> EncerrarLeilaoAsync(Guid leilaoId, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var leilao = await _db.AcademiaLeiloes.Include(l => l.Academia).Include(l => l.Lances).ThenInclude(x => x.Administrador)
+                .FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.Status == StatusLeilaoAcademia.Aberto, ct)
+                ?? throw new KeyNotFoundException("Leilão aberto não encontrado.");
+            var academia = leilao.Academia;
+            var agora = AgoraUtc;
+            leilao.Status = StatusLeilaoAcademia.Encerrado;
+            leilao.EncerradoEm = agora;
+
+            var pulados = new List<string>();
+            AcademiaLance? vencedor = null;
+            foreach (var lance in leilao.Lances.OrderByDescending(l => l.Valor).ThenByDescending(l => l.Influencia).ThenBy(l => l.AtualizadoEm))
+            {
+                var problema = await ProblemaDoLanceAsync(lance, academia.Categoria, leilao.Temporada, ct);
+                if (problema is null) { vencedor = lance; break; }
+                pulados.Add($"{lance.Administrador.TeamName} ({Mi(lance.Valor)}): {problema}");
+            }
+
+            if (vencedor is null)
+            {
+                leilao.Resultado = leilao.Lances.Count == 0
+                    ? "Sem lances."
+                    : "Nenhum lance válido. " + string.Join("; ", pulados);
+                return leilao.Resultado;
+            }
+
+            var desconto = AcademiasRegras.Desconto(vencedor.Influencia);
+            var preco = AcademiasRegras.ValorComDesconto(vencedor.Valor, vencedor.Influencia);
+            var (doAdmin, doParceiro) = AcademiasRegras.Dividir(preco, vencedor.PercentualAdministrador, vencedor.ParceiroId is not null);
+            var concessao = new AcademiaConcessao
+            {
+                ConcessaoId = Guid.NewGuid(), AcademiaId = academia.AcademiaId, AdministradorId = vencedor.AdministradorId,
+                ParceiroId = vencedor.ParceiroId, PercentualAdministrador = vencedor.ParceiroId is null ? 100 : vencedor.PercentualAdministrador,
+                TemporadaInicio = leilao.Temporada, TemporadaFim = leilao.Temporada + AcademiasRegras.TemporadasDaConcessao - 1,
+                ValorLance = vencedor.Valor, ValorPago = preco, DescontoPercentual = desconto, LeilaoId = leilao.LeilaoId, CriadaEm = agora
+            };
+            _db.AcademiaConcessoes.Add(concessao);
+            leilao.ConcessaoId = concessao.ConcessaoId;
+
+            var texto = $"Concessão da academia {academia.Nome} ({concessao.TemporadaInicio}–{concessao.TemporadaFim}): lance de {Mi(vencedor.Valor)} com {desconto:P0} de desconto pela influência".Replace(" %", "%");
+            foreach (var (teamId, parte) in new[] { (vencedor.AdministradorId, doAdmin), (vencedor.ParceiroId ?? Guid.Empty, doParceiro) })
+            {
+                if (teamId == Guid.Empty || parte <= 0) continue;
+                var time = await _db.Teams.FirstAsync(t => t.TeamId == teamId, ct);
+                time.Budget = decimal.Round(time.Budget - parte, 2, MidpointRounding.AwayFromZero);
+                ExtratoCaixa.Lancar(_db, teamId, -parte, ExtratoCaixa.AcademiaConcessao, texto, agora);
+                AvisosDoTime.Criar(_db, teamId, AvisosDoTime.Academia,
+                    $"Você levou a concessão da academia {academia.Nome}: {Mi(parte)} saíram do caixa (e a 1ª manutenção, se a academia não tiver saldo).",
+                    "/academias", agora);
+            }
+            foreach (var outro in leilao.Lances.Where(l => l != vencedor))
+                AvisosDoTime.Criar(_db, outro.AdministradorId, AvisosDoTime.Academia,
+                    $"O leilão da academia {academia.Nome} acabou: a concessão ficou com o {vencedor.Administrador.TeamName}.", "/academias", agora);
+
+            // 1ª manutenção: sai do caixa da academia; o que faltar, dos clubes.
+            await _db.SaveChangesAsync(ct);
+            await CobrarManutencaoDaAcademiaAsync(academia, concessao, leilao.Temporada, ct);
+
+            var nomes = vencedor.ParceiroId is Guid parc
+                ? $"{vencedor.Administrador.TeamName} + {await _db.Teams.Where(t => t.TeamId == parc).Select(t => t.TeamName).FirstAsync(ct)}"
+                : vencedor.Administrador.TeamName;
+            leilao.Resultado = $"Vencedor: {nomes}, lance de {Mi(vencedor.Valor)}, pago {Mi(preco)} ({desconto:P0} de desconto).".Replace(" %", "%")
+                               + (pulados.Count > 0 ? " Pulados: " + string.Join("; ", pulados) : "");
+            return leilao.Resultado;
+        }, ct);
+
+    public async Task RenovarConcessaoAsync(Guid concessaoId, CancellationToken ct)
+    {
+        var c = await _db.AcademiaConcessoes.FirstOrDefaultAsync(x => x.ConcessaoId == concessaoId && x.EncerradaEm == null, ct)
+            ?? throw new KeyNotFoundException("Concessão ativa não encontrada.");
+        c.TemporadaFim += AcademiasRegras.TemporadasDaConcessao;
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task EncerrarConcessaoAsync(Guid concessaoId, string motivo, CancellationToken ct)
+    {
+        var c = await _db.AcademiaConcessoes.FirstOrDefaultAsync(x => x.ConcessaoId == concessaoId && x.EncerradaEm == null, ct)
+            ?? throw new KeyNotFoundException("Concessão ativa não encontrada.");
+        c.EncerradaEm = AgoraUtc;
+        c.MotivoEncerramento = string.IsNullOrWhiteSpace(motivo) ? "Encerrada pela organização." : motivo.Trim();
+        await _db.SaveChangesAsync(ct);
+    }
+
+    // ── Clubes ─────────────────────────────────────────────────────────────────
+
+    public async Task<AcademiaPainelDoClubeDto?> PainelDoClubeAsync(string? token, CancellationToken ct)
+    {
+        if (await _db.TimeIdPorTokenAsync(token, ct) is not Guid eu) return null;
+        var temporada = await TemporadaAtualAsync(ct);
+        if (temporada is not int t) return null;
+
+        var time = await _db.Teams.AsNoTracking().Where(x => x.TeamId == eu).Select(x => new { x.TeamName, x.Budget, x.BudgetBlocked }).FirstAsync(ct);
+        var influencia = await _db.AcademiaInfluencias.AsNoTracking()
+            .Where(i => i.Temporada == t && i.TeamId == eu).Select(i => (int?)i.Influencia).FirstOrDefaultAsync(ct);
+        var leiloes = await _db.AcademiaLeiloes.AsNoTracking()
+            .Where(l => l.Status == StatusLeilaoAcademia.Aberto)
+            .OrderByDescending(l => l.Academia.Categoria).ThenBy(l => l.Academia.Nome)
+            .Select(l => new { l.LeilaoId, l.AcademiaId, l.Academia.Nome, l.Academia.Categoria, l.Temporada })
+            .ToListAsync(ct);
+        var ids = leiloes.Select(l => l.LeilaoId).ToList();
+        var meus = await LancesDtoAsync(q => q.Where(l => ids.Contains(l.LeilaoId) && (l.AdministradorId == eu || l.ParceiroId == eu)), ct);
+        var leilaoDoLance = await _db.AcademiaLances.AsNoTracking().Where(l => ids.Contains(l.LeilaoId) && (l.AdministradorId == eu || l.ParceiroId == eu))
+            .ToDictionaryAsync(l => l.LanceId, l => l.LeilaoId, ct);
+
+        var clubes = (await ClubesAsync(ct)).Where(c => c.TeamId != eu).Select(c => (c.TeamId, c.Nome)).ToList();
+        return new AcademiaPainelDoClubeDto(eu, time.TeamName, t, influencia, influencia is int i ? AcademiasRegras.Desconto(i) : null,
+            time.Budget - time.BudgetBlocked,
+            leiloes.Select(l =>
+            {
+                var r = AcademiasRegras.Da(l.Categoria);
+                var doLeilao = meus.Where(x => leilaoDoLance[x.LanceId] == l.LeilaoId).ToList();
+                return new AcademiaLeilaoDoClubeDto(l.LeilaoId, l.AcademiaId, l.Nome, l.Categoria, l.Temporada, r.ValorBase, r.TetoLance, r.Manutencao,
+                    doLeilao.FirstOrDefault(x => x.AdministradorId == eu), doLeilao.Where(x => x.ParceiroId == eu).ToList());
+            }).ToList(),
+            clubes);
+    }
+
+    public Task DarLanceAsync(string? token, Guid leilaoId, decimal valor, Guid? parceiroId, int percentualAdministrador, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+            var leilao = await _db.AcademiaLeiloes.Include(l => l.Academia)
+                .FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.Status == StatusLeilaoAcademia.Aberto, ct)
+                ?? throw new InvalidOperationException("Este leilão não está aberto.");
+            var regras = AcademiasRegras.Da(leilao.Academia.Categoria);
+            valor = decimal.Round(valor, 0, MidpointRounding.AwayFromZero);
+            if (valor < regras.ValorBase || valor > regras.TetoLance)
+                throw new InvalidOperationException($"O lance vai de {Mi(regras.ValorBase)} a {Mi(regras.TetoLance)}.");
+            if (parceiroId == eu) throw new InvalidOperationException("O parceiro tem que ser outro clube.");
+            if (parceiroId is not null && percentualAdministrador is < 1 or > 99)
+                throw new InvalidOperationException("Com parceiro, a parte do administrador vai de 1% a 99%.");
+            if (parceiroId is Guid p && !await _db.Teams.SemBase().AnyAsync(x => x.TeamId == p, ct))
+                throw new InvalidOperationException("Parceiro não encontrado.");
+            var pct = parceiroId is null ? 100 : percentualAdministrador;
+
+            var influencia = await _db.AcademiaInfluencias
+                .Where(i => i.Temporada == leilao.Temporada && i.TeamId == eu).Select(i => (int?)i.Influencia).FirstOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException("A influência desta temporada ainda não foi calculada: aguarde a organização.");
+
+            var lance = await _db.AcademiaLances.FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.AdministradorId == eu, ct);
+            var agora = AgoraUtc;
+            if (lance is null)
+            {
+                lance = new AcademiaLance { LanceId = Guid.NewGuid(), LeilaoId = leilaoId, AdministradorId = eu, CriadoEm = agora };
+                _db.AcademiaLances.Add(lance);
+            }
+            var mudouParceria = lance.ParceiroId != parceiroId || lance.PercentualAdministrador != pct || lance.Valor != valor;
+            lance.ParceiroId = parceiroId;
+            lance.PercentualAdministrador = pct;
+            lance.Valor = valor;
+            lance.Influencia = influencia;
+            lance.AtualizadoEm = agora;
+            if (mudouParceria) lance.ParceiroConfirmadoEm = null;
+
+            var problema = await ProblemaDoLanceAsync(lance, leilao.Academia.Categoria, leilao.Temporada, ct);
+            // Falta de confirmação e caixa do parceiro só contam no encerramento.
+            if (problema is not null && !problema.StartsWith("o parceiro"))
+                throw new InvalidOperationException($"Lance não aceito: {problema}.");
+
+            if (parceiroId is Guid parceiro && mudouParceria)
+            {
+                var meuNome = await _db.Teams.Where(x => x.TeamId == eu).Select(x => x.TeamName).FirstAsync(ct);
+                AvisosDoTime.Criar(_db, parceiro, AvisosDoTime.Academia,
+                    $"O {meuNome} convidou você para ser parceiro na academia {leilao.Academia.Nome} (lance de {Mi(valor)}, {100 - pct}% para você). Confirme em Academias.",
+                    "/academias", agora);
+            }
+        }, ct);
+
+    public Task RetirarLanceAsync(string? token, Guid leilaoId, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+            if (!await _db.AcademiaLeiloes.AnyAsync(l => l.LeilaoId == leilaoId && l.Status == StatusLeilaoAcademia.Aberto, ct))
+                throw new InvalidOperationException("Este leilão não está aberto.");
+            var lance = await _db.AcademiaLances.FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.AdministradorId == eu, ct)
+                ?? throw new InvalidOperationException("Você não tem lance neste leilão.");
+            _db.AcademiaLances.Remove(lance);
+        }, ct);
+
+    public Task ResponderParceriaAsync(string? token, Guid lanceId, bool aceita, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+            var lance = await _db.AcademiaLances.Include(l => l.Leilao).ThenInclude(l => l.Academia)
+                .FirstOrDefaultAsync(l => l.LanceId == lanceId && l.ParceiroId == eu, ct)
+                ?? throw new KeyNotFoundException("Convite não encontrado.");
+            if (lance.Leilao.Status != StatusLeilaoAcademia.Aberto)
+                throw new InvalidOperationException("Este leilão não está mais aberto.");
+            var meuNome = await _db.Teams.Where(x => x.TeamId == eu).Select(x => x.TeamName).FirstAsync(ct);
+            var agora = AgoraUtc;
+            if (aceita)
+            {
+                if (await _db.AcademiaConcessoes.AnyAsync(c => c.ParceiroId == eu && c.EncerradaEm == null
+                        && c.TemporadaInicio <= lance.Leilao.Temporada && c.TemporadaFim >= lance.Leilao.Temporada, ct))
+                    throw new InvalidOperationException("Você já é parceiro de outra academia.");
+                var exigido = AcademiasRegras.SaldoExigido(lance.Leilao.Academia.Categoria, lance.Valor, lance.Influencia);
+                var (_, minhaParte) = AcademiasRegras.Dividir(exigido, lance.PercentualAdministrador, true);
+                if (await DisponivelAsync(eu, ct) < minhaParte)
+                    throw new InvalidOperationException($"Sua parte exige {Mi(minhaParte)} no caixa (valor com desconto + 1ª manutenção).");
+                lance.ParceiroConfirmadoEm = agora;
+            }
+            else
+            {
+                lance.ParceiroId = null;
+                lance.ParceiroConfirmadoEm = null;
+                lance.PercentualAdministrador = 100;
+                lance.AtualizadoEm = agora;
+            }
+            AvisosDoTime.Criar(_db, lance.AdministradorId, AvisosDoTime.Academia,
+                aceita
+                    ? $"O {meuNome} confirmou a parceria no lance pela academia {lance.Leilao.Academia.Nome}."
+                    : $"O {meuNome} recusou a parceria pela academia {lance.Leilao.Academia.Nome}: seu lance ficou solo (o caixa exigido é todo seu).",
+                "/academias", agora);
+        }, ct);
+
+    // ── Cobranças e virada ─────────────────────────────────────────────────────
+
+    /// <summary>Divide o que falta entre os clubes da concessão pela contribuição e debita até o disponível. Retorna (pago, não pago).</summary>
+    private async Task<(decimal Pago, decimal NaoPago)> CobrarDosClubesAsync(AcademiaConcessao c, decimal falta, string texto, bool simular, CancellationToken ct)
+    {
+        var (doAdmin, doParceiro) = AcademiasRegras.Dividir(falta, c.PercentualAdministrador, c.ParceiroId is not null);
+        decimal pago = 0, naoPago = 0;
+        foreach (var (teamId, parte) in new[] { (c.AdministradorId, doAdmin), (c.ParceiroId ?? Guid.Empty, doParceiro) })
+        {
+            if (teamId == Guid.Empty || parte <= 0) continue;
+            var time = await _db.Teams.FirstAsync(t => t.TeamId == teamId, ct);
+            var paga = Math.Min(parte, Math.Max(0m, time.Budget - time.BudgetBlocked));
+            pago += paga;
+            naoPago += parte - paga;
+            if (simular || paga <= 0) continue;
+            time.Budget = decimal.Round(time.Budget - paga, 2, MidpointRounding.AwayFromZero);
+            ExtratoCaixa.Lancar(_db, teamId, -paga, ExtratoCaixa.AcademiaManutencao, texto, AgoraUtc);
+        }
+        return (pago, naoPago);
+    }
+
+    private async Task<AcademiaCobrancaPreviaDto> ManutencaoDaAcademiaAsync(Academia a, AcademiaConcessao c, int temporada, bool simular, CancellationToken ct)
+    {
+        var valor = AcademiasRegras.Da(a.Categoria).Manutencao;
+        var daAcademia = Math.Min(valor, Math.Max(0m, a.Saldo));
+        var texto = $"Manutenção {temporada} da academia {a.Nome}";
+        var (dosClubes, naoPago) = await CobrarDosClubesAsync(c, valor - daAcademia, texto + " (o caixa da academia não cobriu)", simular, ct);
+        var donos = await _db.Teams.AsNoTracking().Where(t => t.TeamId == c.AdministradorId || t.TeamId == c.ParceiroId)
+            .Select(t => t.TeamName).ToListAsync(ct);
+
+        if (!simular)
+        {
+            AcademiaReceitas.Movimentar(_db, a, -daAcademia, AcademiaReceitas.OrigemManutencao,
+                $"{texto}: {Mi(valor)}" + (daAcademia < valor ? $" (clubes completaram {Mi(dosClubes)})" : ""), AgoraUtc, temporada);
+            _db.AcademiaCobrancas.Add(new AcademiaCobranca
+            {
+                CobrancaId = Guid.NewGuid(), AcademiaId = a.AcademiaId, Temporada = temporada, Tipo = TipoManutencao, Valor = valor,
+                PagoPelaAcademia = daAcademia, PagoPelosClubes = dosClubes, ValorNaoPago = naoPago, ConcessaoId = c.ConcessaoId, CobradaEm = AgoraUtc
+            });
+            if (naoPago > 0)
+            {
+                var anterior = await _db.AcademiaCobrancas.AnyAsync(x => x.AcademiaId == a.AcademiaId && x.Tipo == TipoManutencao
+                    && x.Temporada == temporada - 1 && x.ValorNaoPago > 0, ct);
+                var aviso = anterior
+                    ? $"Academia {a.Nome}: 2ª temporada seguida sem pagar a manutenção ({Mi(naoPago)} em aberto). A concessão pode ser perdida."
+                    : $"Academia {a.Nome}: advertência — faltaram {Mi(naoPago)} da manutenção de {temporada}.";
+                foreach (var teamId in new[] { c.AdministradorId, c.ParceiroId ?? Guid.Empty }.Where(x => x != Guid.Empty))
+                    AvisosDoTime.Criar(_db, teamId, AvisosDoTime.Academia, aviso, "/academias", AgoraUtc);
+            }
+        }
+        return new AcademiaCobrancaPreviaDto(a.AcademiaId, a.Nome, a.Categoria, a.Saldo, valor, daAcademia, dosClubes, naoPago,
+            string.Join(" + ", donos), false);
+    }
+
+    private async Task CobrarManutencaoDaAcademiaAsync(Academia a, AcademiaConcessao c, int temporada, CancellationToken ct)
+    {
+        if (await _db.AcademiaCobrancas.AnyAsync(x => x.AcademiaId == a.AcademiaId && x.Tipo == TipoManutencao && x.Temporada == temporada, ct))
+            return;
+        await ManutencaoDaAcademiaAsync(a, c, temporada, simular: false, ct);
+    }
+
+    private async Task<List<AcademiaCobrancaPreviaDto>> ManutencaoAsync(int temporada, bool simular, CancellationToken ct)
+    {
+        var academias = await _db.Academias.OrderByDescending(a => a.Categoria).ThenBy(a => a.Nome).ToListAsync(ct);
+        var cobradas = await _db.AcademiaCobrancas.Where(x => x.Tipo == TipoManutencao && x.Temporada == temporada)
+            .Select(x => x.AcademiaId).ToListAsync(ct);
+        var linhas = new List<AcademiaCobrancaPreviaDto>();
+        foreach (var a in academias)
+        {
+            var c = await AcademiaReceitas.ConcessaoAtivaAsync(_db, a.AcademiaId, temporada, ct);
+            if (c is null) continue;
+            if (cobradas.Contains(a.AcademiaId))
+            {
+                var feita = await _db.AcademiaCobrancas.AsNoTracking().FirstAsync(x => x.AcademiaId == a.AcademiaId && x.Tipo == TipoManutencao && x.Temporada == temporada, ct);
+                linhas.Add(new AcademiaCobrancaPreviaDto(a.AcademiaId, a.Nome, a.Categoria, a.Saldo, feita.Valor, feita.PagoPelaAcademia,
+                    feita.PagoPelosClubes, feita.ValorNaoPago, null, true));
+                continue;
+            }
+            linhas.Add(await ManutencaoDaAcademiaAsync(a, c, temporada, simular, ct));
+        }
+        return linhas;
+    }
+
+    public async Task<IReadOnlyList<AcademiaCobrancaPreviaDto>> PreviaManutencaoAsync(int temporada, CancellationToken ct)
+    {
+        var r = await ManutencaoAsync(temporada, simular: true, ct);
+        _db.ChangeTracker.Clear();
+        return r;
+    }
+
+    public Task<int> CobrarManutencaoAsync(int temporada, CancellationToken ct) =>
+        EmTransacaoAsync(async () => (await ManutencaoAsync(temporada, simular: false, ct)).Count(l => !l.JaCobrada), ct);
+
+    private async Task<List<AcademiaCobrancaPreviaDto>> ImpostoAsync(int temporada, bool aplicar, CancellationToken ct)
+    {
+        var academias = await _db.Academias.OrderByDescending(a => a.Categoria).ThenBy(a => a.Nome).ToListAsync(ct);
+        var feitas = await _db.AcademiaCobrancas.AsNoTracking().Where(x => x.Tipo == TipoImposto && x.Temporada == temporada)
+            .ToDictionaryAsync(x => x.AcademiaId, ct);
+        var linhas = new List<AcademiaCobrancaPreviaDto>();
+        foreach (var a in academias)
+        {
+            var pct = AcademiasRegras.Da(a.Categoria).Imposto;
+            if (feitas.TryGetValue(a.AcademiaId, out var feita))
+            {
+                linhas.Add(new AcademiaCobrancaPreviaDto(a.AcademiaId, a.Nome, a.Categoria, a.Saldo, feita.Valor, feita.Valor, 0, 0, null, true));
+                continue;
+            }
+            var imposto = decimal.Round(Math.Max(0m, a.Saldo) * pct, 2, MidpointRounding.AwayFromZero);
+            linhas.Add(new AcademiaCobrancaPreviaDto(a.AcademiaId, a.Nome, a.Categoria, a.Saldo, imposto, imposto, 0, 0, null, false));
+            if (!aplicar) continue;
+            AcademiaReceitas.Movimentar(_db, a, -imposto, AcademiaReceitas.OrigemImposto,
+                $"Imposto da virada {temporada}: {pct:P0} sobre o saldo parado de {Mi(a.Saldo)}".Replace(" %", "%"), AgoraUtc, temporada);
+            _db.AcademiaCobrancas.Add(new AcademiaCobranca
+            {
+                CobrancaId = Guid.NewGuid(), AcademiaId = a.AcademiaId, Temporada = temporada, Tipo = TipoImposto, Valor = imposto,
+                PagoPelaAcademia = imposto, CobradaEm = AgoraUtc
+            });
+        }
+        return linhas;
+    }
+
+    public async Task<IReadOnlyList<AcademiaCobrancaPreviaDto>> PreviaImpostoAsync(int temporada, CancellationToken ct)
+    {
+        var r = await ImpostoAsync(temporada, aplicar: false, ct);
+        _db.ChangeTracker.Clear();
+        return r;
+    }
+
+    public Task<int> CobrarImpostoAsync(int temporada, CancellationToken ct) =>
+        EmTransacaoAsync(async () => (await ImpostoAsync(temporada, aplicar: true, ct)).Count(l => !l.JaCobrada && l.Valor > 0), ct);
+
+    private IQueryable<AcademiaVinculo> PassaramDaIdade() =>
+        _db.AcademiaVinculos.Where(v => v.SaidaEm == null && v.Jogador.Age != null
+            && (v.Complemento ? v.Jogador.Age > AcademiasRegras.IdadeMaximaComplemento : v.Jogador.Age > AcademiasRegras.IdadeMaxima));
+
+    public async Task<IReadOnlyList<AcademiaSaidaPorIdadeDto>> SaidasPorIdadeAsync(CancellationToken ct) =>
+        await PassaramDaIdade().AsNoTracking()
+            .OrderBy(v => v.Academia.Nome).ThenBy(v => v.Jogador.Name)
+            .Select(v => new AcademiaSaidaPorIdadeDto(v.VinculoId, v.Academia.Nome, v.Jogador.Name, v.Jogador.Age, v.Complemento))
+            .ToListAsync(ct);
+
+    public async Task<int> TirarPorIdadeAsync(CancellationToken ct)
+    {
+        var vinculos = await PassaramDaIdade().ToListAsync(ct);
+        foreach (var v in vinculos)
+        {
+            v.SaidaEm = AgoraUtc;
+            v.MotivoSaida = "IDADE";
+        }
+        await _db.SaveChangesAsync(ct);
+        return vinculos.Count;
+    }
+}

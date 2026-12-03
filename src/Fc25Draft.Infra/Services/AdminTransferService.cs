@@ -250,6 +250,9 @@ public partial class AdminTransferService
             ExtratoCaixa.Lancar(_dbContext, fromTeam.TeamId, normalizedAmount, ExtratoCaixa.VendaAdmin, descricaoVenda, now);
 
             foreach (var player in players) player.CurrentTeamId = toTeamId;
+            await AcademiaReceitas.PrimeiraTransferenciaAsync(_dbContext,
+                players.Select(p => new AcademiaReceitas.Movimento(p, fromTeam, toTeam)).ToList(),
+                normalizedAmount, toTeam.TeamId, now, ctoken).ConfigureAwait(false);
             foreach (var player in players)
                 await ClausulasDeRevenda.PagarAsync(_dbContext, player.PlayerId, player.Name, fromTeam,
                     normalizedAmount / players.Count, "venda pela organização", now, ctoken).ConfigureAwait(false);
@@ -467,6 +470,13 @@ public partial class AdminTransferService
                 teamB.Budget = decimal.Round(teamB.Budget - abs, 2, MidpointRounding.AwayFromZero);
                 teamA.Budget = decimal.Round(teamA.Budget + abs, 2, MidpointRounding.AwayFromZero);
             }
+            // Troca pela organização: quem recebe atleta saído de academia paga os 10% da 1ª transferência.
+            await AcademiaReceitas.PrimeiraTransferenciaAsync(_dbContext,
+                aEntities.Select(p => new AcademiaReceitas.Movimento(p, teamA, teamB))
+                    .Concat(bEntities.Select(p => new AcademiaReceitas.Movimento(p, teamB, teamA))).ToList(),
+                Math.Abs(normalizedCashAdjust), normalizedCashAdjust > 0m ? teamA.TeamId : normalizedCashAdjust < 0m ? teamB.TeamId : null,
+                now, ctoken).ConfigureAwait(false);
+
             if (normalizedCashAdjust != 0m)
             {
                 var descricaoTroca = $"Troca (pela organização) entre {teamA.TeamName} e {teamB.TeamName}";
