@@ -764,7 +764,11 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.HasIndex("Tipo", "PlayerId")
                         .IsUnique()
-                        .HasFilter("\"PlayerId\" IS NOT NULL");
+                        .HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" <> 'SELECAO'");
+
+                    b.HasIndex("Tipo", "PlayerId", "Temporada")
+                        .IsUnique()
+                        .HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" = 'SELECAO'");
 
                     b.ToTable("AcademiaReputacoes", (string)null);
                 });

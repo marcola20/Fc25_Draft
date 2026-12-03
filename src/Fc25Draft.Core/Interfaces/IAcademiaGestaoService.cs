@@ -38,7 +38,19 @@ public interface IAcademiaGestaoService
 
     Task<AcademiaPremiacaoPreviaDto> PreviaPremiacaoAsync(int temporada, CancellationToken ct);
 
-    /// <summary>2 mi no caixa da campeã, PR de campeã (+10) e vice (+5) e o scout extra da campeã na temporada seguinte. Uma vez.</summary>
+    /// <summary>Seleção da temporada da Liga de Base (calculada das notas; liga precisa estar encerrada para valer).</summary>
+    Task<AcademiaSelecaoBaseDto> SelecaoDaBaseAsync(int temporada, CancellationToken ct);
+
+    /// <summary>A da última Liga de Base encerrada (página pública). Nula se nenhuma acabou.</summary>
+    Task<AcademiaSelecaoBaseDto?> UltimaSelecaoDaBaseAsync(CancellationToken ct);
+
+    /// <summary>+5 PR por atleta de academia na seleção (uma vez por atleta e temporada). Também roda na premiação.</summary>
+    Task<string> DarPrDaSelecaoAsync(int temporada, CancellationToken ct);
+
+    /// <summary>
+    /// 2 mi no caixa da campeã, PR de campeã (+10) e vice (+5), PR da seleção da temporada (+5 por atleta) e o scout
+    /// extra da campeã na temporada seguinte. Uma vez.
+    /// </summary>
     Task<string> PagarPremiacaoAsync(int temporada, CancellationToken ct);
 
     /// <summary>Perdoa a manutenção em aberto da academia (Art. 63, decisão da CBFV).</summary>

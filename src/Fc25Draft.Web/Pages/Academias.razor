@@ -146,6 +146,23 @@
             </div>
         }
 
+        @* Seleção da temporada da Liga de Base (a última que acabou) *@
+        @if (_selecao is { Jogadores.Count: > 0 } sel)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-medium d-flex align-items-center gap-2 flex-wrap">
+                    <Icone Nome="star" Tamanho="16" /> Seleção da Liga de Base @sel.Temporada@(sel.Formacao is null ? "" : $" · {sel.Formacao}")
+                </div>
+                <div class="card-body small">
+                    <p class="text-muted mb-2">
+                        Média das notas de quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas, pela mesma regra da seleção da rodada.
+                        Cada atleta de academia na seleção dá +5 PR ao administrador.
+                    </p>
+                    <SelecaoDaBaseTabela Selecao="sel" />
+                </div>
+            </div>
+        }
+
         @* Gestão do clube: dívidas, scout e indicações *@
         @if (_gestao is { } g)
         {
@@ -404,6 +421,8 @@
         return f;
     }
 
+    private AcademiaSelecaoBaseDto? _selecao;
+
     protected override void OnInitialized()
     {
         LayoutState.SetPage(NavigationService.GetPageDefinition("/academias"));
@@ -425,6 +444,7 @@
             _academias = await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None);
             _painel = await AcademiaSvc.PainelDoClubeAsync(token, CancellationToken.None);
             _gestao = await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None);
+            _selecao = await GestaoSvc.UltimaSelecaoDaBaseAsync(CancellationToken.None);
             _departamentos.Clear();
             foreach (var a in _academias.Where(a => a.SouDono))
                 if (await DevSvc.DepartamentosAsync(a.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None) is { } deps)

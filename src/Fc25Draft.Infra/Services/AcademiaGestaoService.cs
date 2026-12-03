@@ -353,10 +353,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
 
     private async Task<Resultado> ResultadoDaBaseAsync(int temporada, CancellationToken ct)
     {
-        var liga = await _db.Ligas.AsNoTracking()
-            .Where(l => l.Divisao == Divisao.Base && l.Temporada == temporada && l.Tipo == TipoCompetition.Liga)
-            .OrderByDescending(l => l.CriadoEm)
-            .FirstOrDefaultAsync(ct);
+        var liga = await LigaDeBaseAsync(temporada, ct);
         if (liga is null) return new Resultado(null, $"Não há Liga de Base em {temporada}.", null, null, null, null);
 
         var tabela = await _db.LigaClassificacoes.AsNoTracking().Where(c => c.LigaId == liga.LigaId)
@@ -419,6 +416,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
                 Avisar(c, $"A academia {vice.Nome} foi vice-campeã da Liga de Base {temporada}.", agora);
             }
 
+            partes.Add(await PrDaSelecaoAsync(temporada, r.Liga!, agora, ct));
             var resumo = Curto($"Campeã: {r.Campea}; vice: {r.Vice ?? "—"}. " + string.Join("; ", partes) + ".", 400);
             _db.AcademiaPremiacoes.Add(new AcademiaPremiacao
             {
@@ -443,6 +441,120 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         });
         var admin = await _db.Teams.Where(t => t.TeamId == c.AdministradorId).Select(t => t.TeamName).FirstAsync(ct);
         return $"+{regra.Pontos} PR ao {admin}";
+    }
+
+    // ── Seleção da temporada da Liga de Base (PR +5, Art. 16) ─────────────────────
+
+    private sealed record Selecionado(int PlayerId, string Nome, SelecaoDaRodada.Setor Linha, int PositionId, Guid TimeId, string Time, int Jogos, decimal Media);
+
+    /// <summary>
+    /// A mesma regra da seleção da rodada (<see cref="SelecaoDaRodada.Montar"/>), com a média da temporada no lugar da nota:
+    /// entra quem jogou 5+ partidas encerradas; a posição é a que ele mais fez nos jogos (sem registro, a do cadastro).
+    /// </summary>
+    private async Task<(string? Problema, string? Formacao, List<Selecionado> Lista)> MontarSelecaoAsync(Liga liga, CancellationToken ct)
+    {
+        var notas = await _db.LigaNotasJogadores.AsNoTracking()
+            .Where(n => n.Partida.Rodada.LigaId == liga.LigaId && n.Partida.Status == PartidaStatus.Encerrada)
+            .Select(n => new { n.PartidaId, n.JogadorId, n.Jogador.Name, n.Jogador.PositionId, n.TimeId, Time = n.Time.TeamName, n.Nota })
+            .ToListAsync(ct);
+        var partidas = notas.Select(n => n.PartidaId).Distinct().ToList();
+        var jogadas = (await _db.LigaEstatisticasJogadores.AsNoTracking()
+                .Where(x => partidas.Contains(x.PartidaId) && x.JogadorId != null)
+                .Select(x => new { x.PartidaId, JogadorId = x.JogadorId!.Value, x.Posicao, x.Ordem })
+                .ToListAsync(ct))
+            .GroupBy(x => (x.PartidaId, x.JogadorId))
+            .ToDictionary(g => g.Key, g => SelecaoDaRodada.PosicaoDoPes(g.OrderBy(x => x.Ordem).First().Posicao));
+
+        var medias = notas
+            .GroupBy(n => n.JogadorId)
+            .Select(g =>
+            {
+                var jogos = g.Select(n => n.PartidaId).Distinct().Count();
+                var posicao = g.Select(n => jogadas.GetValueOrDefault((n.PartidaId, n.JogadorId)) ?? n.PositionId)
+                    .GroupBy(p => p).OrderByDescending(x => x.Count()).ThenBy(x => x.Key).First().Key;
+                var time = g.GroupBy(n => (n.TimeId, n.Time)).OrderByDescending(x => x.Count()).First().Key;
+                return new Selecionado(g.Key, g.First().Name, default, posicao, time.TimeId, time.Time, jogos,
+                    decimal.Round(g.Average(n => n.Nota), 2, MidpointRounding.AwayFromZero));
+            })
+            .Where(x => x.Jogos >= AcademiasDesenvolvimento.JogosMinimos)
+            .ToList();
+        if (medias.Count == 0)
+            return ($"Ninguém jogou {AcademiasDesenvolvimento.JogosMinimos}+ partidas com nota na {liga.Nome}.", null, []);
+
+        var escolhidos = SelecaoDaRodada.Montar(medias.Select(m => new NotaDoJogo(m.PlayerId, m.Nome, m.PositionId, m.TimeId, m.Time, m.Media, false)));
+        var porId = medias.ToDictionary(m => m.PlayerId);
+        var lista = escolhidos.Select(e => porId[e.Jogador.JogadorId] with { Linha = e.Linha }).ToList();
+        return (null, SelecaoDaRodada.NomeDaFormacao(escolhidos.Select(e => e.Linha)), lista);
+    }
+
+    /// <summary>Academia de cada selecionado: a do time da base, se ele teve vínculo de atleta (não complemento) com ela.</summary>
+    private async Task<Dictionary<int, (Guid AcademiaId, string Nome)>> AcademiasDosSelecionadosAsync(List<Selecionado> lista, CancellationToken ct)
+    {
+        var ids = lista.Select(x => x.PlayerId).ToList();
+        var vinculos = await _db.AcademiaVinculos.AsNoTracking()
+            .Where(v => ids.Contains(v.PlayerId) && !v.Complemento)
+            .Select(v => new { v.PlayerId, v.AcademiaId, v.Academia.Nome, v.Academia.TimeBaseId, v.EntradaEm })
+            .ToListAsync(ct);
+        var r = new Dictionary<int, (Guid, string)>();
+        foreach (var s in lista)
+            if (vinculos.Where(v => v.PlayerId == s.PlayerId && v.TimeBaseId == s.TimeId).OrderByDescending(v => v.EntradaEm).FirstOrDefault() is { } v)
+                r[s.PlayerId] = (v.AcademiaId, v.Nome);
+        return r;
+    }
+
+    private async Task<Liga?> LigaDeBaseAsync(int temporada, CancellationToken ct) =>
+        await _db.Ligas.AsNoTracking()
+            .Where(l => l.Divisao == Divisao.Base && l.Temporada == temporada && l.Tipo == TipoCompetition.Liga)
+            .OrderByDescending(l => l.CriadoEm)
+            .FirstOrDefaultAsync(ct);
+
+    public async Task<AcademiaSelecaoBaseDto> SelecaoDaBaseAsync(int temporada, CancellationToken ct)
+    {
+        var liga = await LigaDeBaseAsync(temporada, ct);
+        if (liga is null) return new AcademiaSelecaoBaseDto(temporada, null, $"Não há Liga de Base em {temporada}.", null, []);
+        var (problema, formacao, lista) = await MontarSelecaoAsync(liga, ct);
+        if (liga.Status != LigaStatus.Encerrada) problema ??= $"A {liga.Nome} ainda não acabou: a seleção abaixo é parcial.";
+        var academias = await AcademiasDosSelecionadosAsync(lista, ct);
+        var ids = lista.Select(x => x.PlayerId).ToList();
+        var comPr = (await _db.AcademiaReputacoes.AsNoTracking()
+            .Where(r => r.Tipo == AcademiasDesenvolvimento.ReputacaoSelecao && r.Temporada == temporada && r.PlayerId != null && ids.Contains(r.PlayerId!.Value))
+            .Select(r => r.PlayerId!.Value).ToListAsync(ct)).ToHashSet();
+        var posicoes = await _db.Positions.AsNoTracking().ToDictionaryAsync(p => (int)p.PositionId, p => p.Name, ct);
+        return new AcademiaSelecaoBaseDto(temporada, liga.Nome, problema, formacao, lista.Select(x => new AcademiaSelecionadoDto(
+            x.PlayerId, x.Nome, x.Linha.ToString(), posicoes.GetValueOrDefault(x.PositionId), x.Time,
+            academias.TryGetValue(x.PlayerId, out var a) ? a.Nome : null, x.Jogos, x.Media, academias.ContainsKey(x.PlayerId),
+            comPr.Contains(x.PlayerId))).ToList());
+    }
+
+    public async Task<AcademiaSelecaoBaseDto?> UltimaSelecaoDaBaseAsync(CancellationToken ct)
+    {
+        var temporada = await _db.Ligas.AsNoTracking()
+            .Where(l => l.Divisao == Divisao.Base && l.Tipo == TipoCompetition.Liga && l.Status == LigaStatus.Encerrada && l.Temporada != null)
+            .OrderByDescending(l => l.Temporada).Select(l => l.Temporada).FirstOrDefaultAsync(ct);
+        return temporada is int t ? await SelecaoDaBaseAsync(t, ct) : null;
+    }
+
+    public Task<string> DarPrDaSelecaoAsync(int temporada, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var liga = await LigaDeBaseAsync(temporada, ct) ?? throw new InvalidOperationException($"Não há Liga de Base em {temporada}.");
+            if (liga.Status != LigaStatus.Encerrada) throw new InvalidOperationException($"A {liga.Nome} ainda não acabou.");
+            return await PrDaSelecaoAsync(temporada, liga, AgoraUtc, ct);
+        }, ct);
+
+    /// <summary>Dá o PR que falta (uma vez por atleta e temporada). Não salva.</summary>
+    private async Task<string> PrDaSelecaoAsync(int temporada, Liga liga, DateTime agora, CancellationToken ct)
+    {
+        var (problema, formacao, lista) = await MontarSelecaoAsync(liga, ct);
+        if (problema is not null) return "sem seleção da temporada (" + problema.TrimEnd('.') + ")";
+        var academias = await AcademiasDosSelecionadosAsync(lista, ct);
+        var antes = _db.AcademiaReputacoes.Local.Count;
+        foreach (var s in lista)
+            if (academias.TryGetValue(s.PlayerId, out var a))
+                await AcademiaReputacoes.MarcoAsync(_db, AcademiasDesenvolvimento.ReputacaoSelecao, s.PlayerId, a.AcademiaId, temporada,
+                    $"{s.Nome} na seleção da Liga de Base {temporada} ({a.Nome})", agora, ct);
+        var dados = _db.AcademiaReputacoes.Local.Count - antes;
+        return $"seleção da temporada ({formacao}): {academias.Count} de {lista.Count} são de academia, {dados} PR de +5 dado(s) agora";
     }
 
     // ── Dívidas (Art. 21 e 63) ─────────────────────────────────────────────────

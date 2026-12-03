@@ -269,7 +269,7 @@ public static class AcademiasDesenvolvimento
     [
         new(ReputacaoSerieA, "Atleta promovido à Série A", 10, true),
         new(ReputacaoSerieB, "Atleta promovido à Série B", 6, true),
-        new(ReputacaoSelecao, "Atleta na seleção da temporada", 5, true),
+        new(ReputacaoSelecao, "Atleta na seleção da temporada da Liga de Base", 5, true),
         new(ReputacaoOverall80, "Atleta atinge overall 80 pela 1ª vez", 5, true),
         new(ReputacaoOverall85, "Atleta atinge overall 85 pela 1ª vez", 10, true),
         new(ReputacaoNegociado, "Atleta negociado por mais de 8 mi", 5, true),
@@ -279,4 +279,10 @@ public static class AcademiasDesenvolvimento
     ];
 
     public static ReputacaoRegra RegraReputacao(string tipo) => Reputacao.First(r => r.Tipo == tipo);
+
+    /// <summary>
+    /// A seleção da temporada é "o mesmo fato" só dentro da temporada (Art. 16): o atleta pode entrar de novo no ano seguinte.
+    /// Os outros marcos de atleta valem uma vez na vida.
+    /// </summary>
+    public static bool ReputacaoPorTemporada(string tipo) => tipo == ReputacaoSelecao;
 }

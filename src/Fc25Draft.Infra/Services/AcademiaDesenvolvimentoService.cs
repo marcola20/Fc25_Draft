@@ -657,8 +657,9 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 if (playerId is not int pid) throw new InvalidOperationException("Escolha o atleta.");
                 var nome = await _db.Players.Where(p => p.PlayerId == pid).Select(p => p.Name).FirstOrDefaultAsync(ct)
                     ?? throw new KeyNotFoundException("Jogador não encontrado.");
-                if (await _db.AcademiaReputacoes.AnyAsync(r => r.Tipo == tipo && r.PlayerId == pid, ct))
-                    throw new InvalidOperationException($"{nome} já deu PR por \"{regra.Nome}\".");
+                var porTemporada = AcademiasDesenvolvimento.ReputacaoPorTemporada(tipo);
+                if (await _db.AcademiaReputacoes.AnyAsync(r => r.Tipo == tipo && r.PlayerId == pid && (!porTemporada || r.Temporada == temporada), ct))
+                    throw new InvalidOperationException($"{nome} já deu PR por \"{regra.Nome}\"" + (porTemporada ? $" em {temporada}." : "."));
                 await AcademiaReputacoes.MarcoAsync(_db, tipo, pid, academiaId, temporada,
                     string.IsNullOrWhiteSpace(descricao) ? $"{regra.Nome}: {nome}" : descricao.Trim(), agora, ct);
                 return;

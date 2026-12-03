@@ -12,12 +12,13 @@ namespace Fc25Draft.Infra.Services;
 /// </summary>
 public static class AcademiaReputacoes
 {
-    /// <summary>Marco de atleta: uma vez por atleta e tipo.</summary>
+    /// <summary>Marco de atleta: uma vez por atleta e tipo (a seleção da temporada, uma vez por atleta e temporada).</summary>
     internal static async Task MarcoAsync(DraftDbContext db, string tipo, int playerId, Guid academiaId, int temporada, string descricao,
         DateTime agoraUtc, CancellationToken ct)
     {
-        if (db.AcademiaReputacoes.Local.Any(r => r.Tipo == tipo && r.PlayerId == playerId)) return;
-        if (await db.AcademiaReputacoes.AnyAsync(r => r.Tipo == tipo && r.PlayerId == playerId, ct)) return;
+        var porTemporada = AcademiasDesenvolvimento.ReputacaoPorTemporada(tipo);
+        if (db.AcademiaReputacoes.Local.Any(r => r.Tipo == tipo && r.PlayerId == playerId && (!porTemporada || r.Temporada == temporada))) return;
+        if (await db.AcademiaReputacoes.AnyAsync(r => r.Tipo == tipo && r.PlayerId == playerId && (!porTemporada || r.Temporada == temporada), ct)) return;
         var concessao = await AcademiaReceitas.ConcessaoAtivaAsync(db, academiaId, temporada, ct);
         if (concessao is null) return;
 

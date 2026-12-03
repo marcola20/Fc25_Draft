@@ -1,0 +1,38 @@
+@* Seleção da temporada da Liga de Base: os 11 pela média, linha por linha (goleiro, defesa, meio, ataque). *@
+@using Fc25Draft.Core.DTOs
+
+@if (Selecao.Jogadores.Count > 0)
+{
+    <div class="table-responsive">
+        <table class="table table-sm align-middle small mb-1">
+            <thead>
+                <tr><th>Linha</th><th>Jogador</th><th>Time</th><th class="text-end">Jogos</th><th class="text-end">Média</th>@if (MostrarPr) { <th>PR</th> }</tr>
+            </thead>
+            <tbody>
+                @foreach (var j in Selecao.Jogadores)
+                {
+                    <tr>
+                        <td class="text-muted">@j.Linha</td>
+                        <td><strong>@j.Nome</strong> <span class="text-muted">@j.Posicao</span></td>
+                        <td>@j.Time@if (j.DaAcademia) { <span class="badge bg-info-subtle text-info-emphasis ms-1">academia</span> }</td>
+                        <td class="text-end">@j.Jogos</td>
+                        <td class="text-end">@j.Media.ToString("0.00")</td>
+                        @if (MostrarPr)
+                        {
+                            <td>
+                                @if (!j.DaAcademia) { <span class="text-muted">—</span> }
+                                else if (j.PrDado) { <span class="badge bg-success">+5 dado</span> }
+                                else { <span class="badge bg-secondary">+5 a dar</span> }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public AcademiaSelecaoBaseDto Selecao { get; set; } = default!;
+    [Parameter] public bool MostrarPr { get; set; }
+}

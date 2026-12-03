@@ -81,3 +81,26 @@ public record AcademiaPremiacaoPreviaDto(
     decimal Premio,
     DateTime? PagaEm,
     string? Resumo);
+
+/// <summary>Um jogador da seleção da temporada da Liga de Base.</summary>
+public record AcademiaSelecionadoDto(
+    int PlayerId,
+    string Nome,
+    /// <summary>"Goleiro", "Defesa", "Meio" ou "Ataque" (a linha da vaga).</summary>
+    string Linha,
+    string? Posicao,
+    string Time,
+    string? Academia,
+    int Jogos,
+    decimal Media,
+    /// <summary>Atleta da academia do time (complemento não dá PR).</summary>
+    bool DaAcademia,
+    bool PrDado);
+
+/// <summary>Seleção da temporada da Liga de Base: a formação que mais soma, pela média de quem jogou 5+ partidas.</summary>
+public record AcademiaSelecaoBaseDto(
+    int Temporada,
+    string? Liga,
+    string? Problema,
+    string? Formacao,
+    IReadOnlyList<AcademiaSelecionadoDto> Jogadores);

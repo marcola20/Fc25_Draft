@@ -22,11 +22,11 @@
         }
         else
         {
-            @* 1. Premiação da Liga de Base *@
-            <h3 class="h6">1. Premiação da Liga de Base @Temporada</h3>
+            @* 1. Premiação e seleção da Liga de Base *@
+            <h3 class="h6">1. Premiação e seleção da Liga de Base @Temporada</h3>
             <p class="small text-muted mb-1">
                 Campeã: @Dinheiro.Curto(_premiacao!.Premio) no caixa da academia, +10 PR ao administrador e 1 relatório de scout extra em @(Temporada + 1).
-                Vice: +5 PR. Rode antes do imposto (o prêmio entra no saldo da virada). Uma vez por temporada.
+                Vice: +5 PR. Seleção da temporada: +5 PR por atleta de academia. Rode antes do imposto (o prêmio entra no saldo da virada). Uma vez por temporada.
             </p>
             @if (_premiacao.PagaEm is not null)
             {
@@ -42,8 +42,22 @@
                     }
                     @if (_premiacao.Problema is not null) { <span class="text-danger d-block">@_premiacao.Problema</span> }
                 </p>
-                <button class="btn btn-sm btn-success mb-4" @onclick="PagarPremiacaoAsync" disabled="@(_carregando || _premiacao.Problema is not null)">Pagar a premiação de @Temporada</button>
+                <button class="btn btn-sm btn-success mb-3" @onclick="PagarPremiacaoAsync" disabled="@(_carregando || _premiacao.Problema is not null)">Pagar a premiação de @Temporada</button>
             }
+            @if (_selecao is not null)
+            {
+                <p class="small mb-1">
+                    <strong>Seleção da temporada</strong>@(_selecao.Formacao is null ? "" : $" ({_selecao.Formacao})")
+                    <span class="text-muted">— média das notas de quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas, mesma regra da seleção da rodada.</span>
+                    @if (_selecao.Problema is not null) { <span class="text-danger d-block">@_selecao.Problema</span> }
+                </p>
+                <SelecaoDaBaseTabela Selecao="_selecao" MostrarPr="true" />
+                @if (_premiacao.PagaEm is not null && _selecao.Jogadores.Any(j => j.DaAcademia && !j.PrDado))
+                {
+                    <button class="btn btn-sm btn-outline-success mb-3" @onclick="DarPrDaSelecaoAsync" disabled="@_carregando">Dar o PR da seleção que falta</button>
+                }
+            }
+            <div class="mb-4"></div>
 
             @* 2. Imposto *@
             <h3 class="h6">2. Imposto sobre o saldo parado (fim de @Temporada)</h3>
@@ -130,6 +144,7 @@
     private IReadOnlyList<AcademiaCobrancaPreviaDto>? _manutencao;
     private IReadOnlyList<AcademiaSaidaPorIdadeDto>? _idade;
     private AcademiaPremiacaoPreviaDto? _premiacao;
+    private AcademiaSelecaoBaseDto? _selecao;
     private bool _carregando;
     private string? _erro, _ok;
     private int _temporadaCarregada;
@@ -147,6 +162,7 @@
         try
         {
             _premiacao = await GestaoSvc.PreviaPremiacaoAsync(Temporada, CancellationToken.None);
+            _selecao = await GestaoSvc.SelecaoDaBaseAsync(Temporada, CancellationToken.None);
             _imposto = await AcademiaSvc.PreviaImpostoAsync(Temporada, CancellationToken.None);
             _idade = await AcademiaSvc.SaidasPorIdadeAsync(CancellationToken.None);
             _manutencao = await AcademiaSvc.PreviaManutencaoAsync(Temporada + 1, CancellationToken.None);
@@ -160,6 +176,9 @@
         if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Pagar a premiação da Liga de Base {Temporada} ({_premiacao!.Campea} campeã)? Não dá para desfazer.")) return;
         await Executar(async () => _ok = await GestaoSvc.PagarPremiacaoAsync(Temporada, CancellationToken.None));
     }
+
+    private async Task DarPrDaSelecaoAsync() =>
+        await Executar(async () => _ok = await GestaoSvc.DarPrDaSelecaoAsync(Temporada, CancellationToken.None));
 
     private async Task CobrarImpostoAsync()
     {
