@@ -51,6 +51,9 @@ public interface IResultadoPesService
     /// </summary>
     Task<PendenteDetalhesDto> DetalhesDoPendenteAsync(Guid pendenteId, CancellationToken ct);
 
+    /// <summary>Pênaltis perdidos/defendidos no tempo de jogo, anotados à mão no pendente (0 tira a anotação).</summary>
+    Task AnotarPenaltisAsync(Guid pendenteId, string lado, string jogador, int perdidos, int defendidos, CancellationToken ct);
+
     /// <summary>
     /// Tira as notas dos JSONs já importados e grava por jogador. Com <paramref name="somenteSemNotas"/>,
     /// só as partidas que ainda não têm nenhuma nota gravada. Retorna quantas notas foram gravadas.

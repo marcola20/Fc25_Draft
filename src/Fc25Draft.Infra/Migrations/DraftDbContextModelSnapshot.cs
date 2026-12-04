@@ -2967,6 +2967,12 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<int?>("PassesCertos")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("PenaltisDefendidos")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("PenaltisPerdidos")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Posicao")
                         .HasMaxLength(5)
                         .HasColumnType("character varying(5)");

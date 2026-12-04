@@ -67,6 +67,10 @@ public class LigaEstatisticaJogador
     public int? ChutesSofridosAGol { get; set; }
     public int? Defesas { get; set; }
 
+    // Anotados à mão em /admin/resultados-pendentes (o PES não mostra). Só pênalti no tempo de jogo, não a disputa.
+    public int? PenaltisPerdidos { get; set; }
+    public int? PenaltisDefendidos { get; set; }
+
     public LigaPartida Partida { get; set; } = null!;
     public Player? Jogador { get; set; }
     public Team Time { get; set; } = null!;

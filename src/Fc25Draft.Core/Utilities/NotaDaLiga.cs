@@ -72,6 +72,10 @@ public sealed record PesosDaNotaDaLiga
     public decimal SemSofrerGolAtaque { get; init; } = 0.1m;
     public int MinutosParaSemSofrerGol { get; init; } = 60;
 
+    /// <summary>Pênalti no tempo de jogo (anotado à mão): quem perdeu e o goleiro que defendeu.</summary>
+    public decimal PenaltiPerdido { get; init; } = -1.0m;
+    public decimal PenaltiDefendido { get; init; } = 1.0m;
+
     public decimal Falta { get; init; } = -0.10m;
     public decimal Impedimento { get; init; } = -0.10m;
 
@@ -136,6 +140,8 @@ public static class NotaDaLiga
         SemSofrerGolDefensor = 0.3m,
         SemSofrerGolMeio = 0m,
         SemSofrerGolAtaque = 0m,
+        PenaltiPerdido = 0m,
+        PenaltiDefendido = 0m,
     };
 
     /// <summary>Os pesos de uma versão gravada; sem versão (ou desconhecida), os atuais.</summary>
@@ -283,6 +289,8 @@ public static class NotaDaLiga
                 parcelas.Add(new ParcelaNotaDaLiga(obsSofridos is null ? "sem sofrer gol" : $"sem sofrer gol ({obsSofridos})", bonus));
         }
 
+        Somar(j.PenaltisPerdidos, p.PenaltiPerdido, "pênalti perdido", "pênaltis perdidos");
+        Somar(j.PenaltisDefendidos, p.PenaltiDefendido, "pênalti defendido", "pênaltis defendidos");
         Somar(j.Faltas, p.Falta, "falta", "faltas");
         Somar(j.Impedimentos, p.Impedimento, "impedimento", "impedimentos");
         Somar(c.Amarelos, p.CartaoAmarelo, "cartão amarelo", "cartões amarelos");

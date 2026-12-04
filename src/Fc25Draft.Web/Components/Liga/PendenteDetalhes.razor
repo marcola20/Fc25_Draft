@@ -1,7 +1,10 @@
 @using Fc25Draft.Core.DTOs
+@using Fc25Draft.Core.Entities
+@using Fc25Draft.Core.Interfaces
+@using Fc25Draft.Core.Utilities
 
 @* O que um resultado segurado traz, antes de liberar: lances (como vieram do PES), números dos times, registros de
-   cada jogador com a nota da liga e os avisos do extrator. Só leitura: nada é gravado. *@
+   cada jogador com a nota da liga e os avisos do extrator. Só grava os pênaltis anotados à mão (OnAnotar). *@
 @if (Dados is not null)
 {
     var abas = Abas();
@@ -65,6 +68,63 @@
                 }
                 else
                 {
+                    @if (OnAnotar.HasDelegate)
+                    {
+                        var anotados = Todos().Where(x => (x.J.Numeros.PenaltisPerdidos ?? 0) + (x.J.Numeros.PenaltisDefendidos ?? 0) > 0).ToList();
+                        <div class="pendente-penaltis border rounded p-2 mb-2 small">
+                            <div class="fw-semibold">Pênaltis no tempo de jogo</div>
+                            <div class="text-muted mb-2">
+                                O PES não mostra: anote aqui antes de liberar. Perdido @NotaDaLiga.TextoParcela(NotaDaLiga.Pesos.PenaltiPerdido)
+                                para quem bateu, defendido @NotaDaLiga.TextoParcela(NotaDaLiga.Pesos.PenaltiDefendido) para o goleiro.
+                                A disputa de pênaltis não entra.
+                            </div>
+                            @if (anotados.Count > 0)
+                            {
+                                <ul class="list-unstyled mb-2">
+                                    @foreach (var a in anotados)
+                                    {
+                                        var item = a;
+                                        <li class="d-flex align-items-center gap-2">
+                                            <span class="@(item.Lado == "casa" ? "lado-casa" : "lado-fora") fw-semibold">@item.J.Nome</span>
+                                            <span>@Resumo(item.J.Numeros)</span>
+                                            <button type="button" class="btn btn-link btn-sm p-0 text-danger" disabled="@Ocupado"
+                                                    @onclick="() => Anotar(item.Lado, item.J.Numeros.NomePes, 0, 0)">tirar</button>
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                            <div class="d-flex flex-wrap align-items-end gap-2">
+                                <div>
+                                    <label class="form-label mb-0">Jogador</label>
+                                    <select class="form-select form-select-sm" value="@_escolhido" @onchange="Escolher">
+                                        <option value="">Escolha…</option>
+                                        <optgroup label="@Dados.Casa">
+                                            @foreach (var j in Dados.Jogadores.Casa)
+                                            {
+                                                <option value="@Chave("casa", j)">@j.Nome (@j.Numeros.Posicao)</option>
+                                            }
+                                        </optgroup>
+                                        <optgroup label="@Dados.Fora">
+                                            @foreach (var j in Dados.Jogadores.Fora)
+                                            {
+                                                <option value="@Chave("fora", j)">@j.Nome (@j.Numeros.Posicao)</option>
+                                            }
+                                        </optgroup>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="form-label mb-0">Perdidos</label>
+                                    <input type="number" min="0" max="5" class="form-control form-control-sm penaltis-numero" @bind="_perdidos" />
+                                </div>
+                                <div>
+                                    <label class="form-label mb-0">Defendidos</label>
+                                    <input type="number" min="0" max="5" class="form-control form-control-sm penaltis-numero" @bind="_defendidos" />
+                                </div>
+                                <button type="button" class="btn btn-sm btn-primary" disabled="@(Ocupado || string.IsNullOrEmpty(_escolhido))"
+                                        @onclick="Salvar">Salvar</button>
+                            </div>
+                        </div>
+                    }
                     <PartidaJogadores Dados="Dados.Jogadores" CasaNome="@Dados.Casa" ForaNome="@Dados.Fora" />
                 }
                 break;
@@ -82,6 +142,48 @@
 
 @code {
     [Parameter] public PendenteDetalhesDto? Dados { get; set; }
+
+    /// <summary>Grava a anotação de pênaltis; sem ele o bloco não aparece.</summary>
+    [Parameter] public EventCallback<AnotacaoDePenaltis> OnAnotar { get; set; }
+    [Parameter] public bool Ocupado { get; set; }
+
+    public sealed record AnotacaoDePenaltis(string Lado, string Jogador, int Perdidos, int Defendidos);
+
+    private string _escolhido = "";
+    private int _perdidos, _defendidos;
+
+    private IEnumerable<(string Lado, DesempenhoJogadorDto J)> Todos() =>
+        Dados!.Jogadores!.Casa.Select(j => ("casa", j)).Concat(Dados.Jogadores.Fora.Select(j => ("fora", j)));
+
+    private static string Chave(string lado, DesempenhoJogadorDto j) => $"{lado}|{j.Numeros.NomePes}";
+
+    private void Escolher(ChangeEventArgs e)
+    {
+        _escolhido = e.Value?.ToString() ?? "";
+        var atual = Todos().FirstOrDefault(x => Chave(x.Lado, x.J) == _escolhido).J;
+        _perdidos = atual?.Numeros.PenaltisPerdidos ?? 0;
+        // Goleiro escolhido sem nada anotado: o comum é anotar a defesa.
+        _defendidos = atual?.Numeros.PenaltisDefendidos ?? (atual?.Numeros.Posicao == "GO" && atual.Numeros.PenaltisPerdidos is null ? 1 : 0);
+        if (atual is not null && atual.Numeros.Posicao != "GO" && atual.Numeros.PenaltisPerdidos is null) _perdidos = 1;
+    }
+
+    private async Task Salvar()
+    {
+        var i = _escolhido.IndexOf('|');
+        if (i <= 0) return;
+        await Anotar(_escolhido[..i], _escolhido[(i + 1)..], _perdidos, _defendidos);
+        _escolhido = "";
+        _perdidos = _defendidos = 0;
+    }
+
+    private Task Anotar(string lado, string jogador, int perdidos, int defendidos) =>
+        OnAnotar.InvokeAsync(new AnotacaoDePenaltis(lado, jogador, Math.Clamp(perdidos, 0, 5), Math.Clamp(defendidos, 0, 5)));
+
+    private static string Resumo(LigaEstatisticaJogador n) => string.Join(" · ", new[]
+    {
+        n.PenaltisPerdidos is > 0 and var p ? $"{p} perdido{(p > 1 ? "s" : "")}" : null,
+        n.PenaltisDefendidos is > 0 and var d ? $"{d} defendido{(d > 1 ? "s" : "")}" : null,
+    }.Where(x => x is not null));
 
     private enum Aba { Lances, Numeros, Jogadores, Avisos }
     private Aba? _aba;

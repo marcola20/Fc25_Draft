@@ -85,7 +85,10 @@ public record ResultadoPesJogador(
     [property: JsonPropertyName("afastamentos")] double? Afastamentos,
     [property: JsonPropertyName("chutes_sofridos")] double? ChutesSofridos,
     [property: JsonPropertyName("chutes_sofridos_a_gol")] double? ChutesSofridosAGol,
-    [property: JsonPropertyName("defesas")] double? Defesas);
+    [property: JsonPropertyName("defesas")] double? Defesas,
+    // Não estão no registro do PES: o admin anota em /admin/resultados-pendentes (fica no JSON guardado).
+    [property: JsonPropertyName("penaltis_perdidos")] double? PenaltisPerdidos = null,
+    [property: JsonPropertyName("penaltis_defendidos")] double? PenaltisDefendidos = null);
 
 // ── Saída ────────────────────────────────────────────────────────────────────
 

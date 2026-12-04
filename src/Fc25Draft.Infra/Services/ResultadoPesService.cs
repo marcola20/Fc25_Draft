@@ -441,6 +441,15 @@ public partial class ResultadoPesService : IResultadoPesService
             .FirstAsync(p => p.PartidaId == partidaId, ct);
         var liga = partida.Rodada.Liga;
 
+        // Correção de jogo já liberado: os pênaltis anotados à mão no envio anterior continuam.
+        var jsonAnterior = await _db.LigaPartidaImportacoes.AsNoTracking()
+            .Where(x => x.PartidaId == partidaId).Select(x => x.Json).FirstOrDefaultAsync(ct);
+        if (jsonAnterior is not null && ManterPenaltisAnotados(jsonAnterior, jsonBruto) is { } comPenaltis)
+        {
+            jsonBruto = comPenaltis;
+            r = System.Text.Json.JsonSerializer.Deserialize<ResultadoPesRequest>(jsonBruto)!;
+        }
+
         var timeDoLado = new Dictionary<string, Team> { [Casa] = partida.TimeCasa, [Fora] = partida.TimeFora };
         var elenco = new Dictionary<string, List<NomesPes.Candidato>>
         {
@@ -869,6 +878,8 @@ public partial class ResultadoPesService : IResultadoPesService
                     ChutesSofridos = Inteiro(j.ChutesSofridos),
                     ChutesSofridosAGol = Inteiro(j.ChutesSofridosAGol),
                     Defesas = Inteiro(j.Defesas),
+                    PenaltisPerdidos = Inteiro(j.PenaltisPerdidos),
+                    PenaltisDefendidos = Inteiro(j.PenaltisDefendidos),
                 });
             }
         }

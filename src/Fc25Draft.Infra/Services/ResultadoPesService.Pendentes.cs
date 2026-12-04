@@ -38,6 +38,12 @@ public partial class ResultadoPesService
             : pendentes.FirstOrDefault(p => SemJogo(p) && MesmoVideo(p.Video, GravadoEm(p.Json), request));
 
         var agora = _time.GetUtcNow().UtcDateTime;
+        // Reenvio: os pênaltis anotados à mão no pendente continuam.
+        if (pendente is not null && ManterPenaltisAnotados(pendente.Json, jsonBruto) is { } comPenaltis)
+        {
+            jsonBruto = comPenaltis;
+            request = Ler(jsonBruto);
+        }
         if (pendente is null)
         {
             pendente = new ResultadoPesPendente { Id = Guid.NewGuid(), EnviadoEm = agora };
@@ -127,27 +133,13 @@ public partial class ResultadoPesService
         var json = p.Json;
         var r = Ler(json);
 
-        // Times do jogo achado na validação: a partida, ou o jogo do mata-mata que ainda não tem partida.
-        (Guid Casa, Guid Fora, Guid LigaId)? jogo = null;
-        if (p.PartidaId is Guid partidaId
-            && await _db.LigaPartidas.AsNoTracking().Where(x => x.PartidaId == partidaId)
-                .Select(x => new { x.TimeCasaId, x.TimeForaId, x.Rodada.LigaId }).FirstOrDefaultAsync(ct) is { } partida)
-            jogo = (partida.TimeCasaId, partida.TimeForaId, partida.LigaId);
-        else if (p.KnockoutJogoId is Guid koId
-                 && await _db.LigaKnockoutJogos.AsNoTracking().Where(k => k.KnockoutJogoId == koId)
-                     .Select(k => new { k.TimeCasaId, k.TimeForaId, k.LigaId }).FirstOrDefaultAsync(ct) is
-                     { TimeCasaId: Guid kc, TimeForaId: Guid kf } ko)
-            jogo = (kc, kf, ko.LigaId);
+        var jogo = await JogoDoPendenteAsync(p, ct);
 
         // Playoff de acesso simulado com o mando trocado: a importação inverte os lados; aqui também.
-        if (jogo is { } j0)
+        if (await MandoTrocadoAsync(jogo, r, ct))
         {
-            var nomeCasa = await _db.Teams.AsNoTracking().Where(t => t.TeamId == j0.Casa).Select(t => t.TeamName).FirstAsync(ct);
-            if (!NomesPes.MesmoTime(r.Casa?.Time, nomeCasa) && NomesPes.MesmoTime(r.Fora?.Time, nomeCasa))
-            {
-                json = InverterMando(json);
-                r = Ler(json);
-            }
+            json = InverterMando(json);
+            r = Ler(json);
         }
 
         var elenco = new Dictionary<string, List<NomesPes.Candidato>>
@@ -243,6 +235,29 @@ public partial class ResultadoPesService
     }
 
     // ── Apoio ─────────────────────────────────────────────────────────────────
+
+    /// <summary>Times do jogo achado na validação: a partida, ou o jogo do mata-mata que ainda não tem partida.</summary>
+    private async Task<(Guid Casa, Guid Fora, Guid LigaId)?> JogoDoPendenteAsync(ResultadoPesPendente p, CancellationToken ct)
+    {
+        if (p.PartidaId is Guid partidaId
+            && await _db.LigaPartidas.AsNoTracking().Where(x => x.PartidaId == partidaId)
+                .Select(x => new { x.TimeCasaId, x.TimeForaId, x.Rodada.LigaId }).FirstOrDefaultAsync(ct) is { } partida)
+            return (partida.TimeCasaId, partida.TimeForaId, partida.LigaId);
+        if (p.KnockoutJogoId is Guid koId
+            && await _db.LigaKnockoutJogos.AsNoTracking().Where(k => k.KnockoutJogoId == koId)
+                .Select(k => new { k.TimeCasaId, k.TimeForaId, k.LigaId }).FirstOrDefaultAsync(ct) is
+                { TimeCasaId: Guid kc, TimeForaId: Guid kf } ko)
+            return (kc, kf, ko.LigaId);
+        return null;
+    }
+
+    /// <summary>O JSON tem os lados trocados em relação ao jogo do site (playoff de acesso com o mando trocado)?</summary>
+    private async Task<bool> MandoTrocadoAsync((Guid Casa, Guid Fora, Guid LigaId)? jogo, ResultadoPesRequest r, CancellationToken ct)
+    {
+        if (jogo is not { } j) return false;
+        var nomeCasa = await _db.Teams.AsNoTracking().Where(t => t.TeamId == j.Casa).Select(t => t.TeamName).FirstAsync(ct);
+        return !NomesPes.MesmoTime(r.Casa?.Time, nomeCasa) && NomesPes.MesmoTime(r.Fora?.Time, nomeCasa);
+    }
 
     /// <summary>Roda a importação simulando: o que ela acharia e gravaria, ou por que recusaria.</summary>
     private async Task<(ResultadoPesRespostaDto? Previa, Alvo? Alvo, string? Erro)> ValidarAsync(

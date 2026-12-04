@@ -168,7 +168,9 @@
                                 }
                                 else
                                 {
-                                    <PendenteDetalhes Dados="detalhes" />
+                                    var pendente = p;
+                                    <PendenteDetalhes Dados="detalhes" Ocupado="_ocupado"
+                                                      OnAnotar="a => AnotarPenaltis(pendente, a)" />
                                 }
                             }
                         </li>
@@ -338,6 +340,18 @@
             foreach (var p in (await ResultadoSvc.PendentesAsync(CancellationToken.None)).Where(x => x.Erro is not null))
                 await ResultadoSvc.RevalidarAsync(p.Id, CancellationToken.None);
             await Carregar();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _ocupado = false; }
+    }
+
+    private async Task AnotarPenaltis(ResultadoPesPendenteDto p, PendenteDetalhes.AnotacaoDePenaltis a)
+    {
+        _erro = null; _ok.Clear(); _ocupado = true;
+        try
+        {
+            await ResultadoSvc.AnotarPenaltisAsync(p.Id, a.Lado, a.Jogador, a.Perdidos, a.Defendidos, CancellationToken.None);
+            _abertos[p.Id] = await ResultadoSvc.DetalhesDoPendenteAsync(p.Id, CancellationToken.None);
         }
         catch (Exception ex) { _erro = ex.Message; }
         finally { _ocupado = false; }
