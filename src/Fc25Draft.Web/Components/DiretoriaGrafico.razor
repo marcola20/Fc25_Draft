@@ -15,7 +15,7 @@
     double Y(double v) => topo + (100 - v) * (altura - topo - baixo) / 100;
 
     <svg viewBox="0 0 @Num(largura) @Num(altura)" class="w-100" style="max-height: 220px;" role="img"
-         aria-label="Confiança da diretoria de @DiretoriaCriterios.ConfiancaInicial.ToString("0") para @pontos[^1].Valor.ToString("0", Brasil)">
+         aria-label="Confiança da diretoria de @Inicial.ToString("0", Brasil) para @pontos[^1].Valor.ToString("0", Brasil)">
         @foreach (var (de, ate, cor) in Faixas)
         {
             <rect x="@Num(esquerda)" y="@Num(Y(ate))" width="@Num(largura - esquerda - direita)" height="@Num(Y(de) - Y(ate))"
@@ -23,9 +23,9 @@
             <g><text x="@Num(esquerda - 6)" y="@Num(Y(de) + 4)" text-anchor="end" font-size="10" fill="currentColor" opacity="0.6">@de</text></g>
         }
         <polyline fill="none" stroke="var(--bs-tertiary-color)" stroke-width="2"
-                  points="@Num(X(0)),@Num(Y(DiretoriaCriterios.ConfiancaInicial)) @string.Join(" ", pontos.Select((p, i) => $"{Num(X(i + 1))},{Num(Y(p.Valor))}"))" />
-        <circle cx="@Num(X(0))" cy="@Num(Y(DiretoriaCriterios.ConfiancaInicial))" r="3.5" fill="var(--bs-tertiary-color)">
-            <title>Início da temporada · @DiretoriaCriterios.ConfiancaInicial.ToString("0")</title>
+                  points="@Num(X(0)),@Num(Y(Inicial)) @string.Join(" ", pontos.Select((p, i) => $"{Num(X(i + 1))},{Num(Y(p.Valor))}"))" />
+        <circle cx="@Num(X(0))" cy="@Num(Y(Inicial))" r="3.5" fill="var(--bs-tertiary-color)">
+            <title>Início da temporada · @Inicial.ToString("0", Brasil)@(HerdadaDe is int t ? $" (herdada de {t}, mesmo técnico)" : "")</title>
         </circle>
         @for (var i = 0; i < pontos.Count; i++)
         {
@@ -41,7 +41,7 @@
             }
             var cor = p.GolsPro > p.GolsContra ? "var(--cbfv-verde)" : p.GolsPro < p.GolsContra ? "#dc3545" : "#6c757d";
             <circle cx="@Num(X(i + 1))" cy="@Num(Y(p.Valor))" r="5" fill="@cor">
-                <title>@p.Data.AddHours(-3).ToString("dd/MM") · @p.Competicao · @p.GolsPro x @p.GolsContra @p.AdversarioNome · @(p.Variacao >= 0 ? "+" : "")@p.Variacao.ToString("0.0", Brasil) → @p.Valor.ToString("0", Brasil)</title>
+                <title>@p.Data.AddHours(-3).ToString("dd/MM") · @p.Competicao · @p.GolsPro x @p.GolsContra @p.AdversarioNome@(p.Classico ? " · CLÁSSICO" : "")@(p.Chance is double c ? $" · chance esperada {c * 100:0}%" : "") · @(p.Variacao >= 0 ? "+" : "")@p.Variacao.ToString("0.0", Brasil) → @p.Valor.ToString("0", Brasil)</title>
             </circle>
         }
     </svg>
@@ -65,6 +65,11 @@
     };
 
     [Parameter, EditorRequired] public IReadOnlyList<DiretoriaPontoDto> Historico { get; set; } = Array.Empty<DiretoriaPontoDto>();
+
+    /// <summary>Confiança no começo da temporada (herdada da anterior quando o técnico é o mesmo).</summary>
+    [Parameter] public double Inicial { get; set; } = DiretoriaCriterios.ConfiancaInicial;
+
+    [Parameter] public int? HerdadaDe { get; set; }
 
     private static string Num(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
 }

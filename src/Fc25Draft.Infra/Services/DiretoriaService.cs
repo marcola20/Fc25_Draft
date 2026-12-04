@@ -54,10 +54,11 @@ public class DiretoriaService : IDiretoriaService
             .Select(m => m.Temporada).Distinct().ToListAsync(ct);
 
         var noticias = new List<PlantaoNoticiaDto>();
+        var calc = new Calculo();
         foreach (var t in temporadas)
         {
-            var m = await MontarAsync(t, ct);
-            noticias.AddRange(Diretoria.NoticiasDeConfianca(m.Pontos, m.Nomes));
+            var m = await MontarAsync(t, ct, calc);
+            noticias.AddRange(Diretoria.NoticiasDeConfianca(m.Pontos, m.Nomes, m.Iniciais));
             noticias.AddRange(NoticiasDeMetas(m));
             noticias.AddRange(NoticiasDeUltimatos(m));
         }
@@ -84,7 +85,7 @@ public class DiretoriaService : IDiretoriaService
                 // Jogo antigo (ex.: na primeira vez que a checagem roda) não vira aviso; ajuste da diretoria também não.
                 if (ponto.Data < desde || ponto.Evento is not null) continue;
 
-                var antes = Diretoria.Faixa(i > 0 ? pontos[i - 1].Valor : DiretoriaCriterios.ConfiancaInicial);
+                var antes = Diretoria.Faixa(i > 0 ? pontos[i - 1].Valor : m.Iniciais.GetValueOrDefault(timeId, DiretoriaCriterios.ConfiancaInicial));
                 var depois = Diretoria.Faixa(ponto.Valor);
                 if (depois >= antes || depois > FaixaConfianca.Pressionado) continue;
 
@@ -407,9 +408,11 @@ public class DiretoriaService : IDiretoriaService
         IReadOnlyDictionary<Guid, string> Nomes,
         IReadOnlyDictionary<Guid, DateTime> UltimoJogoPorLiga,
         IReadOnlyDictionary<Guid, IReadOnlyList<UltimatoCalculado>> Ultimatos,
-        IReadOnlyList<PedidoDemissao> Pedidos);
+        IReadOnlyList<PedidoDemissao> Pedidos,
+        IReadOnlyDictionary<Guid, double> Iniciais);
 
-    private async Task<Montagem> MontarAsync(int temporada, CancellationToken ct)
+    /// <param name="calc">Para várias temporadas seguidas, o mesmo cálculo evita ler os jogos de novo.</param>
+    private async Task<Montagem> MontarAsync(int temporada, CancellationToken ct, Calculo? calc = null)
     {
         var nomes = await _db.Teams.AsNoTracking().ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
 
@@ -423,20 +426,13 @@ public class DiretoriaService : IDiretoriaService
             .Where(m => m.Temporada == temporada)
             .ToListAsync(ct);
 
-        // Decisões sobre pedidos de demissão mexem na confiança: voto de confiança ou técnico novo.
         var pedidos = await _db.PedidosDemissao.AsNoTracking()
             .Include(p => p.Treinador)
             .Where(p => p.Temporada == temporada)
             .ToListAsync(ct);
-        var ajustes = pedidos
-            .Where(p => p.Status is StatusPedidoDemissao.Aceito or StatusPedidoDemissao.Recusado && p.DecididoEm is not null)
-            .Select(p => new DiretoriaAjusteInput(p.TimeId, p.DecididoEm!.Value,
-                p.Status == StatusPedidoDemissao.Aceito ? EventoDiretoria.NovoTecnico : EventoDiretoria.VotoDeConfianca))
-            .ToList();
-        ajustes.AddRange(await SaidasDeTreinadorAsync(temporada, ligas, ajustes, ct));
-        ajustes.AddRange(await SaidasDeIdolosAsync(ligas, ct));
 
-        var (pontos, ultimoJogo) = await ConfiancaAsync(temporada, ajustes, ct);
+        var confiancaDaTemporada = await ConfiancaDaTemporadaAsync(temporada, calc ?? new Calculo(), ct);
+        var (pontos, ultimoJogo, iniciais) = (confiancaDaTemporada.Pontos, confiancaDaTemporada.UltimoJogoPorLiga, confiancaDaTemporada.Iniciais);
         var ultimatos = pontos.ToDictionary(p => p.Key, p => Diretoria.Ultimatos(p.Key, p.Value));
 
         // Quem joga a temporada: inscritos nas ligas, nos grupos da Copa e quem já tem meta.
@@ -462,7 +458,8 @@ public class DiretoriaService : IDiretoriaService
             .Select(id =>
             {
                 var historico = pontos.GetValueOrDefault(id) ?? new List<PontoConfianca>();
-                var confianca = historico.Count > 0 ? historico[^1].Valor : DiretoriaCriterios.ConfiancaInicial;
+                var inicial = iniciais.GetValueOrDefault(id, DiretoriaCriterios.ConfiancaInicial);
+                var confianca = historico.Count > 0 ? historico[^1].Valor : inicial;
 
                 var metasDoTime = metas
                     .Where(m => m.TimeId == id)
@@ -477,28 +474,31 @@ public class DiretoriaService : IDiretoriaService
                     metasDoTime,
                     historico.Select(p => new DiretoriaPontoDto(
                         p.PartidaId, p.Data, p.Competicao, p.AdversarioId, nomes.GetValueOrDefault(p.AdversarioId, "?"),
-                        p.GolsPro, p.GolsContra, p.Variacao, p.Valor, p.Evento)).ToArray(),
+                        p.GolsPro, p.GolsContra, p.Variacao, p.Valor, p.Evento, p.Chance, p.Classico)).ToArray(),
                     ultimatos.GetValueOrDefault(id)?.LastOrDefault(u => u.Situacao == SituacaoUltimato.EmAndamento) is { } u
                         ? new DiretoriaUltimatoDto(u.Inicio, u.Pontos, u.Jogos)
-                        : null);
+                        : null,
+                    inicial,
+                    confiancaDaTemporada.Herdados.Contains(id) ? confiancaDaTemporada.HerdadaDe : null);
             })
             .OrderByDescending(t => t.Confianca)
             .ThenBy(t => t.TimeNome, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
 
-        return new Montagem(new DiretoriaPainelDto(temporada, metas.Count > 0, times), pontos, nomes, ultimoJogo, ultimatos, pedidos);
+        return new Montagem(new DiretoriaPainelDto(temporada, metas.Count > 0, times), pontos, nomes, ultimoJogo, ultimatos, pedidos, iniciais);
     }
 
     /// <summary>
     /// Treinador que saiu do clube durante a temporada (pediu demissão, foi demitido ou outro): quem chega começa
     /// do zero, como num pedido de demissão aceito. Saída depois de a temporada acabar não mexe nela.
     /// </summary>
+    /// <param name="desde">Com a confiança herdada: o último jogo da temporada anterior (o que veio antes já está na herança).</param>
     private async Task<List<DiretoriaAjusteInput>> SaidasDeTreinadorAsync(
-        int temporada, IReadOnlyList<LigaInfo> ligas, IReadOnlyList<DiretoriaAjusteInput> jaTem, CancellationToken ct)
+        IReadOnlyList<LigaInfo> ligas, IReadOnlyList<DiretoriaAjusteInput> jaTem, DateTime? desde, CancellationToken ct)
     {
         if (ligas.Count == 0) return new List<DiretoriaAjusteInput>();
         var ligaIds = ligas.Select(l => l.LigaId).ToList();
-        var inicio = await _db.Ligas.Where(l => ligaIds.Contains(l.LigaId)).MinAsync(l => l.CriadoEm, ct);
+        var inicio = desde ?? await _db.Ligas.Where(l => ligaIds.Contains(l.LigaId)).MinAsync(l => l.CriadoEm, ct);
         DateTime? fim = null;
         if (ligas.All(l => l.Status == LigaStatus.Encerrada))
             fim = await _db.LigaPartidas
@@ -544,19 +544,144 @@ public class DiretoriaService : IDiretoriaService
             .ToList();
     }
 
-    /// <summary>
-    /// Confiança de cada time em cada jogo da temporada. A chance esperada sai do Elo de todos os jogos
-    /// até ali (as temporadas anteriores também contam), com o mesmo cálculo do Power Ranking.
-    /// </summary>
-    private async Task<(Dictionary<Guid, List<PontoConfianca>> Pontos, Dictionary<Guid, DateTime> UltimoJogoPorLiga)> ConfiancaAsync(
-        int temporada, IReadOnlyList<DiretoriaAjusteInput> ajustes, CancellationToken ct)
+    /// <summary>Confiança de uma temporada já calculada (para a seguinte herdar).</summary>
+    /// <param name="Iniciais">Confiança de cada time no começo da temporada.</param>
+    /// <param name="Herdados">Times que começaram com a confiança da temporada anterior (mesmo técnico).</param>
+    /// <param name="FimDosJogos">Último jogo da temporada até agora; nulo sem jogo.</param>
+    private sealed record ConfiancaTemporada(
+        Dictionary<Guid, List<PontoConfianca>> Pontos,
+        Dictionary<Guid, DateTime> UltimoJogoPorLiga,
+        Dictionary<Guid, double> Iniciais,
+        HashSet<Guid> Herdados,
+        int? HerdadaDe,
+        DateTime? FimDosJogos)
     {
-        // W.O. não diz nada sobre a força do time e fica de fora, como no Power Ranking.
+        /// <summary>Como cada time terminou (ou está agora).</summary>
+        public Dictionary<Guid, double> Finais()
+        {
+            var finais = new Dictionary<Guid, double>(Iniciais);
+            foreach (var (id, lista) in Pontos)
+                if (lista.Count > 0) finais[id] = lista[^1].Valor;
+            return finais;
+        }
+    }
+
+    private sealed record JogoComElo(
+        Guid PartidaId, Guid LigaId, int Temporada, TipoCompetition Tipo, Divisao? Divisao, int Numero,
+        Guid CasaId, Guid ForaId, int GolsCasa, int GolsFora, bool WO, DateTime Quando, DateTime Inicio, double EsperadoCasa);
+
+    /// <summary>O que uma montagem carrega uma vez só, mesmo encadeando temporadas.</summary>
+    private sealed class Calculo
+    {
+        public List<JogoComElo>? Jogos;
+        public HashSet<Guid>? DoMataMata;
+        public HashSet<int>? TemporadasComMetas;
+        public List<ConfrontoTreinadores.Passagem>? Passagens;
+        public List<Classicos.Rival>? Rivais;
+        public readonly Dictionary<int, ConfiancaTemporada> PorTemporada = new();
+    }
+
+    /// <summary>
+    /// Confiança de cada time em cada jogo da temporada. Nas regras novas (<see cref="DiretoriaCriterios.RegrasNovasDesde"/>)
+    /// ela começa onde a temporada anterior terminou (técnico novo zera) e a chance de cada jogo mistura o Elo com a
+    /// posição de cada time; antes disso, só o Elo e todo mundo começa do zero.
+    /// </summary>
+    private async Task<ConfiancaTemporada> ConfiancaDaTemporadaAsync(int temporada, Calculo calc, CancellationToken ct)
+    {
+        if (calc.PorTemporada.TryGetValue(temporada, out var pronta)) return pronta;
+
+        var ligas = await _db.Ligas.AsNoTracking().SemBase()
+            .Where(l => l.Temporada == temporada)
+            .Select(l => new LigaInfo(l.LigaId, l.Nome, l.Tipo, l.Divisao, l.Status, l.VagasDiretas, l.VagasPlayoff, l.CampeaoTimeId))
+            .ToListAsync(ct);
+        var regrasNovas = temporada >= DiretoriaCriterios.RegrasNovasDesde;
+
+        // A diretoria passou a existir na primeira temporada com metas: só herda de uma temporada que já a tinha.
+        calc.TemporadasComMetas ??= (await _db.MetasDiretoria.AsNoTracking().Select(m => m.Temporada).Distinct().ToListAsync(ct)).ToHashSet();
+        ConfiancaTemporada? anterior = regrasNovas && calc.TemporadasComMetas.Contains(temporada - 1)
+            ? await ConfiancaDaTemporadaAsync(temporada - 1, calc, ct)
+            : null;
+
+        // Decisões sobre pedidos de demissão mexem na confiança: voto de confiança ou técnico novo.
+        var ajustes = (await _db.PedidosDemissao.AsNoTracking()
+                .Where(p => p.Temporada == temporada
+                            && (p.Status == StatusPedidoDemissao.Aceito || p.Status == StatusPedidoDemissao.Recusado)
+                            && p.DecididoEm != null)
+                .Select(p => new { p.TimeId, p.DecididoEm, p.Status })
+                .ToListAsync(ct))
+            .Select(p => new DiretoriaAjusteInput(p.TimeId, p.DecididoEm!.Value,
+                p.Status == StatusPedidoDemissao.Aceito ? EventoDiretoria.NovoTecnico : EventoDiretoria.VotoDeConfianca))
+            .ToList();
+        ajustes.AddRange(await SaidasDeTreinadorAsync(ligas, ajustes, anterior?.FimDosJogos, ct));
+        ajustes.AddRange(await SaidasDeIdolosAsync(ligas, ct));
+
+        var daTemporada = (await JogosComEloAsync(calc, ct)).Where(j => j.Temporada == temporada).ToList();
+
+        // Quem terminou a temporada anterior com o técnico novo recém-chegado (sem jogo depois) não herda nada de fato.
+        var iniciais = anterior?.Finais() ?? new Dictionary<Guid, double>();
+        var herdados = anterior is null
+            ? new HashSet<Guid>()
+            : iniciais.Keys
+                .Where(id => anterior.Pontos.GetValueOrDefault(id) is not { Count: > 0 } lista || lista[^1].Evento != EventoDiretoria.NovoTecnico)
+                .ToHashSet();
+
+        var contexto = new DiretoriaContexto(RegrasNovas: regrasNovas, Iniciais: iniciais);
+        var classicos = new HashSet<Guid>();
+        if (regrasNovas)
+        {
+            // Onde a diretoria espera ver cada time: a posição esperada da meta da liga.
+            var metas = await _db.MetasDiretoria.AsNoTracking()
+                .Where(m => m.Temporada == temporada && m.PosicaoEsperada != null)
+                .Select(m => new { m.TimeId, m.LigaId, PosicaoEsperada = m.PosicaoEsperada!.Value })
+                .ToListAsync(ct);
+            var divisoes = ligas.Where(l => l.Tipo == TipoCompetition.Liga && l.Divisao is not null)
+                .ToDictionary(l => l.LigaId, l => l.Divisao!.Value);
+            var referencias = metas
+                .Where(m => divisoes.ContainsKey(m.LigaId))
+                .GroupBy(m => m.TimeId)
+                .ToDictionary(g => g.Key, g => new DiretoriaReferencia(g.First().LigaId, divisoes[g.First().LigaId], g.First().PosicaoEsperada));
+
+            contexto = contexto with
+            {
+                Referencias = referencias,
+                TimesNaSerieA = referencias.Values.Count(r => r.Divisao == Divisao.SerieA)
+            };
+            classicos = await ClassicosAsync(daTemporada, calc, ct);
+        }
+
+        var jogos = daTemporada.Select(j => new DiretoriaJogoInput(
+            j.PartidaId,
+            j.Numero == NumeroPlayoffAcesso ? "Playoff de acesso" : LigaLabels.Competicao(j.Tipo, j.Divisao),
+            j.Quando, j.CasaId, j.ForaId, j.GolsCasa, j.GolsFora, j.EsperadoCasa,
+            TabelaLigaId: j.Tipo == TipoCompetition.Liga && j.Numero > 0 && !calc.DoMataMata!.Contains(j.PartidaId) ? j.LigaId : null,
+            Classico: classicos.Contains(j.PartidaId),
+            WO: j.WO));
+
+        var resultado = new ConfiancaTemporada(
+            Diretoria.Confianca(jogos, ajustes, contexto),
+            daTemporada.Where(j => !j.WO).GroupBy(j => j.LigaId).ToDictionary(g => g.Key, g => g.Max(j => j.Quando)),
+            iniciais,
+            herdados,
+            anterior is null ? null : temporada - 1,
+            daTemporada.Count > 0 ? daTemporada.Max(j => j.Quando) : null);
+
+        calc.PorTemporada[temporada] = resultado;
+        return resultado;
+    }
+
+    /// <summary>
+    /// Todos os jogos encerrados, na ordem, com a chance do mandante pelo Elo de antes do jogo (mesmo cálculo do
+    /// Power Ranking, com as temporadas anteriores). W.O. fica fora do Elo, mas vem na lista por causa da tabela.
+    /// </summary>
+    private async Task<List<JogoComElo>> JogosComEloAsync(Calculo calc, CancellationToken ct)
+    {
+        if (calc.Jogos is not null) return calc.Jogos;
+
         var partidas = await _db.LigaPartidas.AsNoTracking().SemBase()
-            .Where(p => p.Status == PartidaStatus.Encerrada && !p.IsWO)
+            .Where(p => p.Status == PartidaStatus.Encerrada)
             .Select(p => new
             {
-                p.PartidaId, p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora, p.EncerradaEm,
+                p.PartidaId, p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora, p.IsWO, p.EncerradaEm, p.IniciadaEm,
                 p.Rodada.DataHora, p.Rodada.Numero, p.Rodada.LigaId,
                 p.Rodada.Liga.Temporada, LigaCriadaEm = p.Rodada.Liga.CriadoEm,
                 p.Rodada.Liga.Tipo, p.Rodada.Liga.Divisao
@@ -568,27 +693,51 @@ public class DiretoriaService : IDiretoriaService
             .OrderBy(x => x.Quando)
             .ToList();
 
-        var esperados = PowerRanking.EsperadoCasa(emOrdem
+        var semWO = emOrdem.Where(x => !x.P.IsWO).ToList();
+        var esperados = PowerRanking.EsperadoCasa(semWO
             .Select(x => new PowerRankingPartidaInput(
                 x.P.TimeCasaId, x.P.TimeForaId, x.P.GolsCasa, x.P.GolsFora,
                 x.P.Temporada ?? x.P.LigaCriadaEm.Year, DateOnly.FromDateTime(x.Quando.AddHours(-3)), x.Quando))
             .ToList());
+        var esperadoPorPartida = semWO.Select((x, i) => (x.P.PartidaId, Esperado: esperados[i]))
+            .ToDictionary(x => x.PartidaId, x => x.Esperado);
 
-        var daTemporada = emOrdem
-            .Select((x, i) => (x.P, x.Quando, Esperado: esperados[i]))
-            .Where(x => (x.P.Temporada ?? x.P.LigaCriadaEm.Year) == temporada)
+        calc.Jogos = emOrdem
+            .Select(x => new JogoComElo(
+                x.P.PartidaId, x.P.LigaId, x.P.Temporada ?? x.P.LigaCriadaEm.Year, x.P.Tipo, x.P.Divisao, x.P.Numero,
+                x.P.TimeCasaId, x.P.TimeForaId, x.P.GolsCasa, x.P.GolsFora, x.P.IsWO, x.Quando,
+                x.P.IniciadaEm ?? x.Quando, esperadoPorPartida.GetValueOrDefault(x.P.PartidaId, 0.5)))
             .ToList();
 
-        var jogos = daTemporada.Select(x => new DiretoriaJogoInput(
-            x.P.PartidaId,
-            x.P.Numero == NumeroPlayoffAcesso ? "Playoff de acesso" : LigaLabels.Competicao(x.P.Tipo, x.P.Divisao),
-            x.Quando, x.P.TimeCasaId, x.P.TimeForaId, x.P.GolsCasa, x.P.GolsFora, x.Esperado));
+        // Jogos de mata-mata de uma liga (final da Série A etc.) não entram na tabela de pontos corridos.
+        calc.DoMataMata = (await _db.LigaKnockoutJogos.AsNoTracking()
+                .Where(k => k.PartidaId != null).Select(k => k.PartidaId!.Value).ToListAsync(ct))
+            .ToHashSet();
 
-        var ultimoJogo = daTemporada
-            .GroupBy(x => x.P.LigaId)
-            .ToDictionary(g => g.Key, g => g.Max(x => x.Quando));
+        return calc.Jogos;
+    }
 
-        return (Diretoria.Confianca(jogos, ajustes), ultimoJogo);
+    /// <summary>Jogos da temporada que foram clássicos (treinadores rivais, depois de a rivalidade existir).</summary>
+    private async Task<HashSet<Guid>> ClassicosAsync(IReadOnlyList<JogoComElo> jogos, Calculo calc, CancellationToken ct)
+    {
+        calc.Rivais ??= await _db.Rivalidades.AsNoTracking()
+            .Select(r => new Classicos.Rival(r.RivalidadeId, r.TreinadorAId, r.TreinadorBId, r.Nome, r.CriadaEm))
+            .ToListAsync(ct);
+        if (calc.Rivais.Count == 0 || jogos.Count == 0) return new HashSet<Guid>();
+
+        calc.Passagens ??= await _db.TreinadorPassagens.AsNoTracking()
+            .Select(p => new ConfrontoTreinadores.Passagem(p.TreinadorId,
+                new ComandoDoJogo.Periodo(p.PassagemId, p.TimeId, p.Papel, p.Desde, p.Ate, p.SaiuEm)))
+            .ToListAsync(ct);
+
+        var inicioPorPartida = jogos.ToDictionary(j => j.PartidaId, j => j.Inicio);
+        return Classicos.DosJogos(
+                jogos.Where(j => !j.WO).Select(j => new Classicos.Jogo(j.PartidaId, j.CasaId, j.ForaId, j.Inicio)),
+                calc.Passagens, calc.Rivais)
+            .Values
+            .Where(c => inicioPorPartida[c.PartidaId] > c.Rival.CriadaEm)
+            .Select(c => c.PartidaId)
+            .ToHashSet();
     }
 
     /// <summary>Situação de cada meta: onde o time está e se cumpriu, superou ou não cumpriu.</summary>

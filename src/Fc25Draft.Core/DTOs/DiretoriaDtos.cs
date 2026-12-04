@@ -36,10 +36,14 @@ public record DiretoriaPontoDto(
     int GolsContra,
     double Variacao,
     double Valor,
-    EventoDiretoria? Evento = null);
+    EventoDiretoria? Evento = null,
+    double? Chance = null,
+    bool Classico = false);
 
 /// <param name="UltimaVariacao">Quanto a confiança mudou no último jogo; nulo antes do 1º jogo.</param>
 /// <param name="Ultimato">Ultimato valendo agora; nulo sem ultimato.</param>
+/// <param name="Inicial">Confiança no começo da temporada.</param>
+/// <param name="HerdadaDe">Temporada de onde veio a confiança inicial (mesmo técnico); nulo = começou do zero.</param>
 public record DiretoriaTimeDto(
     Guid TimeId,
     string TimeNome,
@@ -49,7 +53,9 @@ public record DiretoriaTimeDto(
     double? UltimaVariacao,
     IReadOnlyList<DiretoriaMetaDto> Metas,
     IReadOnlyList<DiretoriaPontoDto> Historico,
-    DiretoriaUltimatoDto? Ultimato = null);
+    DiretoriaUltimatoDto? Ultimato = null,
+    double Inicial = DiretoriaCriterios.ConfiancaInicial,
+    int? HerdadaDe = null);
 
 /// <summary>Ultimato valendo: quantos pontos e jogos já foram, de quantos.</summary>
 public record DiretoriaUltimatoDto(DateTime Inicio, int Pontos, int Jogos)

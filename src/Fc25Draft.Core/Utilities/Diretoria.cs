@@ -37,8 +37,39 @@ public static class DiretoriaCriterios
     public const FasePremiacao MetaPote2 = FasePremiacao.Quartas;
 
     // Confiança da diretoria (0 a 100).
+    /// <summary>Clube com técnico novo (ou sem temporada anterior com diretoria) começa daqui.</summary>
     public const double ConfiancaInicial = 65;
     public const double K = 12;
+
+    /// <summary>
+    /// A partir desta temporada valem as regras novas: a confiança passa de uma temporada para a outra
+    /// (zera só com técnico novo) e a chance de cada jogo leva em conta a divisão, a posição esperada e a
+    /// tabela, além do Elo; clássico pesa mais. As temporadas antes dela ficam como foram.
+    /// </summary>
+    public const int RegrasNovasDesde = 2011;
+
+    /// <summary>Peso do Elo na chance de vitória; o resto vem da posição (divisão, meta e tabela). Em %.</summary>
+    public const int PesoEloNaChance = 50;
+
+    /// <summary>
+    /// Diferença de posições (na régua única A + B) que leva a chance a 10 contra 1 (≈ 91%).
+    /// Maior = chances mais equilibradas.
+    /// </summary>
+    public const double EscalaPosicoes = 15;
+
+    /// <summary>Na régua única, o 1º da Série B fica este tanto de posições abaixo do último da A.</summary>
+    public const int DistanciaEntreSeries = 2;
+
+    /// <summary>
+    /// A tabela vai ganhando peso sobre a posição esperada: com J jogos ela vale J / (J + este número).
+    /// Com 6 jogos, metade; no fim de uma liga de 9 rodadas, 60%.
+    /// </summary>
+    public const double JogosParaTabelaValerMetade = 6;
+
+    /// <summary>Clássico (treinadores rivais): a variação do jogo é multiplicada por isto…</summary>
+    public const double MultiplicadorClassico = 1.5;
+    /// <summary>…e quem vence ganha (quem perde perde) mais este tanto.</summary>
+    public const double BonusClassico = 2;
 
     public const double LimitePrestigiado = 80;
     public const double LimiteEstavel = 50;
@@ -88,15 +119,42 @@ public record MetaLigaCalculada(
 /// Jogo encerrado da temporada, com a chance de vitória do mandante pelo Elo de antes do jogo.
 /// Pênaltis contam como empate (vale o placar do tempo normal), igual ao resto do site.
 /// </summary>
+/// <param name="TabelaLigaId">Jogo de pontos corridos de uma liga (entra na tabela dela); nulo na Copa, playoff e mata-mata.</param>
+/// <param name="Classico">Jogo entre treinadores rivais (ver <see cref="Classicos"/>).</param>
+/// <param name="WO">W.O.: só entra na tabela, não mexe na confiança.</param>
 public record DiretoriaJogoInput(
     Guid PartidaId, string Competicao, DateTime Data,
-    Guid CasaId, Guid ForaId, int GolsCasa, int GolsFora, double EsperadoCasa);
+    Guid CasaId, Guid ForaId, int GolsCasa, int GolsFora, double EsperadoCasa,
+    Guid? TabelaLigaId = null, bool Classico = false, bool WO = false);
+
+/// <summary>Onde a diretoria espera ver o time na temporada: a liga dele e a posição esperada da meta.</summary>
+public record DiretoriaReferencia(Guid LigaId, Divisao Divisao, int PosicaoEsperada);
+
+/// <summary>
+/// O que a confiança de uma temporada precisa além dos jogos.
+/// </summary>
+/// <param name="Iniciais">Confiança de cada time no começo (herdada da temporada anterior); sem valor, <see cref="DiretoriaCriterios.ConfiancaInicial"/>.</param>
+/// <param name="Referencias">Liga e posição esperada de cada time; time sem referência fica só com o Elo.</param>
+/// <param name="TimesNaSerieA">Tamanho da Série A: na régua única o 1º da B vem depois do último da A.</param>
+/// <param name="RegrasNovas">Falso nas temporadas antes de <see cref="DiretoriaCriterios.RegrasNovasDesde"/>: só Elo, sem clássico.</param>
+public record DiretoriaContexto(
+    IReadOnlyDictionary<Guid, double>? Iniciais = null,
+    IReadOnlyDictionary<Guid, DiretoriaReferencia>? Referencias = null,
+    int TimesNaSerieA = 0,
+    bool RegrasNovas = true)
+{
+    public double Inicial(Guid timeId) =>
+        Iniciais is not null && Iniciais.TryGetValue(timeId, out var v) ? v : DiretoriaCriterios.ConfiancaInicial;
+}
 
 /// <summary>Como a confiança de um time ficou depois de um jogo (ou de um <see cref="Evento"/> da diretoria).</summary>
 /// <param name="Evento">Nulo num jogo; num ajuste da diretoria, o que aconteceu (sem partida nem adversário).</param>
+/// <param name="Chance">Num jogo: a chance do time (0 a 1, empate vale meio) que a diretoria esperava.</param>
+/// <param name="Classico">Num jogo: foi clássico.</param>
 public record PontoConfianca(
     Guid PartidaId, string Competicao, DateTime Data, Guid AdversarioId,
-    int GolsPro, int GolsContra, double Variacao, double Valor, EventoDiretoria? Evento = null);
+    int GolsPro, int GolsContra, double Variacao, double Valor, EventoDiretoria? Evento = null,
+    double? Chance = null, bool Classico = false);
 
 public enum EventoDiretoria
 {
@@ -301,24 +359,30 @@ public static class Diretoria
     // ── Confiança ──────────────────────────────────────────────────────────
 
     /// <summary>
-    /// Confiança de cada time depois de cada jogo: começa em <see cref="DiretoriaCriterios.ConfiancaInicial"/>
-    /// e anda K × (resultado − chance esperada) × peso da goleada, entre 0 e 100.
-    /// Os jogos precisam vir na ordem em que foram disputados.
+    /// Confiança de cada time depois de cada jogo: começa no valor herdado da temporada anterior
+    /// (ou em <see cref="DiretoriaCriterios.ConfiancaInicial"/>) e anda K × (resultado − chance esperada)
+    /// × peso da goleada, entre 0 e 100. Nas regras novas a chance mistura o Elo com a posição
+    /// (<see cref="ChancePelaPosicao"/>) e o clássico pesa mais. Os jogos precisam vir na ordem em que foram disputados.
     /// </summary>
     public static Dictionary<Guid, List<PontoConfianca>> Confianca(
-        IEnumerable<DiretoriaJogoInput> jogosEmOrdem, IEnumerable<DiretoriaAjusteInput>? ajustes = null)
+        IEnumerable<DiretoriaJogoInput> jogosEmOrdem, IEnumerable<DiretoriaAjusteInput>? ajustes = null,
+        DiretoriaContexto? contexto = null)
     {
+        var ctx = contexto ?? new DiretoriaContexto(RegrasNovas: false);
         var pontos = new Dictionary<Guid, List<PontoConfianca>>();
         double Atual(Guid id) =>
-            pontos.TryGetValue(id, out var lista) && lista.Count > 0 ? lista[^1].Valor : DiretoriaCriterios.ConfiancaInicial;
+            pontos.TryGetValue(id, out var lista) && lista.Count > 0 ? lista[^1].Valor : ctx.Inicial(id);
 
-        void Registrar(DiretoriaJogoInput j, Guid timeId, Guid adversario, int pro, int contra, double variacao)
+        var tabelas = new TabelasDaTemporada(ctx);
+
+        void Registrar(DiretoriaJogoInput j, Guid timeId, Guid adversario, int pro, int contra, double variacao, double chance)
         {
             var antes = Atual(timeId);
             var depois = Math.Clamp(antes + variacao, 0, 100);
             if (!pontos.TryGetValue(timeId, out var lista)) pontos[timeId] = lista = new List<PontoConfianca>();
             lista.Add(new PontoConfianca(j.PartidaId, j.Competicao, j.Data, adversario, pro, contra,
-                Math.Round(depois - antes, 1), Math.Round(depois, 1)));
+                Math.Round(depois - antes, 1), Math.Round(depois, 1), null,
+                Math.Round(chance, 3), ctx.RegrasNovas && j.Classico));
         }
 
         // Ajustes entram na linha do tempo depois dos jogos que já tinham acontecido na hora da decisão.
@@ -345,17 +409,117 @@ public static class Diretoria
         foreach (var j in jogosEmOrdem)
         {
             AplicarAjustesAte(j.Data);
-            var resultado = j.GolsCasa > j.GolsFora ? 1.0 : j.GolsCasa < j.GolsFora ? 0.0 : 0.5;
-            var variacao = DiretoriaCriterios.K
-                           * PowerRankingCriterios.MultiplicadorMargem(Math.Abs(j.GolsCasa - j.GolsFora))
-                           * (resultado - j.EsperadoCasa);
 
-            Registrar(j, j.CasaId, j.ForaId, j.GolsCasa, j.GolsFora, variacao);
-            Registrar(j, j.ForaId, j.CasaId, j.GolsFora, j.GolsCasa, -variacao);
+            // W.O. não diz nada do trabalho do técnico: só conta na tabela.
+            if (!j.WO)
+            {
+                var chance = ctx.RegrasNovas ? ChanceDoJogo(j, tabelas) : j.EsperadoCasa;
+                var resultado = j.GolsCasa > j.GolsFora ? 1.0 : j.GolsCasa < j.GolsFora ? 0.0 : 0.5;
+                var variacao = DiretoriaCriterios.K
+                               * PowerRankingCriterios.MultiplicadorMargem(Math.Abs(j.GolsCasa - j.GolsFora))
+                               * (resultado - chance);
+
+                if (ctx.RegrasNovas && j.Classico)
+                    variacao = variacao * DiretoriaCriterios.MultiplicadorClassico
+                               + DiretoriaCriterios.BonusClassico * (resultado - 0.5) * 2;
+
+                Registrar(j, j.CasaId, j.ForaId, j.GolsCasa, j.GolsFora, variacao, chance);
+                Registrar(j, j.ForaId, j.CasaId, j.GolsFora, j.GolsCasa, -variacao, 1 - chance);
+            }
+
+            tabelas.Registrar(j);
         }
 
         AplicarAjustesAte(null);
         return pontos;
+    }
+
+    /// <summary>
+    /// Chance do mandante que a diretoria espera: <see cref="DiretoriaCriterios.PesoEloNaChance"/>% do Elo e o resto
+    /// pela posição dos dois na régua única (Série A e depois a B). Sem a posição de um dos lados, só o Elo.
+    /// </summary>
+    private static double ChanceDoJogo(DiretoriaJogoInput j, TabelasDaTemporada tabelas)
+    {
+        if (tabelas.PosicaoNaRegua(j.CasaId) is not double casa || tabelas.PosicaoNaRegua(j.ForaId) is not double fora)
+            return j.EsperadoCasa;
+
+        var peso = DiretoriaCriterios.PesoEloNaChance / 100.0;
+        return peso * j.EsperadoCasa + (1 - peso) * ChancePelaPosicao(casa, fora);
+    }
+
+    /// <summary>
+    /// Chance de quem está na posição <paramref name="posicao"/> contra quem está em <paramref name="adversario"/>
+    /// (posições na régua única: menor é melhor). Mesma curva do Elo, com <see cref="DiretoriaCriterios.EscalaPosicoes"/>.
+    /// </summary>
+    public static double ChancePelaPosicao(double posicao, double adversario) =>
+        1 / (1 + Math.Pow(10, (posicao - adversario) / DiretoriaCriterios.EscalaPosicoes));
+
+    /// <summary>Posição na régua única: a Série A de 1 a N; a B começa <see cref="DiretoriaCriterios.DistanciaEntreSeries"/> depois.</summary>
+    public static double NaRegua(Divisao divisao, double posicao, int timesNaSerieA) =>
+        divisao == Divisao.SerieB ? timesNaSerieA + DiretoriaCriterios.DistanciaEntreSeries + posicao : posicao;
+
+    /// <summary>
+    /// Tabela de pontos corridos de cada liga, montada jogo a jogo, para saber onde cada time está antes de
+    /// cada partida. A posição do time na régua mistura a esperada (meta) com a da tabela.
+    /// </summary>
+    private sealed class TabelasDaTemporada
+    {
+        private sealed class Linha
+        {
+            public int Jogos, Pontos, Saldo, GolsPro;
+        }
+
+        private readonly DiretoriaContexto _ctx;
+        private readonly Dictionary<Guid, Dictionary<Guid, Linha>> _porLiga = new();
+
+        public TabelasDaTemporada(DiretoriaContexto ctx)
+        {
+            _ctx = ctx;
+            foreach (var (timeId, r) in ctx.Referencias ?? new Dictionary<Guid, DiretoriaReferencia>())
+            {
+                if (!_porLiga.TryGetValue(r.LigaId, out var tabela)) _porLiga[r.LigaId] = tabela = new();
+                tabela[timeId] = new Linha();
+            }
+        }
+
+        public void Registrar(DiretoriaJogoInput j)
+        {
+            if (j.TabelaLigaId is not Guid ligaId || !_porLiga.TryGetValue(ligaId, out var tabela)) return;
+            Somar(tabela, j.CasaId, j.GolsCasa, j.GolsFora);
+            Somar(tabela, j.ForaId, j.GolsFora, j.GolsCasa);
+        }
+
+        private static void Somar(Dictionary<Guid, Linha> tabela, Guid timeId, int pro, int contra)
+        {
+            if (!tabela.TryGetValue(timeId, out var l)) tabela[timeId] = l = new Linha();
+            l.Jogos++;
+            l.Pontos += pro > contra ? 3 : pro == contra ? 1 : 0;
+            l.Saldo += pro - contra;
+            l.GolsPro += pro;
+        }
+
+        public double? PosicaoNaRegua(Guid timeId)
+        {
+            if (_ctx.Referencias is null || !_ctx.Referencias.TryGetValue(timeId, out var r)) return null;
+
+            var esperada = NaRegua(r.Divisao, r.PosicaoEsperada, _ctx.TimesNaSerieA);
+            var tabela = _porLiga[r.LigaId];
+            var jogos = tabela.TryGetValue(timeId, out var linha) ? linha.Jogos : 0;
+            if (jogos == 0) return esperada;
+
+            // Empate na tabela: quem a diretoria esperava mais acima fica na frente.
+            var posicao = 1 + tabela
+                .OrderByDescending(x => x.Value.Pontos)
+                .ThenByDescending(x => x.Value.Saldo)
+                .ThenByDescending(x => x.Value.GolsPro)
+                .ThenBy(x => _ctx.Referencias.TryGetValue(x.Key, out var o) ? o.PosicaoEsperada : int.MaxValue)
+                .Select(x => x.Key)
+                .ToList()
+                .IndexOf(timeId);
+
+            var pesoTabela = jogos / (jogos + DiretoriaCriterios.JogosParaTabelaValerMetade);
+            return (1 - pesoTabela) * esperada + pesoTabela * NaRegua(r.Divisao, posicao, _ctx.TimesNaSerieA);
+        }
     }
 
     public static string NomeDoEvento(EventoDiretoria evento, string? detalhe = null) => evento switch
@@ -447,7 +611,7 @@ public static class Diretoria
 
                 if (fimDaRodada is null || ponto.Data > fimDaRodada) fimDaRodada = ponto.Data;
 
-                var antes = Faixa(i > 0 ? time.Historico[i - 1].Valor : DiretoriaCriterios.ConfiancaInicial);
+                var antes = Faixa(i > 0 ? time.Historico[i - 1].Valor : time.Inicial);
                 var depois = Faixa(ponto.Valor);
                 if (antes != depois)
                     mudancas.Add(new DiretoriaMudancaDto(time.TimeNome, antes, depois, ponto.Valor));
@@ -459,7 +623,7 @@ public static class Diretoria
             return new DiretoriaResumoRodadaDto(Array.Empty<DiretoriaMudancaDto>(), Array.Empty<DiretoriaNaCordaDto>());
 
         var naCorda = lista
-            .Select(t => (t.TimeNome, Valor: t.Historico.LastOrDefault(p => p.Data <= fim)?.Valor ?? DiretoriaCriterios.ConfiancaInicial))
+            .Select(t => (t.TimeNome, Valor: t.Historico.LastOrDefault(p => p.Data <= fim)?.Valor ?? t.Inicial))
             .Where(x => x.Valor < DiretoriaCriterios.LimiteEstavel)
             .OrderBy(x => x.Valor)
             .Take(NaCordaNoResumo)
@@ -484,15 +648,17 @@ public static class Diretoria
     /// Notícias do Plantão quando a confiança muda de faixa depois de um jogo. Só a mudança vira
     /// notícia: ficar na mesma faixa não gera nada.
     /// </summary>
+    /// <param name="iniciais">Confiança de cada time no começo da temporada (herdada); sem valor, a inicial.</param>
     public static IReadOnlyList<PlantaoNoticiaDto> NoticiasDeConfianca(
-        IReadOnlyDictionary<Guid, List<PontoConfianca>> pontos, IReadOnlyDictionary<Guid, string> nomes)
+        IReadOnlyDictionary<Guid, List<PontoConfianca>> pontos, IReadOnlyDictionary<Guid, string> nomes,
+        IReadOnlyDictionary<Guid, double>? iniciais = null)
     {
         var noticias = new List<PlantaoNoticiaDto>();
 
         foreach (var (timeId, lista) in pontos)
         {
             var nome = nomes.GetValueOrDefault(timeId, "?");
-            var antes = Faixa(DiretoriaCriterios.ConfiancaInicial);
+            var antes = Faixa(iniciais?.GetValueOrDefault(timeId, DiretoriaCriterios.ConfiancaInicial) ?? DiretoriaCriterios.ConfiancaInicial);
 
             foreach (var p in lista)
             {

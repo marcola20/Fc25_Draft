@@ -70,7 +70,7 @@
                                 }
                                 else
                                 {
-                                    <DiretoriaGrafico Historico="@t.Historico" />
+                                    <DiretoriaGrafico Historico="@t.Historico" Inicial="@t.Inicial" HerdadaDe="@t.HerdadaDe" />
                                 }
                             </div>
                         }
@@ -104,8 +104,23 @@
                     <div class="col-12 col-md-4">
                         <strong>Confiança (0 a 100)</strong>
                         <ul class="mb-0 ps-3">
-                            <li>Todo time começa a temporada com @DiretoriaCriterios.ConfiancaInicial.ToString("0").</li>
-                            <li>A cada jogo: @DiretoriaCriterios.K.ToString("0") × (resultado − chance de vencer pelo rating Elo). Ganhar de time forte rende mais; goleada pesa mais.</li>
+                            <li>
+                                Com o mesmo técnico, a confiança passa de uma temporada para a outra do jeito que terminou.
+                                Técnico novo começa com @DiretoriaCriterios.ConfiancaInicial.ToString("0").
+                            </li>
+                            <li>
+                                A cada jogo: @DiretoriaCriterios.K.ToString("0") × (resultado − chance esperada). A chance é metade o rating Elo
+                                e metade a posição dos dois: a Série B vem depois da A, e vale onde a diretoria esperava o time e onde
+                                ele está na tabela (a tabela pesa mais com o passar das rodadas).
+                            </li>
+                            <li>
+                                Por isso o time da A que só empata com um da B perde confiança, e o da B ganha; perder para quem é
+                                bem mais forte tira pouco, e vencer quem é bem mais fraco rende pouco. Goleada pesa mais.
+                            </li>
+                            <li>
+                                <strong>Clássico</strong> (treinadores rivais) vale @DiretoriaCriterios.MultiplicadorClassico.ToString("0.#", System.Globalization.CultureInfo.GetCultureInfo("pt-BR"))× e
+                                mais @DiretoriaCriterios.BonusClassico.ToString("0") para quem vence (e menos @DiretoriaCriterios.BonusClassico.ToString("0") para quem perde).
+                            </li>
                             <li>
                                 Faixas: @DiretoriaCriterios.LimitePrestigiado.ToString("0")+ prestigiado,
                                 @DiretoriaCriterios.LimiteEstavel.ToString("0") estável,
