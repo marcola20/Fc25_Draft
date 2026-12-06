@@ -223,10 +223,12 @@ public class ArtesService : IArtesService
             }
         }
 
-        // Seleção da rodada: rodada de liga (Série A, Série B) com todos os jogos encerrados, o último depois de ligar.
-        // A liga de base (só vitrine do draft) não gera arte.
+        // Seleção da rodada: rodada de liga (Série A, Série B) ou da fase de liga da Copa com todos os jogos
+        // encerrados, o último depois de ligar. Mata-mata, jogo decisivo e a liga de base (só vitrine do draft) não geram arte.
         var rodadas = await _db.LigaRodadas.AsNoTracking().SemBase()
-            .Where(r => r.Liga.Tipo == TipoCompetition.Liga && r.Numero > 0 && r.Partidas.Any()  // -2 = playoff de acesso
+            .Where(r => (r.Liga.Tipo == TipoCompetition.Liga
+                         || (r.Liga.Tipo == TipoCompetition.Copa && r.Liga.FormatoCopa == FormatoCopa.FaseDeLiga))
+                        && r.Numero > 0 && !r.Desempate && r.Partidas.Any()  // -2 = playoff de acesso; ≤ 0 = mata-mata
                         && r.Partidas.All(p => p.Status == PartidaStatus.Encerrada)
                         && r.Partidas.Max(p => p.EncerradaEm) >= desde)
             .Select(r => new
@@ -436,7 +438,7 @@ public class ArtesService : IArtesService
             .Select(r => new
             {
                 r.Numero, r.LigaId, Liga = r.Liga.Nome, r.Liga.Temporada, r.Liga.Tipo, r.Liga.Divisao,
-                r.Liga.VagasDiretas, r.Liga.VagasPlayoff
+                r.Liga.VagasDiretas, r.Liga.VagasPlayoff, r.Liga.FormatoCopa
             })
             .FirstOrDefaultAsync(ct);
         if (rodada is null) return null;
@@ -467,26 +469,68 @@ public class ArtesService : IArtesService
 
         // Tabela do site como está agora; diz até que rodada ela já conta.
         var tabela = await new LigaPublicService(_db).GetClassificacaoAsync(rodada.LigaId, ct);
-        var regra = LigaRegraZonas.De(rodada.Tipo, rodada.Divisao, rodada.VagasDiretas, rodada.VagasPlayoff);
-        var linhas = tabela.Select(c => new LinhaTabelaArteDto(c.Posicao, c.TimeNome, c.Pontos, c.Jogos, c.Vitorias,
-                c.Empates, c.Derrotas, c.GolsPro, c.GolsContra, c.SaldoGols, c.PontosDescontados,
-                NomeDaZona(LigaZonas.Zona(regra, c.Posicao, tabela.Count))))
-            .ToList();
-        var zonas = LigaZonas.ZonasDaTabela(regra, tabela.Count)
-            .Select(z => new ZonaArteDto(NomeDaZona(z)!, LigaZonas.Rotulo(z)))
-            .ToList();
+        var faseDeLiga = rodada.Tipo == TipoCompetition.Copa && rodada.FormatoCopa == FormatoCopa.FaseDeLiga;
+        List<LinhaTabelaArteDto> linhas;
+        List<ZonaArteDto> zonas;
+        if (faseDeLiga)
+        {
+            // Copa: a mesma ordem e as mesmas faixas da tela (1º–4º quartas, 5º–12º playoff, o resto fora).
+            var decisivos = await JogosDecisivosAsync(rodada.LigaId, ct);
+            static DesempateStats Stats(LigaClassificacaoItemDto c) => new(c.Pontos, c.Vitorias, c.SaldoGols, c.GolsPro);
+            var ordenados = CopaTabela.Ordenar(tabela, true, c => c.TimeId, Stats, decisivos);
+            var posicoes = CopaTabela.Posicoes(ordenados, true, c => c.TimeId, Stats, decisivos);
+            linhas = ordenados.Select((c, i) => new LinhaTabelaArteDto(posicoes[i], c.TimeNome, c.Pontos, c.Jogos, c.Vitorias,
+                    c.Empates, c.Derrotas, c.GolsPro, c.GolsContra, c.SaldoGols, c.PontosDescontados,
+                    NomeDaFaixa(CopaTabela.FaixaDa(posicoes[i], true))))
+                .ToList();
+            zonas = ordenados.Select((_, i) => CopaTabela.FaixaDa(posicoes[i], true)).Distinct()
+                .Select(f => new ZonaArteDto(NomeDaFaixa(f), CopaTabela.Rotulo(f, true)))
+                .ToList();
+        }
+        else
+        {
+            var regra = LigaRegraZonas.De(rodada.Tipo, rodada.Divisao, rodada.VagasDiretas, rodada.VagasPlayoff);
+            linhas = tabela.Select(c => new LinhaTabelaArteDto(c.Posicao, c.TimeNome, c.Pontos, c.Jogos, c.Vitorias,
+                    c.Empates, c.Derrotas, c.GolsPro, c.GolsContra, c.SaldoGols, c.PontosDescontados,
+                    NomeDaZona(LigaZonas.Zona(regra, c.Posicao, tabela.Count))))
+                .ToList();
+            zonas = LigaZonas.ZonasDaTabela(regra, tabela.Count)
+                .Select(z => new ZonaArteDto(NomeDaZona(z)!, LigaZonas.Rotulo(z)))
+                .ToList();
+        }
 
         var numeros = await _db.LigaRodadas.AsNoTracking()
-            .Where(r => r.LigaId == rodada.LigaId && r.Numero > 0)
+            .Where(r => r.LigaId == rodada.LigaId && r.Numero > 0 && !r.Desempate)
             .Select(r => new { r.Numero, Jogou = r.Partidas.Any(p => p.Status == PartidaStatus.Encerrada) })
             .ToListAsync(ct);
         var ateRodada = numeros.Where(n => n.Jogou).Select(n => n.Numero).DefaultIfEmpty(rodada.Numero).Max();
 
         var divisao = rodada.Divisao switch { Divisao.SerieA => "Série A", Divisao.SerieB => "Série B", _ => null };
         var dto = new RodadaArteDto(rodada.Liga, divisao, rodada.Temporada, rodada.Numero, numeros.Count, jogos, linhas,
-            zonas, Math.Max(ateRodada, rodada.Numero));
+            zonas, Math.Max(ateRodada, rodada.Numero), faseDeLiga ? "Fase de liga" : null);
         return new PedidoArteDto(pedido.PedidoArteId, "rodada", pedido.Titulo, null, null, Rodada: dto);
     }
+
+    /// <summary>Jogos decisivos encerrados da Copa: o vencedor fica à frente de quem estava empatado com ele.</summary>
+    private async Task<JogosDecisivos> JogosDecisivosAsync(Guid ligaId, CancellationToken ct)
+    {
+        var jogos = await _db.LigaPartidas.AsNoTracking()
+            .Where(p => p.Rodada.LigaId == ligaId && p.Rodada.Desempate && p.Status == PartidaStatus.Encerrada)
+            .Select(p => new { p.TimeCasaId, p.TimeForaId, p.GolsCasa, p.GolsFora, p.TemPenaltis, p.PenaltisVencedorId })
+            .ToListAsync(ct);
+        var resultados = new List<(Guid, Guid)>();
+        foreach (var j in jogos)
+            if (LigaDesempate.VencedorDoJogoDecisivo(j.TimeCasaId, j.TimeForaId, j.GolsCasa, j.GolsFora, j.TemPenaltis, j.PenaltisVencedorId) is Guid v)
+                resultados.Add((v, v == j.TimeCasaId ? j.TimeForaId : j.TimeCasaId));
+        return new JogosDecisivos(resultados, jogos.Select(j => new ConfrontoDireto(j.TimeCasaId, j.TimeForaId, j.GolsCasa, j.GolsFora)));
+    }
+
+    private static string NomeDaFaixa(CopaTabela.Faixa faixa) => faixa switch
+    {
+        CopaTabela.Faixa.Quartas => "quartas",
+        CopaTabela.Faixa.Playoff => "playoff",
+        _ => "eliminado"
+    };
 
     private static string? NomeDaZona(ZonaClassificacao zona) => zona switch
     {

@@ -123,8 +123,8 @@ public record RodadaArteDto(
     IReadOnlyList<JogoRodadaArteDto> Jogos,
     IReadOnlyList<LinhaTabelaArteDto> Tabela,
     IReadOnlyList<ZonaArteDto> Zonas,     // legenda, de cima para baixo
-    int TabelaAteRodada);
-
+    int TabelaAteRodada,
+    string? Fase = null);                 // "Fase de liga" na Copa: o 1º da tabela não é campeão
 public record JogoRodadaArteDto(
     string Casa, string Fora, int GolsCasa, int GolsFora,
     bool WO, string? PenaltisVencedor,
@@ -134,7 +134,8 @@ public record JogoRodadaArteDto(
 /// <param name="Lado">"casa" ou "fora": o lado que ganhou o gol (gol contra fica do lado beneficiado).</param>
 public record GolRodadaArteDto(string Nome, int? Minuto, string Lado, bool Contra);
 
-/// <param name="Zona">"campeao" | "campeao-acesso" | "acesso" | "playoff-acesso" | "playoff-rebaixamento" | "rebaixamento" | null</param>
+/// <param name="Zona">"campeao" | "campeao-acesso" | "acesso" | "playoff-acesso" | "playoff-rebaixamento" | "rebaixamento" | null;
+/// na fase de liga da Copa, "quartas" | "playoff" | "eliminado"</param>
 public record LinhaTabelaArteDto(
     int Posicao, string Time, int Pontos, int Jogos, int Vitorias, int Empates, int Derrotas,
     int GolsPro, int GolsContra, int Saldo, int PontosDescontados, string? Zona, string? Escudo = null);
