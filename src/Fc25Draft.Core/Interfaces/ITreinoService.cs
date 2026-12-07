@@ -33,6 +33,9 @@ public interface ITreinoService
     /// <summary>O treino da semana de todos os times, a semana passada e as evoluções esperando o Editor PES (admin).</summary>
     Task<TreinoDaLigaDto> DaLigaAsync(CancellationToken ct);
 
+    /// <summary>Todos os treinos das semanas já fechadas da temporada atual, de todos os times (admin).</summary>
+    Task<IReadOnlyList<TreinoHistoricoDto>> HistoricoDaTemporadaAsync(CancellationToken ct);
+
     /// <summary>Notícias do Plantão: quem se formou no treino (passou do overall do treino).</summary>
     Task<IReadOnlyList<PlantaoNoticiaDto>> GetNoticiasAsync(CancellationToken ct);
 }

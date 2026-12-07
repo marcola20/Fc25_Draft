@@ -50,7 +50,15 @@
                         <th class="text-center">Montou</th>
                         <th>Treinando nesta semana</th>
                         <th>Padrinho</th>
-                        <th>Semana passada</th>
+                        <th>
+                            <select class="form-select form-select-sm w-auto d-inline-block" @bind="_vista" title="Escolha a semana da temporada">
+                                <option value="@Temporada">Temporada inteira</option>
+                                @foreach (var s in Semanas)
+                                {
+                                    <option value="@Chave(s)">@(s == _dados.Semana.AddDays(-7) ? "Semana passada" : "Semana") de @s.ToString("dd/MM", Br)</option>
+                                }
+                            </select>
+                        </th>
                     </tr>
                 </thead>
                 <tbody>
@@ -101,27 +109,61 @@
                                 }
                             </td>
                             <td class="small">
-                                @if (t.Treino.UltimaSemana.Count == 0)
+                                @if (_vista == Temporada)
                                 {
-                                    <span class="text-muted">não treinou</span>
-                                }
-                                @foreach (var r in t.Treino.UltimaSemana)
-                                {
-                                    <div>
-                                        @r.Nome:
-                                        @if (r.Atributo is { } atributo)
-                                        {
-                                            <span>+1 @atributo@(r.AtributoDoPadrinho is { } extra ? $", +1 {extra}" : "")</span>
-                                            @if (r.OverallDepois != r.OverallAntes)
+                                    var doTime = _historico.Where(h => h.TeamId == t.TeamId).Select(h => h.Resultado).ToList();
+                                    var semanasDoTime = doTime.Select(r => r.Semana).Distinct().Count();
+                                    if (doTime.Count == 0)
+                                    {
+                                        <span class="text-muted">não treinou na temporada</span>
+                                    }
+                                    else
+                                    {
+                                        <div class="text-muted">treinou @semanasDoTime de @Semanas.Count semana(s) · +@doTime.Sum(Ganho) no total</div>
+                                    }
+                                    foreach (var j in doTime.GroupBy(r => r.PlayerId)
+                                                 .Select(g => g.OrderBy(r => r.Semana).ToList())
+                                                 .OrderByDescending(g => g.Sum(Ganho)).ThenBy(g => g[0].Nome))
+                                    {
+                                        var antes = j.FirstOrDefault(r => r.OverallAntes is not null)?.OverallAntes;
+                                        var depois = j.LastOrDefault(r => r.OverallDepois is not null)?.OverallDepois;
+                                        <div>
+                                            @j[0].Nome:
+                                            <span>+@j.Sum(Ganho) em @j.Count semana(s)</span>
+                                            <span class="text-muted">· @Atributos(j)</span>
+                                            @if (antes is not null && depois is not null && antes != depois)
                                             {
-                                                <span class="text-success fw-semibold"> (@r.OverallAntes → @r.OverallDepois)</span>
+                                                <span class="text-success fw-semibold"> (@antes → @depois)</span>
                                             }
-                                        }
-                                        else
-                                        {
-                                            <span class="text-muted">@(r.SemEfeito ?? "acontece em instantes")</span>
-                                        }
-                                    </div>
+                                        </div>
+                                    }
+                                }
+                                else
+                                {
+                                    var daSemana = _historico.Where(h => h.TeamId == t.TeamId && Chave(h.Resultado.Semana) == _vista)
+                                        .Select(h => h.Resultado).ToList();
+                                    if (daSemana.Count == 0)
+                                    {
+                                        <span class="text-muted">não treinou</span>
+                                    }
+                                    foreach (var r in daSemana)
+                                    {
+                                        <div>
+                                            @r.Nome:
+                                            @if (r.Atributo is { } atributo)
+                                            {
+                                                <span>+1 @atributo@(r.AtributoDoPadrinho is { } extra ? $", +1 {extra}" : "")</span>
+                                                @if (r.OverallDepois != r.OverallAntes)
+                                                {
+                                                    <span class="text-success fw-semibold"> (@r.OverallAntes → @r.OverallDepois)</span>
+                                                }
+                                            }
+                                            else
+                                            {
+                                                <span class="text-muted">@(r.SemEfeito ?? "acontece em instantes")</span>
+                                            }
+                                        </div>
+                                    }
                                 }
                             </td>
                         </tr>
@@ -135,9 +177,33 @@
 @code {
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
+    private const string Temporada = "temporada";
+
     private TreinoDaLigaDto? _dados;
+    private IReadOnlyList<TreinoHistoricoDto> _historico = [];
     private string? _erro;
     private bool _soFaltam;
+    private string _vista = "";
+
+    /// <summary>As semanas já fechadas da temporada, da mais nova para a mais velha (a passada sempre entra).</summary>
+    private List<DateTime> Semanas => _historico.Select(h => h.Resultado.Semana)
+        .Append(_dados!.Semana.AddDays(-7))
+        .Distinct().OrderDescending().ToList();
+
+    private static string Chave(DateTime semana) => semana.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+
+    private static int Ganho(TreinoResultadoDto r) =>
+        (r.Atributo is null ? 0 : TreinoCriterios.GanhoPorSemana) + (r.AtributoDoPadrinho is null ? 0 : PadrinhoCriterios.ExtraNoTreino);
+
+    /// <summary>"Aceleração ×3, Finalização": os atributos que subiram, do que mais subiu para o que menos.</summary>
+    private static string Atributos(IEnumerable<TreinoResultadoDto> treinos)
+    {
+        var subiram = treinos.SelectMany(r => new[] { r.Atributo, r.AtributoDoPadrinho }).OfType<string>()
+            .GroupBy(a => a).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => g.Count() > 1 ? $"{g.Key} ×{g.Count()}" : g.Key)
+            .ToList();
+        return subiram.Count == 0 ? "sem efeito" : string.Join(", ", subiram);
+    }
 
     protected override void OnInitialized()
     {
@@ -146,7 +212,12 @@
 
     protected override async Task OnInitializedAsync()
     {
-        try { _dados = await TreinoSvc.DaLigaAsync(CancellationToken.None); }
+        try
+        {
+            _dados = await TreinoSvc.DaLigaAsync(CancellationToken.None);
+            _historico = await TreinoSvc.HistoricoDaTemporadaAsync(CancellationToken.None);
+            _vista = Chave(_dados.Semana.AddDays(-7));
+        }
         catch (Exception ex) { _erro = ex.Message; }
     }
 }

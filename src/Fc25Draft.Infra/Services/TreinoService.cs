@@ -357,6 +357,19 @@ public class TreinoService : ITreinoService
         return new TreinoDaLigaDto(semana, TreinoDaSemana.FechaEm(semana), linhas, pendentes);
     }
 
+    public async Task<IReadOnlyList<TreinoHistoricoDto>> HistoricoDaTemporadaAsync(CancellationToken ct)
+    {
+        var inicio = await InicioDaTemporadaAsync(ct);
+        var primeira = inicio == DateTime.MinValue ? DateTime.MinValue : TreinoDaSemana.Semana(inicio);
+        var atual = SemanaAtual;
+        return await _db.TreinosSemanais.AsNoTracking()
+            .Where(t => t.Semana >= primeira && t.Semana < atual)
+            .OrderByDescending(t => t.Semana).ThenBy(t => t.Player.Name)
+            .Select(t => new TreinoHistoricoDto(t.TeamId, new TreinoResultadoDto(t.Semana, t.PlayerId, t.Player.Name, t.Foco,
+                t.Atributo, t.OverallAntes, t.OverallDepois, t.SemEfeito, t.AplicadoEm, t.AtributoDoPadrinho)))
+            .ToListAsync(ct);
+    }
+
     public async Task<IReadOnlyList<PlantaoNoticiaDto>> GetNoticiasAsync(CancellationToken ct)
     {
         var formados = await _db.TreinosSemanais.AsNoTracking()

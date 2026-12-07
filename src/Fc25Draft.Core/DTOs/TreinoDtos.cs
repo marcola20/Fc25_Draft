@@ -72,3 +72,6 @@ public record TreinoDoTimeNaLigaDto(Guid TeamId, string TeamName, TreinoDoTimeDt
 /// <summary>O treino da semana de todos os times (painel do admin).</summary>
 /// <param name="EvolucoesPendentes">Evoluções do treino que ainda não foram para o save do PES.</param>
 public record TreinoDaLigaDto(DateTime Semana, DateTime FechaEm, IReadOnlyList<TreinoDoTimeNaLigaDto> Times, int EvolucoesPendentes);
+
+/// <summary>Um treino que já aconteceu nesta temporada, com o time em que foi feito (histórico do admin).</summary>
+public record TreinoHistoricoDto(Guid TeamId, TreinoResultadoDto Resultado);
