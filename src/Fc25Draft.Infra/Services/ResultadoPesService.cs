@@ -466,9 +466,17 @@ public partial class ResultadoPesService : IResultadoPesService
             .Where(s => s.PartidaCumprida == partidaId)
             .ToList() ?? [];
 
+        // Números de cada jogador (registro individual do PES), casados já aqui: também desempatam homônimos
+        // nos gols e assistências (o Vitória tem dois "Paulinho"; o registro separa os dois pela posição).
+        var timeIdDoLado = new Dictionary<string, Guid> { [Casa] = partida.TimeCasaId, [Fora] = partida.TimeForaId };
+        var numerosDoJogo = CasarEstatisticas(partidaId, r, elenco, timeIdDoLado);
+
         int? Casar(string ladoDoElenco, string? nome, string papel, int? minuto)
         {
             var c = NomesPes.Casar(nome, elenco[ladoDoElenco]);
+            if (c.Id is null && c.Empatados is { Count: > 1 } empatados
+                && DesempatarPeloRegistro(empatados, papel, numerosDoJogo, timeIdDoLado[ladoDoElenco]) is int pelosNumeros)
+                return pelosNumeros;
             if (c.Id is null)
                 naoIdentificados.Add(new ResultadoPesNaoIdentificadoDto(
                     ladoDoElenco, timeDoLado[ladoDoElenco].TeamName, nome, papel, minuto, c.Motivo!));
@@ -625,8 +633,6 @@ public partial class ResultadoPesService : IResultadoPesService
         // "jogadores" (vídeo sem as fotos) apaga, como faz com as notas: o envio é a verdade do jogo.
         _db.LigaEstatisticasJogadores.RemoveRange(
             await _db.LigaEstatisticasJogadores.Where(x => x.PartidaId == partidaId).ToListAsync(ct));
-        var numerosDoJogo = CasarEstatisticas(partidaId, r, elenco,
-            new Dictionary<string, Guid> { [Casa] = partida.TimeCasaId, [Fora] = partida.TimeForaId });
         _db.LigaEstatisticasJogadores.AddRange(numerosDoJogo);
         foreach (var lado in new[] { Casa, Fora })
         {
@@ -806,6 +812,29 @@ public partial class ResultadoPesService : IResultadoPesService
 
     public Task<int> AtualizarNotasOficiaisAsync(CancellationToken ct) =>
         NotasOficiais.AtualizarAsync(_db, x => true, ct);
+
+    /// <summary>
+    /// Homônimos num gol ou numa assistência (a linha do tempo do PES só traz o nome): entre os empatados,
+    /// o único que tem gol (ou assistência) no registro individual do jogo. Nenhum ou mais de um: null.
+    /// </summary>
+    internal static int? DesempatarPeloRegistro(IReadOnlyList<int> empatados, string papel,
+        IReadOnlyList<LigaEstatisticaJogador> numerosDoJogo, Guid timeId)
+    {
+        Func<LigaEstatisticaJogador, bool>? fez = papel switch
+        {
+            "gol" => n => n.Gols > 0,
+            "assistencia" => n => n.Assistencias > 0,
+            _ => null
+        };
+        if (fez is null) return null;
+
+        var comNumero = numerosDoJogo
+            .Where(n => n.TimeId == timeId && n.JogadorId is int id && empatados.Contains(id) && fez(n))
+            .Select(n => n.JogadorId!.Value)
+            .Distinct()
+            .ToList();
+        return comNumero.Count == 1 ? comNumero[0] : null;
+    }
 
     /// <summary>
     /// Números de cada jogador do JSON ("jogadores"), casados com o cadastro como as notas. Quem não casa
