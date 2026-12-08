@@ -20,19 +20,49 @@ public class CatalogoEscalacaoService : ICatalogoEscalacaoService
         _db = db ?? throw new ArgumentNullException(nameof(db));
     }
 
-    public async Task CarregarAsync(CancellationToken ct)
+    /// <summary>AtualizadoEm do catálogo que está em <see cref="LineupTemplateCatalog"/> (nulo = o de fábrica).</summary>
+    private static DateTime? _emUso;
+    private static readonly SemaphoreSlim _recarga = new(1, 1);
+
+    public Task CarregarAsync(CancellationToken ct) => CarregarDoBancoAsync(_db, ct);
+
+    /// <summary>
+    /// O catálogo fica na memória de cada servidor. No deploy o Render liga o servidor novo com o antigo ainda
+    /// atendendo: o que for salvo no antigo depois que o novo leu o banco não chegaria ao novo. Por isso quem usa
+    /// o catálogo (escalações, Editor PES, a tela de formações) confere antes, numa consulta pequena, se o salvo
+    /// no banco é outro que o da memória, e recarrega se for.
+    /// </summary>
+    public static async Task AtualizarSeMudouAsync(DraftDbContext db, CancellationToken ct)
     {
-        var salvo = await _db.CatalogoEscalacao.AsNoTracking()
+        var salvoEm = await db.CatalogoEscalacao.AsNoTracking()
+            .Where(c => c.Id == CatalogoEscalacaoSalvo.IdUnico)
+            .Select(c => (DateTime?)c.AtualizadoEm)
+            .FirstOrDefaultAsync(ct);
+        if (salvoEm is null || salvoEm == _emUso) return;
+
+        await _recarga.WaitAsync(ct);
+        try
+        {
+            if (salvoEm != _emUso) await CarregarDoBancoAsync(db, ct);
+        }
+        finally { _recarga.Release(); }
+    }
+
+    private static async Task CarregarDoBancoAsync(DraftDbContext db, CancellationToken ct)
+    {
+        var salvo = await db.CatalogoEscalacao.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == CatalogoEscalacaoSalvo.IdUnico, ct);
         if (salvo is null) return;
 
         var catalogo = JsonSerializer.Deserialize<CatalogoEscalacao>(salvo.Json, Json)
             ?? throw new InvalidOperationException("O catálogo da escalação salvo está vazio.");
         LineupTemplateCatalog.Usar(catalogo);
+        _emUso = salvo.AtualizadoEm;
     }
 
     public async Task<CatalogoEscalacaoAdminDto> ObterAsync(CancellationToken ct)
     {
+        await AtualizarSeMudouAsync(_db, ct);
         var atualizadoEm = await _db.CatalogoEscalacao.AsNoTracking()
             .Where(c => c.Id == CatalogoEscalacaoSalvo.IdUnico)
             .Select(c => (DateTime?)c.AtualizadoEm)
@@ -84,11 +114,14 @@ public class CatalogoEscalacaoService : ICatalogoEscalacaoService
             _db.CatalogoEscalacao.Add(salvo);
         }
 
+        // O banco guarda microssegundos: corta o resto para a data em memória bater com a lida depois.
+        var agora = DateTime.UtcNow;
         salvo.Json = JsonSerializer.Serialize(catalogo, Json);
-        salvo.AtualizadoEm = DateTime.UtcNow;
+        salvo.AtualizadoEm = agora.AddTicks(-(agora.Ticks % 10));
         await _db.SaveChangesAsync(ct);
 
         LineupTemplateCatalog.Usar(catalogo);
+        _emUso = salvo.AtualizadoEm;
     }
 
     private async Task<Dictionary<string, int>> EscalacoesPorFormacaoAsync(CancellationToken ct)

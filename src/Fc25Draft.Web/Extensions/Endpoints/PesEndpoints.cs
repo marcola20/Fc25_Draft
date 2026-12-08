@@ -128,6 +128,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                     MelhorNaFuncao.Ataque1, MelhorNaFuncao.Ataque2, MelhorNaFuncao.Ataque3
                 };
 
+                await CatalogoEscalacaoService.AtualizarSeMudouAsync(db, ct);
                 var catalogo = LineupTemplateCatalog.Atual;
                 var posicoes = catalogo.Posicoes.ToDictionary(p => p.Codigo, StringComparer.OrdinalIgnoreCase);
                 var idDaSigla = LineupTemplateCatalog.SiglasPes.ToDictionary(x => x.Value, x => x.Key, StringComparer.OrdinalIgnoreCase);

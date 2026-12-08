@@ -30,6 +30,7 @@ public class TeamLineupService : ITeamLineupService
 
     public async Task<IReadOnlyList<TeamLineupDto>> GetLineupsAsync(Guid teamId, CancellationToken ct)
     {
+        await CatalogoEscalacaoService.AtualizarSeMudouAsync(_dbContext, ct);
         if (teamId == Guid.Empty)
         {
             throw new ArgumentException("Time inválido.", nameof(teamId));
@@ -68,6 +69,7 @@ public class TeamLineupService : ITeamLineupService
 
     public async Task<IReadOnlyList<AdminLineupOverviewDto>> GetAdminLineupsAsync(Guid? teamId, CancellationToken ct)
     {
+        await CatalogoEscalacaoService.AtualizarSeMudouAsync(_dbContext, ct);
         IQueryable<TeamLineup> query = _dbContext.TeamLineups
             .AsNoTracking()
             .Include(l => l.Team)
@@ -177,6 +179,7 @@ public class TeamLineupService : ITeamLineupService
 
     public async Task<TeamLineupDto> CreateLineupAsync(Guid teamId, TeamLineupSaveRequestDto request, CancellationToken ct)
     {
+        await CatalogoEscalacaoService.AtualizarSeMudouAsync(_dbContext, ct);
         if (teamId == Guid.Empty) throw new ArgumentException("Time inválido.", nameof(teamId));
         if (request is null) throw new ArgumentNullException(nameof(request));
 
@@ -302,6 +305,7 @@ public class TeamLineupService : ITeamLineupService
 
     public async Task<TeamLineupDto> UpdateLineupAsync(Guid teamId, Guid lineupId, TeamLineupSaveRequestDto request, CancellationToken ct)
     {
+        await CatalogoEscalacaoService.AtualizarSeMudouAsync(_dbContext, ct);
         if (teamId == Guid.Empty) throw new ArgumentException("Time inválido.", nameof(teamId));
         if (lineupId == Guid.Empty) throw new ArgumentException("Escalação inválida.", nameof(lineupId));
         if (request is null) throw new ArgumentNullException(nameof(request));
@@ -714,6 +718,7 @@ public class TeamLineupService : ITeamLineupService
 
     public async Task<TeamLineupDto> DuplicateLineupAsync(Guid teamId, Guid sourceLineupId, CancellationToken ct)
     {
+        await CatalogoEscalacaoService.AtualizarSeMudouAsync(_dbContext, ct);
         if (teamId == Guid.Empty) throw new ArgumentException("Time inválido.", nameof(teamId));
         if (sourceLineupId == Guid.Empty) throw new ArgumentException("Escalação inválida.", nameof(sourceLineupId));
 
