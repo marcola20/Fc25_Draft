@@ -1956,9 +1956,36 @@ else
     private static string ClasseDeDestino(LineupSlotState slot, PlayerOption? jogador)
         => jogador is null ? "" : PodeReceber(slot, jogador) ? "destino-ok" : "destino-nao";
 
+    /// <summary>
+    /// O admin pode mudar quem joga em cada lugar (/admin/formacoes) com esta tela aberta numa aba: antes de
+    /// abrir a lista, arrastar ou colocar alguém, os lugares pegam as posições do catálogo atual.
+    /// </summary>
+    private void AtualizarPosicoesDoCatalogo()
+    {
+        if (currentEditor is null) return;
+        LineupTemplate template;
+        try { template = LineupTemplateCatalog.GetTemplateOrDefault(currentEditor.Formation); }
+        catch (InvalidOperationException) { return; }
+
+        var mudou = false;
+        var slots = currentEditor.Slots.Select(s =>
+        {
+            if (s.IsBench) return s;
+            var doCatalogo = template.Starters.FirstOrDefault(t => string.Equals(t.SlotCode, s.SlotCode, StringComparison.OrdinalIgnoreCase));
+            if (doCatalogo is null || doCatalogo.AllowedPositionIds.SequenceEqual(s.AllowedPositionIds)) return s;
+            mudou = true;
+            return s with { AllowedPositionIds = doCatalogo.AllowedPositionIds.ToArray() };
+        }).ToList();
+        if (!mudou) return;
+
+        var recalculated = RecalculateAvailability(slots);
+        currentEditor = currentEditor with { Slots = recalculated, Roles = SanitizeRoles(currentEditor.Roles, recalculated) };
+    }
+
     private void ComecarArrastar(PlayerOption? jogador)
     {
         if (jogador is null || isSaving) return;
+        AtualizarPosicoesDoCatalogo();
         _arrastando = jogador;
         _escolhendo = null;
         _selecionado = null;
@@ -1989,6 +2016,7 @@ else
             Colocar(jogador, slotId);
             return;
         }
+        AtualizarPosicoesDoCatalogo();
         _escolhendo = _escolhendo == slotId ? null : slotId;
     }
 
@@ -2030,6 +2058,7 @@ else
     private void Colocar(PlayerOption jogador, Guid alvoId)
     {
         if (currentEditor is null || isSaving) return;
+        AtualizarPosicoesDoCatalogo();
 
         var slots = currentEditor.Slots.ToList();
         var alvo = slots.FindIndex(s => s.SlotId == alvoId);

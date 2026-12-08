@@ -404,7 +404,7 @@
         _salvando = true;
         try
         {
-            await CatalogoSvc.SalvarAsync(Montar(), CancellationToken.None);
+            await CatalogoSvc.SalvarAsync(Montar(), _atualizadoEm, CancellationToken.None);
             await CarregarAsync();
             _ok = "Formações e posições salvas. Já valem para as escalações dos times.";
         }
@@ -419,11 +419,13 @@
         finally { _salvando = false; }
     }
 
-    private void Descartar()
+    // Recarrega do banco (e não só da memória) para pegar também a data do último salvar, que trava o Salvar.
+    private async Task Descartar()
     {
         _erros.Clear();
         _ok = null;
-        Preencher(LineupTemplateCatalog.Atual);
+        try { await CarregarAsync(); }
+        catch (Exception ex) { _erros.Add(ex.Message); }
     }
 
     private int EmUso(FormacaoEdit f)

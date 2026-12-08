@@ -14,7 +14,9 @@ public interface ICatalogoEscalacaoService
     /// <summary>
     /// Valida, grava e passa a usar o catálogo. Formação que alguma escalação usa não pode sumir, mudar de nome nem
     /// trocar os códigos dos lugares (pode ser desativada, e os nomes e as posições dos lugares podem mudar).
+    /// Recusa também se o catálogo foi salvo de novo depois de <paramref name="lidoEm"/> (o AtualizadoEm que a tela
+    /// leu): uma tela aberta há tempo, numa aba, apagaria o que foi salvo depois.
     /// Lança <see cref="InvalidOperationException"/> com o motivo.
     /// </summary>
-    Task SalvarAsync(CatalogoEscalacao catalogo, CancellationToken ct);
+    Task SalvarAsync(CatalogoEscalacao catalogo, DateTime? lidoEm, CancellationToken ct);
 }

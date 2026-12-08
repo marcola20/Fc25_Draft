@@ -41,10 +41,19 @@ public class CatalogoEscalacaoService : ICatalogoEscalacaoService
         return new CatalogoEscalacaoAdminDto(LineupTemplateCatalog.Atual, await EscalacoesPorFormacaoAsync(ct), atualizadoEm);
     }
 
-    public async Task SalvarAsync(CatalogoEscalacao catalogo, CancellationToken ct)
+    public async Task SalvarAsync(CatalogoEscalacao catalogo, DateTime? lidoEm, CancellationToken ct)
     {
         catalogo = LineupTemplateCatalog.Normalizar(catalogo);
         var erros = LineupTemplateCatalog.Validar(catalogo).ToList();
+
+        var salvoEm = await _db.CatalogoEscalacao.AsNoTracking()
+            .Where(c => c.Id == CatalogoEscalacaoSalvo.IdUnico)
+            .Select(c => (DateTime?)c.AtualizadoEm)
+            .FirstOrDefaultAsync(ct);
+        if (salvoEm != lidoEm)
+            throw new InvalidOperationException(
+                "As formações foram salvas de novo (em outra aba ou por outro admin) depois que você abriu esta tela. "
+                + "Clique em Descartar para carregar a versão atual e refaça a mudança.");
 
         // Formação que alguma escalação usa: a escalação guarda o nome dela e os códigos dos lugares.
         var emUso = await EscalacoesPorFormacaoAsync(ct);
