@@ -235,14 +235,15 @@
         else
         {
             <p class="small text-muted">
-                Cada lugar das formações usa uma posição; aqui você diz quais posições do PES podem jogar nela.
+                Cada <strong>linha</strong> é o lugar no campo; as <strong>colunas</strong> são a posição do jogador.
+                Para um meia direita (MD) poder jogar de volante, marque a coluna MD na linha VOL.
                 Para um lugar com regra própria, crie uma posição nova e escolha-a no lugar.
             </p>
             <div class="table-responsive">
                 <table class="table table-sm align-middle">
                     <thead class="table-light small">
                         <tr>
-                            <th>Código</th>
+                            <th>Lugar ↓</th>
                             <th style="min-width:10rem">Nome</th>
                             @foreach (var (id, sigla) in LineupTemplateCatalog.SiglasPes)
                             {
@@ -267,7 +268,7 @@
                                 @foreach (var id in LineupTemplateCatalog.SiglasPes.Keys)
                                 {
                                     var pid = id;
-                                    <td class="text-center px-1">
+                                    <td class="text-center px-1" title="@($"{LineupTemplateCatalog.SiglasPes[pid]} pode jogar de {(string.IsNullOrEmpty(p.Codigo) ? "?" : p.Codigo)}")">
                                         <input class="form-check-input" type="checkbox" checked="@p.PodemJogar.Contains(pid)"
                                                @onchange="e => Marcar(p, pid, e.Value is true)" />
                                     </td>
