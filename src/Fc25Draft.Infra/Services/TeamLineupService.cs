@@ -100,25 +100,17 @@ public class TeamLineupService : ITeamLineupService
             query = query.Where(l => l.TeamId == idTime);
         }
 
+        // O ADM só acompanha a escalação ATIVA de cada time (a que vai para o jogo) —
+        // com ou sem filtro de time, as inativas não aparecem.
         var entities = await query
+            .Where(l => l.IsActive)
             .OrderBy(l => l.Team.TeamName)
-            .ThenByDescending(l => l.IsActive)
             .ThenBy(l => l.CreatedAt)
             .ToListAsync(ct);
 
         await SeedMissingBaselinesAsync(entities, ct);
 
-        var overviews = entities.Select(MapToAdminDto);
-
-        // Sem filtro de time a visão é das escalações ativas — mas uma escalação inativa
-        // com mudanças ainda não vistas também precisa aparecer: senão o time edita (ou
-        // desativa) uma escalação e o ADM nunca fica sabendo que houve alteração.
-        if (filtroTimeId is null)
-        {
-            overviews = overviews.Where(l => l.IsActive || l.LastChange is not null);
-        }
-
-        return overviews.ToList();
+        return entities.Select(MapToAdminDto).ToList();
     }
 
     // Escalações criadas antes desta feature (ou cujo retrato nunca foi salvo por

@@ -16,7 +16,7 @@
 @implements IDisposable
 
 <PageHeader Title="Escalações (Admin)"
-            Subtitle="Visualize as escalações salvas por cada equipe." />
+            Subtitle="A escalação ativa de cada equipe — a que vai para o jogo." />
 
 @if (!AdminAuth.IsAdmin)
 {
@@ -73,7 +73,7 @@ else
     }
     else if (lineups.Count == 0)
     {
-        <div class="alert alert-warning" role="status">Nenhuma escalação encontrada para o filtro selecionado.</div>
+        <div class="alert alert-warning" role="status">Nenhuma escalação ativa encontrada para o filtro selecionado.</div>
     }
     else
     {
@@ -90,15 +90,7 @@ else
                             <div class="text-muted small @(Changed(lineup, "Geral", "Substituições automáticas") ? "lineup-changed" : "")">Sub. automáticas: @autoSubLabel</div>
                         </div>
                         <div class="text-end ms-auto">
-                            @if (lineup.IsActive)
-                            {
-                                <span class="badge bg-success">Ativa</span>
-                            }
-                            else
-                            {
-                                <span class="badge bg-secondary">Inativa</span>
-                            }
-                            <div class="text-muted small mt-1">
+                            <div class="text-muted small">
                                 Atualizada em @BrazilTime.FormatDateTime(lineup.UpdatedAtUtc)
                             </div>
                             <button type="button"
@@ -361,8 +353,8 @@ else
         var fetched = await AdminLineupsApiClient.GetLineupsAsync(filter, ct);
         lineups.Clear();
         lineups.AddRange(fetched
+            .Where(l => l.IsActive)
             .OrderByDescending(l => l.UpdatedAtUtc)
-            .ThenByDescending(l => l.IsActive)
             .ThenBy(l => l.LineupName));
         UpdateDetailsState();
     }
