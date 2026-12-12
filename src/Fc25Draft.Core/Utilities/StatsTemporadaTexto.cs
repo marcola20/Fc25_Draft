@@ -35,8 +35,9 @@ public static class StatsTemporadaTexto
         Secao(texto, "🅰️ *ASSISTÊNCIAS*", assistencias, v => $"{(int)v}A");
         Secao(texto, "🧤 *CLEAN SHEETS*", cleanSheets, v => $"{(int)v}CS");
 
+        // A média já vem sem a pior nota de quem tem 3 jogos ou mais (MediaDeNotas).
         var tituloNota = minimoDeJogosComNota > 1
-            ? $"⭐ *MELHOR NOTA* _(mín. {minimoDeJogosComNota} jogos)_"
+            ? $"⭐ *MELHOR NOTA* _(mín. {minimoDeJogosComNota} jogos, sem a pior)_"
             : "⭐ *MELHOR NOTA*";
         Secao(texto, tituloNota, notas, v => v.ToString("0.00", Br));
 

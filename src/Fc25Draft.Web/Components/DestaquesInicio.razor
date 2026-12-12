@@ -1,5 +1,6 @@
 @using System.Globalization
 @using Fc25Draft.Core.DTOs
+@using Fc25Draft.Core.Utilities
 @inject EscudoService Escudos
 
 @* A capa da liga no topo da Central CBFV: uma linha com os times (líderes, melhor e pior fase) e outra com os
@@ -94,7 +95,7 @@
                             <span class="capa-texto">
                                 <span class="capa-rotulo">Melhor nota</span>
                                 <span class="capa-nome">@nota.Nome</span>
-                                <span class="capa-meta">
+                                <span class="capa-meta" title="@(MediaDeNotas.DescartaPior(nota.Jogos) ? "Média sem a pior nota" : null)">
                                     <span class="numero">@nota.Media.ToString("0.00", Brasil)</span> em <span class="numero">@nota.Jogos</span> @(nota.Jogos == 1 ? "jogo" : "jogos") · @nota.TimeNome
                                 </span>
                             </span>

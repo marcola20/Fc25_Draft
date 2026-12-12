@@ -954,6 +954,7 @@
                                 Mostrar todos (sem o mínimo de @minimo jogo@(minimo == 1 ? "" : "s"))
                             </label>
                         </div>
+                        <span>Com @MediaDeNotas.JogosParaDescartar jogos ou mais, a pior nota fica de fora da média.</span>
                     </div>
                     <div class="table-responsive painel mb-3">
                         <table class="table table-hover align-middle tabela-liga">
@@ -963,7 +964,7 @@
                                     <th>Jogador</th>
                                     <th class="d-none d-md-table-cell">Time</th>
                                     <th class="text-center" style="width:45px;">J</th>
-                                    <th class="text-center" style="width:65px;">Média</th>
+                                    <th class="text-center" style="width:65px;" title="Média sem a pior nota (a partir de @MediaDeNotas.JogosParaDescartar jogos)">Média</th>
                                     <th class="text-center d-none d-sm-table-cell" style="width:65px;" title="Melhor nota">Máx.</th>
                                     <th class="text-center" style="width:40px;" title="Melhor em campo"><Icone Nome="star" Tamanho="14" /></th>
                                 </tr>

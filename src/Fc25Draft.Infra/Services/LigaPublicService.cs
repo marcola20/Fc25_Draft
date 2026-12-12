@@ -724,7 +724,7 @@ public class LigaPublicService : ILigaPublicService
                 var ultimo = g.OrderByDescending(n => n.Quando).First();
                 return new NotaMediaJogadorDto(
                     g.Key, ultimo.Name, ((int)ultimo.PositionId).ToPositionSigla(), ultimo.TimeNome,
-                    g.Count(), Math.Round(g.Average(n => n.Nota), 2), g.Max(n => n.Nota), g.Count(n => n.MelhorEmCampo));
+                    g.Count(), MediaDeNotas.SemAPior(g.Select(n => n.Nota)), g.Max(n => n.Nota), g.Count(n => n.MelhorEmCampo));
             })
             .OrderByDescending(m => m.Media)
             .ThenByDescending(m => m.Jogos)
@@ -1742,6 +1742,7 @@ public class LigaPublicService : ILigaPublicService
 
         // Melhor nota: média de quem jogou ao menos metade dos jogos de quem mais jogou (evita a nota de um
         // jogo só); aparece já desde a 1ª rodada, e na 2ª só quem jogou as duas. Só jogos encerrados.
+        // A partir de 3 jogos a pior nota fica de fora (MediaDeNotas).
         var notasTemporada = await _db.LigaNotasJogadores.AsNoTracking()
             .Where(n => ativaIds.Contains(n.Partida.Rodada.LigaId) && n.Partida.Status == PartidaStatus.Encerrada)
             .Select(n => new { n.JogadorId, n.Jogador.Name, n.TimeId, n.Nota, Quando = n.Partida.EncerradaEm ?? n.Partida.IniciadaEm })
@@ -1750,7 +1751,7 @@ public class LigaPublicService : ILigaPublicService
             .GroupBy(n => n.JogadorId)
             .Select(g => new DestaqueNotaDto(g.Key, g.First().Name,
                 nomes.GetValueOrDefault(g.OrderByDescending(n => n.Quando).First().TimeId, "?"),
-                Math.Round(g.Average(n => n.Nota), 2), g.Count()))
+                MediaDeNotas.SemAPior(g.Select(n => n.Nota)), g.Count()))
             .ToList();
         var maisJogos = medias.Count == 0 ? 0 : medias.Max(m => m.Jogos);
         var minimoJogos = maisJogos <= 2 ? maisJogos : (int)Math.Ceiling(maisJogos / 2.0);
