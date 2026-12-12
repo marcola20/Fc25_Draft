@@ -80,6 +80,8 @@ public sealed record PesosDaNotaDaLiga
     public decimal Impedimento { get; init; } = -0.10m;
 
     // Dos eventos da partida.
+    /// <summary>Autor do gol contra, em qualquer posição (além do gol sofrido, que vale para todos em campo).</summary>
+    public decimal GolContra { get; init; } = -0.5m;
     public decimal CartaoAmarelo { get; init; } = -0.3m;
     public decimal CartaoVermelho { get; init; } = -2.0m;
 
@@ -104,7 +106,7 @@ public sealed record EventoParaNota(TipoEvento Tipo, Guid TimeId, int JogadorId,
 public static class NotaDaLiga
 {
     /// <summary>Versão dos pesos que vale para os jogos que saírem a partir de agora (e para os pendentes).</summary>
-    public const int VersaoAtual = 2;
+    public const int VersaoAtual = 3;
 
     /// <summary>Os pesos da versão atual.</summary>
     public static PesosDaNotaDaLiga Pesos { get; } = new();
@@ -142,10 +144,23 @@ public static class NotaDaLiga
         SemSofrerGolAtaque = 0m,
         PenaltiPerdido = 0m,
         PenaltiDefendido = 0m,
+        GolContra = 0m,
+    };
+
+    /// <summary>Versão 2 (03/12 a 11/12/2026): igual à atual, mas o autor do gol contra não perdia nada além do gol sofrido.</summary>
+    public static PesosDaNotaDaLiga PesosV2 { get; } = new()
+    {
+        Versao = 2,
+        GolContra = 0m,
     };
 
     /// <summary>Os pesos de uma versão gravada; sem versão (ou desconhecida), os atuais.</summary>
-    public static PesosDaNotaDaLiga PesosDaVersao(int? versao) => versao == 1 ? PesosV1 : Pesos;
+    public static PesosDaNotaDaLiga PesosDaVersao(int? versao) => versao switch
+    {
+        1 => PesosV1,
+        2 => PesosV2,
+        _ => Pesos
+    };
 
     // Siglas do PES para o gol sofrido e o "sem sofrer gol": o MAT conta com o ataque.
     private static readonly HashSet<string> SiglasDoMeio = ["VOL", "MLG", "MLE", "MLD", "MC", "ME", "MD"];
@@ -177,7 +192,7 @@ public static class NotaDaLiga
     /// </summary>
     public sealed record Contexto(
         int GolsPro, int GolsSofridos, int Amarelos = 0, int Vermelhos = 0,
-        int? GolsSofridosEmCampo = null, string? PorQueOPlacar = null);
+        int? GolsSofridosEmCampo = null, string? PorQueOPlacar = null, int GolsContra = 0);
 
     /// <summary>
     /// Monta o contexto do jogador pelos eventos da partida: cartões dele e os gols sofridos enquanto ele
@@ -191,8 +206,11 @@ public static class NotaDaLiga
         var meus = id is not null ? eventos.Where(e => e.TimeId == j.TimeId) : Enumerable.Empty<EventoParaNota>();
         var amarelos = meus.Count(e => e.Tipo == TipoEvento.CartaoAmarelo && e.JogadorId == id);
         var vermelhos = meus.Count(e => e.Tipo == TipoEvento.CartaoVermelho && e.JogadorId == id);
+        // O gol contra fica no time que ganhou o gol; o autor é do outro lado.
+        var golsContraDele = id is null ? 0 : eventos.Count(e =>
+            e.Tipo == TipoEvento.GolContra && e.JogadorId == id && e.TimeId != j.TimeId);
 
-        Contexto PeloPlacar(string motivo) => new(golsPro, golsSofridos, amarelos, vermelhos, null, motivo);
+        Contexto PeloPlacar(string motivo) => new(golsPro, golsSofridos, amarelos, vermelhos, null, motivo, golsContraDele);
 
         if (id is null) return PeloPlacar("jogador sem ligação no cadastro");
 
@@ -218,7 +236,7 @@ public static class NotaDaLiga
         var fim = new[] { saida?.Minuto, expulsao?.Minuto }.Where(m => m is not null).Select(m => m!.Value)
             .DefaultIfEmpty(int.MaxValue).Min();
         var emCampo = golsContra.Count(g => g.Minuto > inicio && g.Minuto <= fim);
-        return new Contexto(golsPro, golsSofridos, amarelos, vermelhos, emCampo);
+        return new Contexto(golsPro, golsSofridos, amarelos, vermelhos, emCampo, GolsContra: golsContraDele);
     }
 
     public static ResultadoNotaDaLiga Calcular(LigaEstatisticaJogador j, Contexto c, PesosDaNotaDaLiga? pesos = null)
@@ -293,7 +311,8 @@ public static class NotaDaLiga
         Somar(j.PenaltisDefendidos, p.PenaltiDefendido, "pênalti defendido", "pênaltis defendidos");
         Somar(j.Faltas, p.Falta, "falta", "faltas");
         Somar(j.Impedimentos, p.Impedimento, "impedimento", "impedimentos");
-        Somar(c.Amarelos, p.CartaoAmarelo, "cartão amarelo", "cartões amarelos");
+        Somar(c.GolsContra, p.GolContra, "gol contra", "gols contra");
+        Somar(c.Amarelos, p.CartaoAmarelo,"cartão amarelo", "cartões amarelos");
         Somar(c.Vermelhos, p.CartaoVermelho, "cartão vermelho", "cartões vermelhos");
 
         if (j.DistanciaDeDrible is decimal drible && drible > 0 && p.DistanciaDeDriblePorMetro != 0)
