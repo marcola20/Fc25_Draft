@@ -3,7 +3,8 @@ namespace Fc25Draft.Core.Utilities;
 /// <summary>
 /// Média de notas dos rankings de "Melhor nota": a partir de <see cref="JogosParaDescartar"/> jogos, a pior nota
 /// fica de fora (nota de corte, como no carnaval). Um jogo de 1 minuto sem fazer nada não derruba a média de quem
-/// joga bem. Com menos jogos, média simples (descartar deixaria um jogo só valendo tudo).
+/// joga bem. Usada na capa, no ranking da competição, no texto do WhatsApp, nos prêmios e nos ídolos.
+/// Com menos jogos, média simples (descartar deixaria um jogo só valendo tudo).
 /// </summary>
 public static class MediaDeNotas
 {

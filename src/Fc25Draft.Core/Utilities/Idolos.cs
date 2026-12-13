@@ -22,7 +22,7 @@ public static class IdolosCriterios
 /// Ídolo de um clube: somando a passagem dele pelo clube, <see cref="IdolosCriterios.Jogos"/> jogos, ou
 /// <see cref="IdolosCriterios.Gols"/> gols, ou <see cref="IdolosCriterios.Assistencias"/> assistências, ou
 /// <see cref="IdolosCriterios.ParticipacoesEmGol"/> gols + assistências. Ou ter sido destaque de um título do clube
-/// (Série A ou Copa): artilheiro do time, garçom do time ou melhor nota média do time na campanha. O título da Série B
+/// (Série A ou Copa): artilheiro do time, garçom do time ou melhor nota média do time na campanha (sem a pior nota, ver MediaDeNotas). O título da Série B
 /// conta no número de títulos, mas não faz ninguém virar ídolo.
 /// </summary>
 public static class Idolos

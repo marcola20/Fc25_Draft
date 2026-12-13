@@ -239,11 +239,12 @@ public class IdoloService : IIdoloService
         var assistPor = gols.Where(g => g.AssistenteId != null)
             .GroupBy(g => (g.AssistenteId!.Value, g.TimeId, g.LigaId)).ToDictionary(g => g.Key, g => g.Count());
 
+        // Média sem a pior nota a partir de 3 jogos (MediaDeNotas): a conta é feita aqui, não no banco.
         var notas = (await _db.LigaNotasJogadores.AsNoTracking().SemBase()
-                .GroupBy(n => new { n.JogadorId, n.TimeId, n.Partida.Rodada.LigaId })
-                .Select(g => new { g.Key.JogadorId, g.Key.TimeId, g.Key.LigaId, Media = g.Average(n => n.Nota), Jogos = g.Count() })
+                .Select(n => new { n.JogadorId, n.TimeId, n.Partida.Rodada.LigaId, n.Nota })
                 .ToListAsync(ct))
-            .ToDictionary(n => (n.JogadorId, n.TimeId, n.LigaId));
+            .GroupBy(n => (n.JogadorId, n.TimeId, n.LigaId))
+            .ToDictionary(g => g.Key, g => new { Media = MediaDeNotas.SemAPior(g.Select(n => n.Nota)), Jogos = g.Count() });
 
         return jogos.Keys.Concat(golsPor.Keys).Concat(assistPor.Keys).Concat(notas.Keys).Distinct()
             .Select(k => new Idolos.Estatistica(k.Item1, k.Item2, k.Item3,

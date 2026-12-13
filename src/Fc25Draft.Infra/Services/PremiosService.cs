@@ -744,7 +744,7 @@ public class PremiosService : IPremiosService
                     : clubePorGol.TryGetValue(id, out var doGol) ? doGol : j.CurrentTeamId;
                 return new Linha(
                     id, j.Name, j.PositionId, j.Overall, clube,
-                    dele.Count, dele.Count == 0 ? 0 : Math.Round(dele.Average(n => n.Nota), 2), dele.Count(n => n.MelhorEmCampo),
+                    dele.Count, MediaDeNotas.SemAPior(dele.Select(n => n.Nota)), dele.Count(n => n.MelhorEmCampo),
                     golsPorJogador.GetValueOrDefault(id), assistPorJogador.GetValueOrDefault(id),
                     dele.Count(n => sofreu.GetValueOrDefault((n.PartidaId, n.TimeId), 1) == 0),
                     registros.GetValueOrDefault(id) ?? Registros.Nenhum);
