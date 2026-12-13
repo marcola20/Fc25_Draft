@@ -76,6 +76,29 @@
                 {
                     <div class="form-text text-warning">A abertura de @_temporada ainda não foi definida: o calendário não aparece e as rodadas ficam sem data.</div>
                 }
+                else
+                {
+                    <hr />
+                    <p class="text-muted small mb-2">
+                        Janela do meio da temporada (só aparece no calendário; abrir e fechar o mercado continua à mão) e dia do
+                        playoff de acesso. Vazio = sem janela do meio / playoff no sábado seguinte ao último jogo.
+                    </p>
+                    <div class="d-flex flex-wrap align-items-end gap-3">
+                        <div>
+                            <label class="form-label">Janela do meio abre</label>
+                            <input type="datetime-local" class="form-control" @bind="_janelaAbre" />
+                        </div>
+                        <div>
+                            <label class="form-label">Janela do meio fecha</label>
+                            <input type="date" class="form-control" @bind="_janelaFecha" />
+                        </div>
+                        <div>
+                            <label class="form-label">Playoff de acesso</label>
+                            <input type="date" class="form-control" @bind="_playoffAcesso" />
+                        </div>
+                        <button class="btn btn-outline-primary mb-1" @onclick="SalvarDatasEspeciais" disabled="@_salvando">Salvar datas</button>
+                    </div>
+                }
             </div>
         </div>
 
@@ -410,6 +433,7 @@
     private bool _zerarContadores = true, _cancelarPropostas = true, _limparLista = true, _removerMinimos;
     private DateTime? _abertura, _aberturaGravada;
     private bool _remarcarRodadas = true;
+    private DateTime? _janelaAbre, _janelaFecha, _playoffAcesso;
     private string _nomeSupercopa = "";
     private DateTime _dataSupercopa = DateTime.Today;
 
@@ -431,6 +455,8 @@
         _aberturaGravada = _temporadas.Count == 0 ? null : await TemporadaSvc.GetAberturaAsync(_temporada, CancellationToken.None);
         _virada = await TemporadaSvc.GetViradaMercadoAsync(CancellationToken.None);
         _abertura = _aberturaGravada;
+        var especiais = _temporadas.Count == 0 ? null : await TemporadaSvc.GetDatasEspeciaisAsync(_temporada, CancellationToken.None);
+        (_janelaAbre, _janelaFecha, _playoffAcesso) = (especiais?.JanelaDoMeioAbre, especiais?.JanelaDoMeioFecha, especiais?.PlayoffAcesso);
         _resumo = _temporadas.Count == 0 ? null : await TemporadaSvc.GetResumoAsync(_temporada, CancellationToken.None);
         _extras.Clear();
         if (_resumo is null) return;
@@ -486,6 +512,19 @@
             _aberturaGravada = abertura;
             _ok = $"Abertura de {_temporada} em {abertura:dd/MM/yyyy}."
                 + (_remarcarRodadas ? $" {remarcadas} rodada(s) remarcada(s)." : "");
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _salvando = false; }
+    }
+
+    private async Task SalvarDatasEspeciais()
+    {
+        _erro = null; _ok = null; _salvando = true;
+        try
+        {
+            await TemporadaSvc.DefinirDatasEspeciaisAsync(_temporada,
+                new DatasEspeciaisDaTemporadaDto(_janelaAbre, _janelaFecha, _playoffAcesso), CancellationToken.None);
+            _ok = $"Datas de {_temporada} salvas.";
         }
         catch (Exception ex) { _erro = ex.Message; }
         finally { _salvando = false; }

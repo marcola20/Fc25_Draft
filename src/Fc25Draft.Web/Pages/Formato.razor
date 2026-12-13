@@ -533,6 +533,13 @@
             e a <strong>Série A</strong> estreia no sábado seguinte. Daí em diante o ritmo é fixo: <strong>Série B</strong> na terça,
             <strong>Série A</strong> na quinta e <strong>Copa</strong> no sábado. A Série A tem mais rodadas e termina depois;
             a temporada fecha com o <strong>playoff de acesso</strong>.
+            @if (_calendario.FirstOrDefault(d => d.Abre is not null) is { Abre: DateTime abreNoMeio } janelaDoMeio)
+            {
+                <text>
+                    No meio da temporada a <strong>janela reabre</strong> em @abreNoMeio.ToString("dd/MM", Br), depois dos jogos,
+                    e fecha em @janelaDoMeio.Quando.ToString("dd/MM", Br).
+                </text>
+            }
             @if (_calendario.Any(d => d.Divisao == Divisao.Base))
             {
                 <text>

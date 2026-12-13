@@ -28,7 +28,9 @@ internal static class CalendarioDaTemporada
     /// <summary>Calendário pela conta a partir da abertura; nulo se a temporada ainda não tem abertura.</summary>
     public static async Task<IReadOnlyList<DataDaTemporada>?> MontarAsync(DraftDbContext db, int temporada, CancellationToken ct)
     {
-        if (await AberturaAsync(db, temporada, ct) is not DateTime abertura) return null;
+        var registro = await db.AberturasTemporada.AsNoTracking().FirstOrDefaultAsync(a => a.Temporada == temporada, ct);
+        if (registro is null) return null;
+        var abertura = registro.Abertura;
 
         var rodadasSerieA = await RodadasDaDivisaoAsync(db, temporada, Divisao.SerieA, ct);
         var rodadasSerieB = await RodadasDaDivisaoAsync(db, temporada, Divisao.SerieB, ct);
@@ -54,7 +56,10 @@ internal static class CalendarioDaTemporada
             rodadasSerieB,
             rodadasGrupoCopa > 0 ? rodadasGrupoCopa : 4,
             formatoDaCopa == FormatoCopa.FaseDeLiga,
-            rodadasBase);
+            rodadasBase,
+            registro.JanelaDoMeioAbre,
+            registro.JanelaDoMeioFecha,
+            registro.PlayoffAcesso);
     }
 
     /// <summary>

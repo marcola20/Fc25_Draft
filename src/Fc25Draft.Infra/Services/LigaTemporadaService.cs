@@ -67,6 +67,30 @@ public class LigaTemporadaService : ILigaTemporadaService
         return remarcadas;
     }
 
+    public async Task<DatasEspeciaisDaTemporadaDto?> GetDatasEspeciaisAsync(int temporada, CancellationToken ct) =>
+        await _db.AberturasTemporada.AsNoTracking()
+            .Where(a => a.Temporada == temporada)
+            .Select(a => new DatasEspeciaisDaTemporadaDto(a.JanelaDoMeioAbre, a.JanelaDoMeioFecha, a.PlayoffAcesso))
+            .FirstOrDefaultAsync(ct);
+
+    public async Task DefinirDatasEspeciaisAsync(int temporada, DatasEspeciaisDaTemporadaDto datas, CancellationToken ct)
+    {
+        var registro = await _db.AberturasTemporada.FirstOrDefaultAsync(a => a.Temporada == temporada, ct)
+            ?? throw new InvalidOperationException($"Defina a abertura de {temporada} antes.");
+
+        if (datas.JanelaDoMeioAbre.HasValue != datas.JanelaDoMeioFecha.HasValue)
+            throw new InvalidOperationException("Preencha quando a janela do meio abre e quando fecha (ou deixe as duas vazias).");
+        if (datas.JanelaDoMeioAbre > datas.JanelaDoMeioFecha)
+            throw new InvalidOperationException("A janela do meio precisa abrir antes de fechar.");
+
+        registro.JanelaDoMeioAbre = datas.JanelaDoMeioAbre;
+        // A janela fecha no horário dos jogos do dia, como a da pré-temporada.
+        registro.JanelaDoMeioFecha = datas.JanelaDoMeioFecha?.Date;
+        registro.PlayoffAcesso = datas.PlayoffAcesso?.Date;
+        registro.AtualizadoEm = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+    }
+
     public async Task<TemporadaResumoDto?> GetResumoAsync(int temporada, CancellationToken ct)
     {
         var estado = await CarregarAsync(temporada, ct);

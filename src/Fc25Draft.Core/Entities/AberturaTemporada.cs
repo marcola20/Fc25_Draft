@@ -11,5 +11,14 @@ public class AberturaTemporada
 
     public DateTime Abertura { get; set; }
 
+    /// <summary>Janela de transferências no meio da temporada: quando abre (nula = sem janela do meio).</summary>
+    public DateTime? JanelaDoMeioAbre { get; set; }
+
+    /// <summary>Quando a janela do meio fecha.</summary>
+    public DateTime? JanelaDoMeioFecha { get; set; }
+
+    /// <summary>Dia do playoff de acesso; nulo = no sábado seguinte ao último jogo.</summary>
+    public DateTime? PlayoffAcesso { get; set; }
+
     public DateTime AtualizadoEm { get; set; }
 }

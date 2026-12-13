@@ -22,7 +22,8 @@ public record DataDaTemporada(
 /// A janela de transferências fecha na véspera da Supercopa e a Série A estreia sozinha no sábado
 /// seguinte. Da semana depois em diante o ritmo é fixo: <b>terça</b> Série B, <b>quinta</b> Série A e
 /// <b>sábado</b> Copa. A Série A tem mais rodadas que a B, então termina depois; a última data é o
-/// playoff de acesso, no sábado seguinte ao último jogo.
+/// playoff de acesso, no sábado seguinte ao último jogo (ou no dia gravado na temporada). A janela do
+/// meio da temporada só entra quando a temporada grava quando ela abre e fecha.
 /// </summary>
 public static class CalendarioTemporada
 {
@@ -51,7 +52,10 @@ public static class CalendarioTemporada
         int rodadasSerieB = 7,
         int rodadasGrupoCopa = 4,
         bool copaEmFaseDeLiga = false,
-        int rodadasBase = 0)
+        int rodadasBase = 0,
+        DateTime? janelaDoMeioAbre = null,
+        DateTime? janelaDoMeioFecha = null,
+        DateTime? playoffAcesso = null)
     {
         var datas = new List<DataDaTemporada>();
         void Add(DateTime dia, TipoCompetition? tipo, Divisao? divisao, int? rodada, string titulo, string detalhe,
@@ -96,9 +100,16 @@ public static class CalendarioTemporada
             terca = terca.AddDays(7);
         }
 
-        // Fecha a temporada com o playoff, no sábado seguinte ao último jogo.
+        // Fecha a temporada com o playoff: no dia gravado na temporada ou no sábado seguinte ao último jogo.
         var ultimoJogo = datas.Where(d => d.EhJogo).Max(d => d.Quando);
-        Add(ProximoDia(ultimoJogo.Date, DiaDaCopa), TipoCompetition.Liga, null, null, "Playoff de acesso", "");
+        Add(playoffAcesso ?? ProximoDia(ultimoJogo.Date, DiaDaCopa), TipoCompetition.Liga, null, null, "Playoff de acesso", "");
+
+        // Janela do meio da temporada: abre na hora gravada (depois dos jogos do dia) e fecha no dia gravado.
+        if (janelaDoMeioAbre is DateTime abre && janelaDoMeioFecha is DateTime fecha)
+            Add(fecha, null, null, null, "Mercado", "janela do meio", ehJogo: false, abre: abre);
+
+        datas = datas.OrderBy(d => d.Quando).ThenBy(d => d.Numero)
+            .Select((d, i) => d with { Numero = i + 1 }).ToList();
 
         // Liga de base: segunda, quarta e sexta, rodada a rodada (não mexe no playoff, que é da Série A e B).
         if (rodadasBase > 0)
@@ -120,9 +131,11 @@ public static class CalendarioTemporada
 
     /// <summary>
     /// Troca a data das rodadas que já têm data gravada (mudada à mão ou aplicada antes) e põe o
-    /// calendário na ordem cronológica, renumerando. O mata-mata da Copa não tem data própria: segue
-    /// o dia da semana e a hora da última rodada dos grupos, uma fase por semana. O resto (mercado,
-    /// playoff) segue a conta a partir da abertura.
+    /// calendário na ordem cronológica, renumerando. O mata-mata da Copa não tem data própria: a
+    /// primeira fase fica uma semana depois da última rodada dos grupos (mesmo dia e hora) e as
+    /// seguintes no sábado de cada semana depois dela (decisão de 13/12/2026: em 2011 a fase de liga
+    /// acaba numa segunda, o playoff fica na segunda seguinte e o resto volta para o sábado). O resto
+    /// (mercado, playoff de acesso) segue a conta a partir da abertura.
     /// </summary>
     public static IReadOnlyList<DataDaTemporada> ComDatasGravadas(
         IEnumerable<DataDaTemporada> calendario, Func<DataDaTemporada, DateTime?> dataGravada)
@@ -136,11 +149,17 @@ public static class CalendarioTemporada
             .MaxBy(d => d.Rodada);
         if (ultimaDosGrupos is not null)
         {
-            var semana = 0;
+            DateTime? anterior = null;
             datas = datas
-                .Select(d => d.Tipo == TipoCompetition.Copa && d.Rodada is null
-                    ? d with { Quando = ultimaDosGrupos.Quando.AddDays(7 * ++semana) }
-                    : d)
+                .Select(d =>
+                {
+                    if (d.Tipo != TipoCompetition.Copa || d.Rodada is not null) return d;
+                    var quando = anterior is DateTime fase
+                        ? ProximoDia(fase.Date, DiaDaCopa) + ultimaDosGrupos.Quando.TimeOfDay
+                        : ultimaDosGrupos.Quando.AddDays(7);
+                    anterior = quando;
+                    return d with { Quando = quando };
+                })
                 .ToList();
         }
 

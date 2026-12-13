@@ -48,6 +48,15 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<DateTime?>("JanelaDoMeioAbre")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("JanelaDoMeioFecha")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime?>("PlayoffAcesso")
+                        .HasColumnType("timestamp without time zone");
+
                     b.HasKey("Temporada");
 
                     b.ToTable("AberturasTemporada", (string)null);
