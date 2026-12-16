@@ -16,9 +16,12 @@ public record TreinoJogadorDto(
     string? PorQueNaoTreina,
     FocoDoTreino? Foco,
     int GanhosNaTemporada,
-    GrupoDePosicao Grupo = GrupoDePosicao.Meio);
+    GrupoDePosicao Grupo = GrupoDePosicao.Meio,
+    bool JogouNaSemana = false);
 
 /// <summary>O treino que aconteceu (ou não) numa semana.</summary>
+/// <param name="AtributoDoJogo">O que subiu a mais por ele ter entrado em campo na semana.</param>
+/// <param name="EsperandoJogo">Treinou, mas o jogo da semana ainda não tem resultado: o +1 de quem jogou vem depois.</param>
 public record TreinoResultadoDto(
     DateTime Semana,
     int PlayerId,
@@ -29,7 +32,20 @@ public record TreinoResultadoDto(
     int? OverallDepois,
     string? SemEfeito,
     DateTime? AplicadoEm,
-    string? AtributoDoPadrinho = null);
+    string? AtributoDoPadrinho = null,
+    string? AtributoDoJogo = null,
+    bool EsperandoJogo = false)
+{
+    /// <summary>Quantos pontos de atributo ele ganhou nessa semana.</summary>
+    public int Ganho => Atributo is null
+        ? 0
+        : TreinoCriterios.GanhoPorSemana
+          + (AtributoDoPadrinho is null ? 0 : PadrinhoCriterios.ExtraNoTreino)
+          + (AtributoDoJogo is null ? 0 : TreinoCriterios.ExtraPorJogar);
+
+    /// <summary>Os atributos que subiram nessa semana (o do treino, o do padrinho e o de quem jogou).</summary>
+    public IEnumerable<string> Subiram => new[] { Atributo, AtributoDoPadrinho, AtributoDoJogo }.OfType<string>();
+}
 
 /// <param name="Semana">Segunda-feira da semana (Brasília).</param>
 /// <param name="FechaEm">Quando o treino acontece (segunda seguinte, 0h de Brasília).</param>

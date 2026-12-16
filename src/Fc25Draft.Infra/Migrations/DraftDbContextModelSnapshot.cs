@@ -5479,6 +5479,10 @@ namespace Fc25Draft.Infra.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
 
+                    b.Property<string>("AtributoDoJogo")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)");
+
                     b.Property<string>("AtributoDoPadrinho")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)");
@@ -5491,6 +5495,9 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.Property<short>("Foco")
                         .HasColumnType("smallint");
+
+                    b.Property<DateTime?>("JogoConferidoEm")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<int?>("OverallAntes")
                         .HasColumnType("integer");

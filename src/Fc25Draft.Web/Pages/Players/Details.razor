@@ -95,8 +95,8 @@ else
                         @if (_treinos.Count(t => t.Atributo is not null) is > 0 and var treinou)
                         {
                             <span class="etiqueta"
-                                  title="@($"Treino da semana nesta temporada: {string.Join(", ", _treinos.Where(t => t.Atributo is not null).GroupBy(t => t.Atributo).Select(g => $"{g.Key} +{g.Count() * TreinoCriterios.GanhoPorSemana}"))}")">
-                                <Icone Nome="activity" Tamanho="12" /> Treino +@(_treinos.Where(t => t.Atributo is not null).Sum(t => TreinoCriterios.GanhoPorSemana + (t.AtributoDoPadrinho is null ? 0 : PadrinhoCriterios.ExtraNoTreino)))
+                                  title="@($"Treino da semana nesta temporada: {string.Join(", ", _treinos.SelectMany(t => t.Subiram).GroupBy(a => a).Select(g => $"{g.Key} +{g.Count()}"))}")">
+                                <Icone Nome="activity" Tamanho="12" /> Treino +@(_treinos.Sum(t => t.Ganho))
                             </span>
                         }
                         @if (_recompra is { } recompra)

@@ -152,7 +152,7 @@
                                             @r.Nome:
                                             @if (r.Atributo is { } atributo)
                                             {
-                                                <span>+1 @atributo@(r.AtributoDoPadrinho is { } extra ? $", +1 {extra}" : "")</span>
+                                                <span>+1 @atributo@(r.AtributoDoPadrinho is { } extra ? $", +1 {extra}" : "")@(r.AtributoDoJogo is { } doJogo ? $", +1 {doJogo} (jogou)" : r.EsperandoJogo ? " · esperando o jogo" : "")</span>
                                                 @if (r.OverallDepois != r.OverallAntes)
                                                 {
                                                     <span class="text-success fw-semibold"> (@r.OverallAntes → @r.OverallDepois)</span>
@@ -192,13 +192,12 @@
 
     private static string Chave(DateTime semana) => semana.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    private static int Ganho(TreinoResultadoDto r) =>
-        (r.Atributo is null ? 0 : TreinoCriterios.GanhoPorSemana) + (r.AtributoDoPadrinho is null ? 0 : PadrinhoCriterios.ExtraNoTreino);
+    private static int Ganho(TreinoResultadoDto r) => r.Ganho;
 
     /// <summary>"Aceleração ×3, Finalização": os atributos que subiram, do que mais subiu para o que menos.</summary>
     private static string Atributos(IEnumerable<TreinoResultadoDto> treinos)
     {
-        var subiram = treinos.SelectMany(r => new[] { r.Atributo, r.AtributoDoPadrinho }).OfType<string>()
+        var subiram = treinos.SelectMany(r => r.Subiram)
             .GroupBy(a => a).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
             .Select(g => g.Count() > 1 ? $"{g.Key} ×{g.Count()}" : g.Key)
             .ToList();

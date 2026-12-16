@@ -28,6 +28,15 @@ public static class TreinoCriterios
     /// <summary>Quanto o atributo sobe por semana de treino.</summary>
     public const int GanhoPorSemana = 1;
 
+    /// <summary>A mais para quem entrou em campo pelo clube na semana (titular ou do banco, fora a liga de base).</summary>
+    public const int ExtraPorJogar = 1;
+
+    /// <summary>
+    /// Jogo do time na semana ainda sem resultado quando o treino acontece: o +1 de quem jogou espera o resultado até
+    /// esses dias depois que a semana fechou; passou disso, vale o que já tem resultado.
+    /// </summary>
+    public const int DiasEsperandoJogo = 7;
+
     /// <summary>A partir desse dia da semana (sexta ao meio-dia), quem não montou o treino recebe o lembrete.</summary>
     public const DayOfWeek DiaDoLembrete = DayOfWeek.Friday;
     public const int HoraDoLembrete = 12;

@@ -27,6 +27,15 @@ public class TreinoSemanal
     /// <summary>Atributo que subiu a mais por ele ter padrinho no clube; nulo se não teve.</summary>
     public string? AtributoDoPadrinho { get; set; }
 
+    /// <summary>Atributo que subiu a mais por ele ter entrado em campo na semana; nulo se não jogou.</summary>
+    public string? AtributoDoJogo { get; set; }
+
+    /// <summary>
+    /// Quando se conferiu se ele jogou na semana; nulo = treinou, mas o jogo da semana ainda não tinha resultado (o +1
+    /// de quem jogou vem depois).
+    /// </summary>
+    public DateTime? JogoConferidoEm { get; set; }
+
     public int? OverallAntes { get; set; }
     public int? OverallDepois { get; set; }
 
