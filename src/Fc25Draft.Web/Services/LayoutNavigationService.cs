@@ -102,16 +102,19 @@ public class LayoutNavigationService
             new("Jogos Anotados", "/admin/jogos-anotados", "clipboard-list"),
             new("Gerenciar Premiação", "/admin/premiacao", "banknote"),
             new("Metas da Diretoria", "/admin/diretoria", "briefcase"),
-            new("Treino da Semana", "/admin/treinos", "activity"),
             new("Clássicos", "/admin/classicos", "flame"),
-            new("Academias", "/admin/academias", "sprout"),
-            new("PD das Academias", "/admin/academias/pd", "trending-up"),
-            new("Sorteio das Academias", "/admin/academias/sorteio", "shuffle"),
             new("Prêmios da Temporada", "/admin/premios", "star"),
             new("Gerenciar Regulamento", "/admin/regulamento", "file-text"),
             new("Anúncios", "/admin/anuncios", "megaphone"),
             new("Eleição da Associação", "/admin/associacao", "vote"),
             new("Artes automáticas", "/admin/artes", "camera")
+        }, RequiredRole: "Admin", CollapseByDefault: true),
+        new("Admin · Academias", new List<MenuItem>
+        {
+            new("Academias", "/admin/academias", "sprout"),
+            new("Sorteio das Academias", "/admin/academias/sorteio", "shuffle"),
+            new("PD das Academias", "/admin/academias/pd", "trending-up"),
+            new("Treino da Semana", "/admin/treinos", "activity")
         }, RequiredRole: "Admin", CollapseByDefault: true),
         new("Admin · Mercado", new List<MenuItem>
         {
