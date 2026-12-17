@@ -63,15 +63,24 @@ public static class AcademiasRegras
         ("Brasiliense", CategoriaAcademia.Regional, ["Brasiliense FC", "Brasiliense"]),
     ];
 
-    /// <summary>Desconto no pagamento da concessão pelos Pontos de Influência.</summary>
+    /// <summary>
+    /// Desconto no pagamento da concessão pelos Pontos de Influência (tabela nova de 17/12/2026):
+    /// 0–2 → 0% · 3–19 → 3% · 20–29 → 5% · 30–49 → 10% · 50–69 → 15% · 70–81 → 20% · 82–89 → 25% · 90+ → 30%.
+    /// </summary>
     public static decimal Desconto(int influencia) => influencia switch
     {
-        <= 20 => 0.05m,
-        <= 40 => 0.10m,
-        <= 60 => 0.15m,
-        <= 80 => 0.20m,
-        _ => 0.25m
+        < 3 => 0m,
+        < 20 => 0.03m,
+        < 30 => 0.05m,
+        < 50 => 0.10m,
+        < 70 => 0.15m,
+        < 82 => 0.20m,
+        < 90 => 0.25m,
+        _ => 0.30m
     };
+
+    /// <summary>A tabela de <see cref="Desconto"/> em texto, para as telas.</summary>
+    public const string TabelaDesconto = "0–2 → 0% · 3–19 → 3% · 20–29 → 5% · 30–49 → 10% · 50–69 → 15% · 70–81 → 20% · 82–89 → 25% · 90–100 → 30%";
 
     public static decimal ValorComDesconto(decimal lance, int influencia) =>
         decimal.Round(lance * (1 - Desconto(influencia)), 2, MidpointRounding.AwayFromZero);
