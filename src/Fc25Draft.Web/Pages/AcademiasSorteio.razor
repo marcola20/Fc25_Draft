@@ -1,0 +1,14 @@
+@page "/academias/sorteio"
+@inject LayoutState LayoutState
+@inject LayoutNavigationService NavigationService
+
+<PageTitle>Sorteio das Academias</PageTitle>
+
+<div class="container-fluid py-3">
+    <AcademiaSorteioPainel />
+</div>
+
+@code {
+    protected override void OnInitialized() =>
+        LayoutState.SetPage(NavigationService.GetPageDefinition("/academias/sorteio"));
+}

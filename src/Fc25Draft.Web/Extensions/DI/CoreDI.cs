@@ -113,6 +113,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddComConexaoPropria<IAcademiaService, AcademiaService>();
             services.AddComConexaoPropria<IAcademiaDesenvolvimentoService, AcademiaDesenvolvimentoService>();
             services.AddComConexaoPropria<IAcademiaGestaoService, AcademiaGestaoService>();
+            services.AddComConexaoPropria<IAcademiaDistribuicaoService, AcademiaDistribuicaoService>();
             services.AddComConexaoPropria<IIdoloService, IdoloService>();
             services.AddComConexaoPropria<IPremiosService, PremiosService>();
             services.AddComConexaoPropria<IPremiosEstatisticaService, PremiosEstatisticaService>();
@@ -125,6 +126,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddScoped<IDraftWishlistService, DraftWishlistService>();
             services.AddSingleton<LotteryStateService>();
             services.AddSingleton<CopaSorteioAoVivoService>();
+            services.AddSingleton<AcademiaSorteioAoVivoService>();
             services.AddSingleton<TelaoJogoAoVivoService>();
             services.AddSingleton<MarketUpdateService>();
             services.AddSingleton<IMarketBroadcaster>(sp => sp.GetRequiredService<MarketUpdateService>());

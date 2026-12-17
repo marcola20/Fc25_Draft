@@ -1396,3 +1396,9 @@ a.text-primary:hover {
 }
 
 .folha-virando.para-tras .lamina-sombra { background: linear-gradient(270deg, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, .35) 100%); }
+
+/* Níveis do sorteio das academias (diamante, ouro, prata, bronze) */
+.nivel-diamante { background-color: #5bc0de; color: #08323d; }
+.nivel-ouro { background-color: #e0b020; color: #3a2a00; }
+.nivel-prata { background-color: #adb5bd; color: #212529; }
+.nivel-bronze { background-color: #b0703c; color: #fff; }

@@ -8,6 +8,7 @@
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
+@inject Fc25Draft.Web.Services.AcademiaSorteioAoVivoService SorteioAoVivo
 
 <PageTitle>Academias</PageTitle>
 
@@ -19,6 +20,15 @@
     @if (_ok is not null)
     {
         <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+    }
+
+    @if (SorteioAoVivo.Estado is { } sorteio)
+    {
+        <div class="alert alert-primary d-flex align-items-center gap-2">
+            <Icone Nome="dices" Tamanho="14" />
+            <span>@(sorteio.Terminado ? "Saiu o sorteio dos atletas pelas academias." : "O sorteio dos atletas pelas academias está acontecendo agora.")</span>
+            <a class="ms-auto fw-semibold" href="/academias/sorteio">Ver o sorteio</a>
+        </div>
     }
 
     <p class="text-muted small mb-3">

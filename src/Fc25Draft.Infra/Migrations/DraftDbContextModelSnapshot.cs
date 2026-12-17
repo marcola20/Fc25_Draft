@@ -247,6 +247,123 @@ namespace Fc25Draft.Infra.Migrations
                     b.ToTable("AcademiaDepartamentos", (string)null);
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaDistribuicao", b =>
+                {
+                    b.Property<Guid>("DistribuicaoId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("AplicadaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("DadosEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("JogosMinimos")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal>("LimiteDesempenho")
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<decimal>("MediaReferencia")
+                        .HasColumnType("numeric(4,2)");
+
+                    b.Property<decimal>("PesoDesempenho")
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<DateTime?>("SorteadaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Temporada")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DistribuicaoId");
+
+                    b.HasIndex("Temporada")
+                        .IsUnique();
+
+                    b.ToTable("AcademiaDistribuicoes", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaDistribuicaoAtleta", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("AcademiaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Ajuste")
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<Guid>("DistribuicaoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Excluido")
+                        .HasColumnType("boolean");
+
+                    b.Property<int>("Jogos")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("Media")
+                        .HasColumnType("numeric(4,2)");
+
+                    b.Property<int?>("Nivel")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("NivelFixo")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("OrdemSorteio")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("PlayerId")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Potencial")
+                        .HasColumnType("integer");
+
+                    b.Property<int?>("Ranking")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AcademiaId");
+
+                    b.HasIndex("PlayerId");
+
+                    b.HasIndex("DistribuicaoId", "PlayerId")
+                        .IsUnique();
+
+                    b.ToTable("AcademiaDistribuicaoAtletas", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaDistribuicaoCota", b =>
+                {
+                    b.Property<Guid>("DistribuicaoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Categoria")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Nivel")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Quantidade")
+                        .HasColumnType("integer");
+
+                    b.HasKey("DistribuicaoId", "Categoria", "Nivel");
+
+                    b.ToTable("AcademiaDistribuicaoCotas", (string)null);
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaEgresso", b =>
                 {
                     b.Property<Guid>("EgressoId")
@@ -5747,6 +5864,43 @@ namespace Fc25Draft.Infra.Migrations
                     b.Navigation("Academia");
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaDistribuicaoAtleta", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.Academia", "Academia")
+                        .WithMany()
+                        .HasForeignKey("AcademiaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Fc25Draft.Core.Entities.AcademiaDistribuicao", "Distribuicao")
+                        .WithMany("Atletas")
+                        .HasForeignKey("DistribuicaoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Player", "Jogador")
+                        .WithMany()
+                        .HasForeignKey("PlayerId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Academia");
+
+                    b.Navigation("Distribuicao");
+
+                    b.Navigation("Jogador");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaDistribuicaoCota", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.AcademiaDistribuicao", "Distribuicao")
+                        .WithMany("Cotas")
+                        .HasForeignKey("DistribuicaoId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Distribuicao");
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaEgresso", b =>
                 {
                     b.HasOne("Fc25Draft.Core.Entities.Player", "Jogador")
@@ -7861,6 +8015,13 @@ namespace Fc25Draft.Infra.Migrations
                     b.Navigation("Departamentos");
 
                     b.Navigation("Vinculos");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaDistribuicao", b =>
+                {
+                    b.Navigation("Atletas");
+
+                    b.Navigation("Cotas");
                 });
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaLeilao", b =>

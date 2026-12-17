@@ -54,6 +54,7 @@ public class LayoutNavigationService
             new("Ídolos dos Clubes", "/idolos", "crown"),
             new("Associação de Treinadores", "/associacao", "landmark"),
             new("Academias", "/academias", "sprout"),
+            new("Sorteio das Academias", "/academias/sorteio", "shuffle"),
             new("Valor de Elenco", "/times/caixa", "banknote"),
             new("Virada de Temporada", "/virada", "refresh-cw"),
             new("Como o overall é calculado", "/overall", "calculator")
@@ -105,6 +106,7 @@ public class LayoutNavigationService
             new("Clássicos", "/admin/classicos", "flame"),
             new("Academias", "/admin/academias", "sprout"),
             new("PD das Academias", "/admin/academias/pd", "trending-up"),
+            new("Sorteio das Academias", "/admin/academias/sorteio", "shuffle"),
             new("Prêmios da Temporada", "/admin/premios", "star"),
             new("Gerenciar Regulamento", "/admin/regulamento", "file-text"),
             new("Anúncios", "/admin/anuncios", "megaphone"),
@@ -845,6 +847,31 @@ public class LayoutNavigationService
                 new("PD")
             }
         },
+        ["/academias/sorteio"] = new PageDefinition
+        {
+            Route = "/academias/sorteio",
+            Title = "Sorteio das Academias",
+            Subtitle = "Diamantes, ouro, prata e bronze: para qual academia vai cada atleta, ao vivo",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Academias", "/academias"),
+                new("Sorteio")
+            }
+        },
+        ["/admin/academias/sorteio"] = new PageDefinition
+        {
+            Route = "/admin/academias/sorteio",
+            Title = "Sorteio das Academias",
+            Subtitle = "Ranking dos atletas, cotas por categoria e o sorteio ao vivo — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Academias", "/admin/academias"),
+                new("Sorteio")
+            }
+        },
         ["/admin/classicos"] = new PageDefinition
         {
             Route = "/admin/classicos",
@@ -950,7 +977,8 @@ public class LayoutNavigationService
     };
 
     /// <param name="sorteioDaCopaNoAr">A tela do sorteio da Copa só entra no menu enquanto há um sorteio no ar.</param>
-    public IReadOnlyList<MenuGroup> BuildMenu(bool isAdmin, bool isPrincipal = false, bool sorteioDaCopaNoAr = false)
+    /// <param name="sorteioDasAcademiasNoAr">Idem para o sorteio das academias.</param>
+    public IReadOnlyList<MenuGroup> BuildMenu(bool isAdmin, bool isPrincipal = false, bool sorteioDaCopaNoAr = false, bool sorteioDasAcademiasNoAr = false)
     {
         var groups = new List<MenuGroup>();
 
@@ -965,6 +993,7 @@ public class LayoutNavigationService
             var filteredItems = group.Items
                 .Where(item => IsRoleAllowed(item.RequiredRole, isAdmin, isPrincipal))
                 .Where(item => sorteioDaCopaNoAr || item.Href != "/copa/sorteio")
+                .Where(item => sorteioDasAcademiasNoAr || item.Href != "/academias/sorteio")
                 .Where(item => isAdmin || !EstaEscondida(item.Href))
                 .Select(item => EstaEscondida(item.Href) ? item with { Escondida = true } : item)
                 .ToList();

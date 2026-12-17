@@ -176,6 +176,9 @@ public class DraftDbContext : DbContext
     public DbSet<AcademiaScoutRelatorio> AcademiaScoutRelatorios => Set<AcademiaScoutRelatorio>();
     public DbSet<AcademiaIndicacao> AcademiaIndicacoes => Set<AcademiaIndicacao>();
     public DbSet<AcademiaPremiacao> AcademiaPremiacoes => Set<AcademiaPremiacao>();
+    public DbSet<AcademiaDistribuicao> AcademiaDistribuicoes => Set<AcademiaDistribuicao>();
+    public DbSet<AcademiaDistribuicaoCota> AcademiaDistribuicaoCotas => Set<AcademiaDistribuicaoCota>();
+    public DbSet<AcademiaDistribuicaoAtleta> AcademiaDistribuicaoAtletas => Set<AcademiaDistribuicaoAtleta>();
 
     public DbSet<PricingConfig> PricingConfigs => Set<PricingConfig>();
     public DbSet<TransferConfig> TransferConfigs => Set<TransferConfig>();

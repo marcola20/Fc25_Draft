@@ -1,0 +1,160 @@
+@using Fc25Draft.Core.Entities
+@using Fc25Draft.Core.Utilities
+@using Fc25Draft.Web.Services
+@inject AcademiaSorteioAoVivoService SorteioAoVivo
+@inject EscudoService EscudoService
+@implements IDisposable
+
+@if (Estado is null)
+{
+    <div class="alert alert-info mb-0">O sorteio das academias não está no ar.</div>
+}
+else
+{
+    var estado = Estado;
+    var ultimo = estado.Ultimo;
+    var academias = estado.Academias.ToDictionary(a => a.AcademiaId);
+
+    <div class="sorteio-destaque card mb-3 text-center">
+        <div class="card-body">
+            @if (estado.Terminado)
+            {
+                <div class="sorteio-titulo"><Icone Nome="trophy" Tamanho="14" /> Sorteio encerrado</div>
+                <div class="text-muted">Os @estado.Total atletas já têm academia.</div>
+            }
+            else if (ultimo is null)
+            {
+                <div class="sorteio-titulo"><Icone Nome="dices" Tamanho="14" /> O sorteio vai começar</div>
+                <div class="text-muted">
+                    Primeiro saem os diamantes, depois ouro, prata e bronze. Cada academia recebe a cota de cada nível da sua categoria;
+                    entre as que ainda têm vaga do nível, o sorteio equilibra as posições.
+                </div>
+            }
+            else
+            {
+                var destino = academias[ultimo.AcademiaId];
+                <div class="small text-uppercase fw-bold"><span class="badge @Cor(ultimo.Nivel)">@AcademiasDistribuicao.Nome(ultimo.Nivel)</span></div>
+                <div class="d-flex align-items-center justify-content-center gap-3 my-2 flex-wrap sorteio-revelado" @key="ultimo.Ordem">
+                    <div class="text-end">
+                        <div class="sorteio-time">@ultimo.Nome</div>
+                        <div class="text-muted">@ultimo.Posicao · @(ultimo.Idade is int i ? $"{i} anos" : "") · overall @ultimo.Overall</div>
+                    </div>
+                    <div class="sorteio-seta">→</div>
+                    <div class="d-flex align-items-center gap-2">
+                        <img src="@EscudoService.GetEscudo(destino.TimeBaseNome)" alt="" class="sorteio-escudo" />
+                        <div class="text-start">
+                            <div class="sorteio-time">@destino.Nome</div>
+                            <span class="badge @CorCategoria(destino.Categoria)">@AcademiasRegras.Nome(destino.Categoria)</span>
+                        </div>
+                    </div>
+                </div>
+            }
+
+            @if (!estado.Terminado)
+            {
+                <div class="mt-2">
+                    @if (estado.Pausado)
+                    {
+                        <span class="badge bg-secondary fs-6">Pausado</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-dark fs-6">Próximo em @SegundosRestantes s</span>
+                    }
+                    <span class="text-muted small ms-2">@estado.Reveladas de @estado.Total revelados</span>
+                </div>
+                <div class="progress mt-2" style="height: 6px;">
+                    <div class="progress-bar" style="width: @(estado.Reveladas * 100 / Math.Max(estado.Total, 1))%"></div>
+                </div>
+            }
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 mb-3 small">
+        @foreach (var n in AcademiasDistribuicao.Niveis)
+        {
+            var doNivel = estado.Sequencia.Count(s => s.Nivel == n);
+            if (doNivel == 0) continue;
+            var saiu = estado.JaRevelados.Count(s => s.Nivel == n);
+            <span class="badge @Cor(n) fs-6 fw-normal">@AcademiasDistribuicao.Nome(n): @saiu/@doNivel</span>
+        }
+    </div>
+
+    <div class="row g-2">
+        @foreach (var a in estado.Academias)
+        {
+            var dela = estado.JaRevelados.Where(s => s.AcademiaId == a.AcademiaId).ToList();
+            <div class="col-12 col-md-6 col-xl-4 col-xxl-3">
+                <div class="card h-100">
+                    <div class="card-header d-flex align-items-center gap-2 py-2">
+                        <img src="@EscudoService.GetEscudo(a.TimeBaseNome)" alt="" style="width:26px;height:26px;object-fit:contain" />
+                        <span class="fw-bold">@a.Nome</span>
+                        <span class="badge @CorCategoria(a.Categoria)">@AcademiasRegras.Nome(a.Categoria)</span>
+                        <span class="text-muted small ms-auto">@dela.Count</span>
+                    </div>
+                    <ul class="list-group list-group-flush">
+                        @if (dela.Count == 0)
+                        {
+                            <li class="list-group-item text-muted small py-1">—</li>
+                        }
+                        @foreach (var s in dela)
+                        {
+                            <li class="list-group-item d-flex align-items-center gap-2 py-1 small @(s.Ordem == ultimo?.Ordem ? "sorteio-novo" : "")">
+                                <span class="badge @Cor(s.Nivel)" title="@AcademiasDistribuicao.Nome(s.Nivel)">@(AcademiasDistribuicao.Nome(s.Nivel)[..1])</span>
+                                <span class="fw-semibold text-truncate">@s.Nome</span>
+                                <span class="text-muted ms-auto text-nowrap">@s.Posicao · @s.Idade · @s.Overall</span>
+                            </li>
+                        }
+                    </ul>
+                </div>
+            </div>
+        }
+    </div>
+}
+
+<style>
+    .sorteio-titulo { font-size: 1.5rem; font-weight: 700; }
+    .sorteio-escudo { width: 64px; height: 64px; object-fit: contain; }
+    .sorteio-time { font-size: 1.6rem; font-weight: 800; line-height: 1.1; }
+    .sorteio-seta { font-size: 2rem; color: var(--bs-secondary-color); }
+    .sorteio-revelado { animation: sorteio-entra .6s ease-out; }
+    .sorteio-novo { animation: sorteio-brilho 2s ease-out; }
+    @@keyframes sorteio-entra { from { opacity: 0; transform: scale(.85); } to { opacity: 1; transform: scale(1); } }
+    @@keyframes sorteio-brilho { from { background-color: rgba(255, 193, 7, .45); } to { background-color: transparent; } }
+</style>
+
+@code {
+    private System.Threading.Timer? _relogio;
+
+    private AcademiaSorteioAoVivo? Estado => SorteioAoVivo.Estado;
+
+    private int SegundosRestantes =>
+        Estado?.ProximaEmUtc is DateTime proxima
+            ? Math.Max(0, (int)Math.Ceiling((proxima - DateTime.UtcNow).TotalSeconds))
+            : 0;
+
+    internal static string Cor(NivelAtleta n) => n switch
+    {
+        NivelAtleta.Diamante => "nivel-diamante",
+        NivelAtleta.Ouro => "nivel-ouro",
+        NivelAtleta.Prata => "nivel-prata",
+        _ => "nivel-bronze"
+    };
+
+    private static string CorCategoria(CategoriaAcademia c) => Fc25Draft.Web.Pages.Admin.Academias.CorCategoria(c);
+
+    protected override void OnInitialized()
+    {
+        SorteioAoVivo.OnChange += AoMudar;
+        // Atualiza só a contagem regressiva; as revelações chegam pelo evento do serviço.
+        _relogio = new System.Threading.Timer(_ => InvokeAsync(StateHasChanged), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+    private void AoMudar() => InvokeAsync(StateHasChanged);
+
+    public void Dispose()
+    {
+        SorteioAoVivo.OnChange -= AoMudar;
+        _relogio?.Dispose();
+    }
+}

@@ -1,0 +1,604 @@
+@page "/admin/academias/sorteio"
+@using System.Globalization
+@using Fc25Draft.Core.Utilities
+@using Fc25Draft.Web.Services
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IAcademiaDistribuicaoService DistSvc
+@inject AcademiaSorteioAoVivoService AoVivo
+@inject AdminAuthService AdminAuth
+@inject IJSRuntime JSRuntime
+@inject LayoutState LayoutState
+@inject LayoutNavigationService NavigationService
+@implements IDisposable
+
+<PageTitle>Sorteio das Academias — Admin</PageTitle>
+
+<div>
+    @if (_erro is not null)
+    {
+        <div class="alert alert-danger alert-dismissible">@_erro<button type="button" class="btn-close" @onclick="() => _erro = null"></button></div>
+    }
+    @if (_ok is not null)
+    {
+        <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+    }
+
+    <p class="text-muted small mb-2">
+        Ranking dos sem clube de @AcademiasRegras.IdadeMinima a @AcademiasRegras.IdadeMaxima anos: <strong>nota = potencial + desempenho na Liga de Base + ajuste</strong>.
+        Os níveis enchem de cima para baixo pelo tamanho de cada um (soma das cotas das academias); o bronze leva o resto.
+        Tudo muda até o sorteio: <em>Atualizar dados</em> relê potencial e notas sem perder ajustes, níveis fixos e quem está fora.
+        O sorteio fica gravado e pode ser desfeito até <em>Aplicar</em>; a tela ao vivo (<a href="/academias/sorteio" target="_blank">/academias/sorteio</a>)
+        só revela o que já foi sorteado.
+    </p>
+
+    @if (_temporada is null)
+    {
+        <p class="text-muted">Não há temporada nem Liga de Base.</p>
+    }
+    else if (_carregando)
+    {
+        <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+    }
+    else if (_dist is null)
+    {
+        <div class="card mb-3">
+            <div class="card-body">
+                <p class="mb-2">Ainda não há ranking da temporada @_temporada.</p>
+                <button class="btn btn-primary" @onclick="AtualizarDadosAsync" disabled="@_ocupado">Montar ranking</button>
+            </div>
+        </div>
+    }
+    else
+    {
+        var d = _dist;
+        var rascunho = d.Status == StatusDistribuicao.Rascunho;
+
+        <div class="d-flex gap-2 align-items-center flex-wrap mb-3">
+            <span class="fw-semibold">Temporada @d.Temporada</span>
+            @if (d.LigaBase is not null)
+            {
+                <span class="text-muted small">· notas da @d.LigaBase</span>
+            }
+            <span class="text-muted small">· dados de @d.DadosEm.ToLocalTime().ToString("dd/MM HH:mm")</span>
+            <span class="badge @(d.Status switch { StatusDistribuicao.Rascunho => "bg-secondary", StatusDistribuicao.Sorteada => "bg-primary", _ => "bg-success" })">
+                @(d.Status switch { StatusDistribuicao.Rascunho => "rascunho", StatusDistribuicao.Sorteada => "sorteada", _ => "aplicada" })
+            </span>
+
+            @if (rascunho)
+            {
+                <button class="btn btn-sm btn-outline-primary ms-auto" @onclick="AtualizarDadosAsync" disabled="@_ocupado">Atualizar dados</button>
+                <button class="btn btn-sm btn-success" @onclick="SortearAsync" disabled="@(_ocupado || d.Problemas.Count > 0)">Sortear</button>
+            }
+            else if (d.Status == StatusDistribuicao.Sorteada)
+            {
+                <button class="btn btn-sm btn-outline-danger ms-auto" @onclick="DesfazerAsync" disabled="@(_ocupado || AoVivo.EmAndamento)">Desfazer sorteio</button>
+                <button class="btn btn-sm btn-success" @onclick="AplicarAsync" disabled="@(_ocupado || AoVivo.EmAndamento)">Aplicar nas academias</button>
+            }
+            else
+            {
+                <span class="badge bg-success ms-auto">aplicada em @d.AplicadaEm?.ToLocalTime().ToString("dd/MM/yy HH:mm")</span>
+            }
+        </div>
+
+        @if (rascunho && d.Problemas.Count > 0)
+        {
+            <div class="alert alert-warning py-2">
+                <div class="fw-semibold small mb-1">Antes de sortear:</div>
+                <ul class="mb-0 small">
+                    @foreach (var p in d.Problemas)
+                    {
+                        <li>@p</li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (d.Status != StatusDistribuicao.Rascunho)
+        {
+            @AoVivoCard(d)
+        }
+
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-xl-7">
+                <div class="card h-100">
+                    <div class="card-header fw-medium d-flex align-items-center">
+                        Cotas por academia
+                        @if (rascunho)
+                        {
+                            <button class="btn btn-sm btn-primary ms-auto" @onclick="SalvarCotasAsync" disabled="@_ocupado">Salvar cotas</button>
+                        }
+                    </div>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0 text-center">
+                            <thead>
+                                <tr>
+                                    <th class="text-start">Categoria</th>
+                                    @foreach (var n in AcademiasDistribuicao.Niveis)
+                                    {
+                                        <th><span class="badge @AcademiaSorteioPainel.Cor(n)">@AcademiasDistribuicao.Nome(n)</span></th>
+                                    }
+                                    <th>Total</th>
+                                    <th>Vagas</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var cat in new[] { CategoriaAcademia.Elite, CategoriaAcademia.Nacional, CategoriaAcademia.Regional })
+                                {
+                                    var dela = d.Academias.Where(a => a.Categoria == cat).ToList();
+                                    if (dela.Count == 0) continue;
+                                    var total = AcademiasDistribuicao.Niveis.Sum(n => _cotas.GetValueOrDefault((cat, n)));
+                                    var vagas = dela.Min(a => a.Vagas - a.Mantidos);
+                                    <tr>
+                                        <td class="text-start">
+                                            <span class="badge @Fc25Draft.Web.Pages.Admin.Academias.CorCategoria(cat)">@AcademiasRegras.Nome(cat)</span>
+                                            <span class="small text-muted">× @dela.Count</span>
+                                        </td>
+                                        @foreach (var n in AcademiasDistribuicao.Niveis)
+                                        {
+                                            var chave = (cat, n);
+                                            <td style="width: 5.5rem;">
+                                                @if (rascunho)
+                                                {
+                                                    <input type="number" min="0" max="40" class="form-control form-control-sm text-center"
+                                                           value="@_cotas.GetValueOrDefault(chave)" @onchange="e => MudarCota(chave, e)" />
+                                                }
+                                                else
+                                                {
+                                                    @_cotas.GetValueOrDefault(chave)
+                                                }
+                                            </td>
+                                        }
+                                        <td class="fw-semibold @(total > vagas ? "text-danger" : "")">@total</td>
+                                        <td class="text-muted" title="vagas menos quem já está lá e fica fora do sorteio">@vagas</td>
+                                    </tr>
+                                }
+                                <tr class="table-light">
+                                    <td class="text-start small">Tamanho do nível</td>
+                                    @foreach (var n in AcademiasDistribuicao.Niveis)
+                                    {
+                                        <td class="fw-semibold">@Tamanho(d, n)</td>
+                                    }
+                                    <td class="fw-semibold">@AcademiasDistribuicao.Niveis.Sum(n => Tamanho(d, n))</td>
+                                    <td class="text-muted">@d.Academias.Sum(a => a.Vagas - a.Mantidos)</td>
+                                </tr>
+                                <tr class="table-light">
+                                    <td class="text-start small">Atletas no nível</td>
+                                    @foreach (var n in AcademiasDistribuicao.Niveis)
+                                    {
+                                        var no = d.Atletas.Count(a => !a.Excluido && a.Nivel == n);
+                                        <td class="@(no > Tamanho(d, n) ? "text-danger fw-semibold" : "")">@no</td>
+                                    }
+                                    <td>@d.Atletas.Count(a => !a.Excluido)</td>
+                                    <td></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (rascunho && CotasMudaram(d))
+                    {
+                        <div class="card-footer small text-warning-emphasis">Cotas alteradas: salve para o ranking usar os novos tamanhos.</div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-12 col-xl-5">
+                <div class="card h-100">
+                    <div class="card-header fw-medium d-flex align-items-center">
+                        Fórmula da nota
+                        @if (rascunho)
+                        {
+                            <button class="btn btn-sm btn-primary ms-auto" @onclick="SalvarFormulaAsync" disabled="@_ocupado">Salvar fórmula</button>
+                        }
+                    </div>
+                    <div class="card-body small">
+                        <p class="mb-2">
+                            Desempenho = (média na Liga de Base − <strong>@Num(_media)</strong>) × <strong>@Num(_peso)</strong>, entre −@Num(_limite) e +@Num(_limite),
+                            só com <strong>@_jogos</strong>+ jogos (menos que isso, só o potencial). A média já tira a pior nota a partir de 3 jogos.
+                        </p>
+                        <div class="row g-2">
+                            <div class="col-6">
+                                <label class="form-label mb-0">Média de referência</label>
+                                <input type="number" step="0.1" class="form-control form-control-sm" @bind="_media" disabled="@(!rascunho)" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label mb-0">Peso</label>
+                                <input type="number" step="0.5" class="form-control form-control-sm" @bind="_peso" disabled="@(!rascunho)" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label mb-0">Limite (±)</label>
+                                <input type="number" step="0.5" class="form-control form-control-sm" @bind="_limite" disabled="@(!rascunho)" />
+                            </div>
+                            <div class="col-6">
+                                <label class="form-label mb-0">Jogos mínimos</label>
+                                <input type="number" step="1" class="form-control form-control-sm" @bind="_jogos" disabled="@(!rascunho)" />
+                            </div>
+                        </div>
+                        <p class="text-muted mt-2 mb-0">
+                            Potencial: o da academia, se o jogador já tem; senão overall + idade (15–16 +15 · 17–18 +12 · 19–20 +9 · 21–23 +6).
+                            Empate na nota: o mais novo, depois o overall.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        @if (d.Status != StatusDistribuicao.Rascunho)
+        {
+            @ResultadoCard(d)
+        }
+
+        <div class="card mb-3">
+            <div class="card-header fw-medium d-flex align-items-center gap-2 flex-wrap">
+                Ranking
+                <span class="text-muted small">@d.Atletas.Count(a => !a.Excluido) no sorteio · @d.Atletas.Count(a => a.Excluido) fora</span>
+                <input class="form-control form-control-sm ms-auto" style="max-width: 220px;" placeholder="Buscar jogador" @bind="_busca" @bind:event="oninput" />
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover align-middle mb-0 small">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Jogador</th>
+                            <th>Pos</th>
+                            <th class="text-end">Idade</th>
+                            <th class="text-end">Ovr</th>
+                            <th class="text-end" title="potencial">Pot</th>
+                            <th class="text-end">J</th>
+                            <th class="text-end">Média</th>
+                            <th class="text-end" title="parte do desempenho">Desemp.</th>
+                            <th style="width: 5.5rem;">Ajuste</th>
+                            <th class="text-end">Nota</th>
+                            <th style="width: 7.5rem;">Nível fixo</th>
+                            <th title="fora do sorteio">Fora</th>
+                            <th>Academia hoje</th>
+                            @if (!rascunho)
+                            {
+                                <th>Sorteada</th>
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @{ NivelAtleta? anterior = null; var primeiroFora = true; }
+                        @foreach (var a in Filtrados(d))
+                        {
+                            if (!a.Excluido && a.Nivel != anterior && string.IsNullOrWhiteSpace(_busca))
+                            {
+                                anterior = a.Nivel;
+                                if (a.Nivel is NivelAtleta nv)
+                                {
+                                    <tr class="table-light">
+                                        <td colspan="@(rascunho ? 14 : 15)" class="fw-semibold">
+                                            <span class="badge @AcademiaSorteioPainel.Cor(nv)">@AcademiasDistribuicao.Nome(nv)</span>
+                                            <span class="text-muted ms-1">@d.Atletas.Count(x => !x.Excluido && x.Nivel == nv) atleta(s) · cotas somam @Tamanho(d, nv)</span>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                            if (a.Excluido && primeiroFora && string.IsNullOrWhiteSpace(_busca))
+                            {
+                                primeiroFora = false;
+                                <tr class="table-light"><td colspan="@(rascunho ? 14 : 15)" class="fw-semibold text-muted">Fora do sorteio</td></tr>
+                            }
+                            <tr class="@(a.Excluido ? "text-muted" : "")">
+                                <td>@a.Ranking</td>
+                                <td class="fw-semibold text-nowrap">
+                                    @a.Nome
+                                    @if (a.Nivel is NivelAtleta nivelDele && !string.IsNullOrWhiteSpace(_busca))
+                                    {
+                                        <span class="badge @AcademiaSorteioPainel.Cor(nivelDele) ms-1">@AcademiasDistribuicao.Nome(nivelDele)</span>
+                                    }
+                                </td>
+                                <td>@a.Posicao</td>
+                                <td class="text-end">@a.Idade</td>
+                                <td class="text-end">@a.Overall</td>
+                                <td class="text-end">@a.Potencial</td>
+                                <td class="text-end">@a.Jogos</td>
+                                <td class="text-end">@(a.Media?.ToString("0.00") ?? "—")</td>
+                                <td class="text-end @(a.Desempenho > 0 ? "text-success" : a.Desempenho < 0 ? "text-danger" : "text-muted")">@Sinal(a.Desempenho)</td>
+                                <td>
+                                    @if (rascunho)
+                                    {
+                                        <input type="number" step="0.5" class="form-control form-control-sm py-0 text-end"
+                                               value="@a.Ajuste.ToString("0.##", CultureInfo.InvariantCulture)"
+                                               @onchange="e => MudarAjusteAsync(a, e)" disabled="@_ocupado" />
+                                    }
+                                    else if (a.Ajuste != 0)
+                                    {
+                                        @Sinal(a.Ajuste)
+                                    }
+                                </td>
+                                <td class="text-end fw-semibold">@a.Nota.ToString("0.##")</td>
+                                <td>
+                                    @if (rascunho)
+                                    {
+                                        <select class="form-select form-select-sm py-0" value="@(a.NivelFixo?.ToString() ?? "")"
+                                                @onchange="e => MudarNivelAsync(a, e)" disabled="@_ocupado">
+                                            <option value="">automático</option>
+                                            @foreach (var n in AcademiasDistribuicao.Niveis)
+                                            {
+                                                <option value="@n">@AcademiasDistribuicao.Nome(n)</option>
+                                            }
+                                        </select>
+                                    }
+                                    else if (a.NivelFixo is NivelAtleta f)
+                                    {
+                                        @AcademiasDistribuicao.Nome(f)
+                                    }
+                                </td>
+                                <td>
+                                    <input type="checkbox" class="form-check-input" checked="@a.Excluido"
+                                           @onchange="e => MudarForaAsync(a, e)" disabled="@(!rascunho || _ocupado)" />
+                                </td>
+                                <td class="text-nowrap">@a.AcademiaAtual</td>
+                                @if (!rascunho)
+                                {
+                                    <td class="text-nowrap fw-semibold">@(a.AcademiaSorteada ?? (a.Excluido ? "" : "sem vaga"))</td>
+                                }
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    private int? _temporada;
+    private AcademiaDistribuicaoDto? _dist;
+    private bool _carregando = true, _ocupado;
+    private string? _erro, _ok, _busca;
+    private decimal _media, _peso, _limite;
+    private int _jogos;
+    private Dictionary<(CategoriaAcademia, NivelAtleta), int> _cotas = new();
+    private int _intervalo = 6;
+
+    protected override void OnInitialized()
+    {
+        LayoutState.SetPage(NavigationService.GetPageDefinition("/admin/academias/sorteio"));
+        AoVivo.OnChange += AoMudar;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await AdminAuth.EnsureInitializedAsync();
+            _temporada = await DistSvc.TemporadaAsync(CancellationToken.None);
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _carregando = false; }
+    }
+
+    private void AoMudar() => InvokeAsync(StateHasChanged);
+
+    public void Dispose() => AoVivo.OnChange -= AoMudar;
+
+    private async Task CarregarAsync()
+    {
+        if (_temporada is not int t) return;
+        _dist = await DistSvc.ObterAsync(t, CancellationToken.None);
+        if (_dist is null) return;
+        _media = _dist.MediaReferencia;
+        _peso = _dist.PesoDesempenho;
+        _limite = _dist.LimiteDesempenho;
+        _jogos = _dist.JogosMinimos;
+        _cotas = _dist.Cotas.ToDictionary(c => (c.Categoria, c.Nivel), c => c.Quantidade);
+    }
+
+    private static int Tamanho(AcademiaDistribuicaoDto d, NivelAtleta n) => d.TamanhoDoNivel(n);
+
+    private bool CotasMudaram(AcademiaDistribuicaoDto d) =>
+        _cotas.Any(c => d.Cota(c.Key.Item1, c.Key.Item2) != c.Value);
+
+    private IEnumerable<AcademiaDistribuicaoAtletaDto> Filtrados(AcademiaDistribuicaoDto d) =>
+        string.IsNullOrWhiteSpace(_busca)
+            ? d.Atletas
+            : d.Atletas.Where(a => a.Nome.Contains(_busca.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private static string Num(decimal v) => v.ToString("0.##", CultureInfo.GetCultureInfo("pt-BR"));
+
+    private static string Sinal(decimal v) => v == 0 ? "0" : (v > 0 ? "+" : "−") + Math.Abs(v).ToString("0.##", CultureInfo.GetCultureInfo("pt-BR"));
+
+    private void MudarCota((CategoriaAcademia, NivelAtleta) chave, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v)) _cotas[chave] = Math.Max(0, v);
+    }
+
+    private Task AtualizarDadosAsync() => Rodar(async () =>
+    {
+        var d = await DistSvc.AtualizarDadosAsync(_temporada!.Value, CancellationToken.None);
+        _ok = $"Ranking com {d.Atletas.Count} jogador(es), dados lidos agora.";
+    });
+
+    private Task SalvarCotasAsync() => Rodar(async () =>
+    {
+        await DistSvc.SalvarCotasAsync(_temporada!.Value,
+            _cotas.Select(c => new AcademiaDistribuicaoCotaDto(c.Key.Item1, c.Key.Item2, c.Value)).ToList(), CancellationToken.None);
+        _ok = "Cotas salvas.";
+    });
+
+    private Task SalvarFormulaAsync() => Rodar(async () =>
+    {
+        await DistSvc.SalvarFormulaAsync(_temporada!.Value, _media, _peso, _limite, _jogos, CancellationToken.None);
+        _ok = "Fórmula salva.";
+    });
+
+    private Task MudarAjusteAsync(AcademiaDistribuicaoAtletaDto a, ChangeEventArgs e)
+    {
+        var texto = e.Value?.ToString()?.Replace(',', '.');
+        if (string.IsNullOrWhiteSpace(texto)) texto = "0";
+        if (!decimal.TryParse(texto, NumberStyles.Number, CultureInfo.InvariantCulture, out var v)) return Task.CompletedTask;
+        return Rodar(() => DistSvc.AjustarAtletaAsync(_temporada!.Value, a.PlayerId, v, a.NivelFixo, a.Excluido, CancellationToken.None));
+    }
+
+    private Task MudarNivelAsync(AcademiaDistribuicaoAtletaDto a, ChangeEventArgs e)
+    {
+        NivelAtleta? n = Enum.TryParse<NivelAtleta>(e.Value?.ToString(), out var x) ? x : null;
+        return Rodar(() => DistSvc.AjustarAtletaAsync(_temporada!.Value, a.PlayerId, a.Ajuste, n, a.Excluido, CancellationToken.None));
+    }
+
+    private Task MudarForaAsync(AcademiaDistribuicaoAtletaDto a, ChangeEventArgs e)
+    {
+        var fora = e.Value is bool b ? b : bool.TryParse(e.Value?.ToString(), out var p) && p;
+        return Rodar(() => DistSvc.AjustarAtletaAsync(_temporada!.Value, a.PlayerId, a.Ajuste, a.NivelFixo, fora, CancellationToken.None));
+    }
+
+    private async Task SortearAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                "Sortear agora? O resultado fica gravado (ainda não vira vínculo). Dá para desfazer até aplicar.")) return;
+        await Rodar(async () =>
+        {
+            var d = await DistSvc.SortearAsync(_temporada!.Value, CancellationToken.None);
+            _ok = $"Sorteado: {d.Atletas.Count(a => a.AcademiaSorteadaId is not null)} atleta(s) com academia. Confira e comece ao vivo quando quiser.";
+        });
+    }
+
+    private async Task DesfazerAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", "Desfazer o sorteio e voltar ao rascunho?")) return;
+        await Rodar(async () =>
+        {
+            AoVivo.Limpar();
+            await DistSvc.DesfazerSorteioAsync(_temporada!.Value, CancellationToken.None);
+            _ok = "Sorteio desfeito.";
+        });
+    }
+
+    private async Task AplicarAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                "Aplicar o sorteio nas academias? Cada atleta vira vínculo da academia sorteada (sai da que estava). Não dá para desfazer por aqui.")) return;
+        await Rodar(async () => _ok = await DistSvc.AplicarAsync(_temporada!.Value, CancellationToken.None));
+    }
+
+    private void ComecarAoVivo()
+    {
+        if (_dist is null) return;
+        AoVivo.Iniciar(_dist, TimeSpan.FromSeconds(Math.Clamp(_intervalo, 2, 60)));
+    }
+
+    private async Task Rodar(Func<Task> acao)
+    {
+        _ocupado = true;
+        _erro = null;
+        try
+        {
+            await acao();
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; _ok = null; }
+        finally { _ocupado = false; }
+    }
+
+    private RenderFragment AoVivoCard(AcademiaDistribuicaoDto d) => __builder =>
+    {
+        var estado = AoVivo.Estado;
+        var desta = estado?.Temporada == d.Temporada;
+        <div class="card mb-3 border-primary">
+            <div class="card-header fw-medium d-flex align-items-center gap-2 flex-wrap">
+                <Icone Nome="dices" Tamanho="14" /> Ao vivo
+                @if (estado is not null && desta)
+                {
+                    <span class="text-muted small">@estado.Reveladas de @estado.Total revelados@(estado.Pausado ? " · pausado" : "")</span>
+                }
+                <a class="ms-auto small" href="/academias/sorteio" target="_blank">abrir a tela pública</a>
+            </div>
+            <div class="card-body d-flex gap-2 flex-wrap align-items-center">
+                @if (estado is null || !desta)
+                {
+                    <label class="small text-muted">Um a cada</label>
+                    <select class="form-select form-select-sm" style="max-width: 100px;" @bind="_intervalo">
+                        @foreach (var s in new[] { 3, 4, 6, 8, 10, 15, 20 })
+                        {
+                            <option value="@s">@s s</option>
+                        }
+                    </select>
+                    <button class="btn btn-sm btn-success" @onclick="ComecarAoVivo" disabled="@(d.Status != StatusDistribuicao.Sorteada)">Começar ao vivo</button>
+                    <span class="small text-muted">
+                        @d.Atletas.Count(a => a.AcademiaSorteadaId is not null) atletas ·
+                        ~@TimeSpan.FromSeconds(d.Atletas.Count(a => a.AcademiaSorteadaId is not null) * _intervalo).TotalMinutes.ToString("0") min
+                    </span>
+                }
+                else if (!estado.Terminado)
+                {
+                    @if (estado.Pausado)
+                    {
+                        <button class="btn btn-sm btn-success" @onclick="() => AoVivo.Continuar()">▶ Continuar</button>
+                    }
+                    else
+                    {
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => AoVivo.Pausar()">⏸ Pausar</button>
+                    }
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => AoVivo.Proximo()">Próximo agora</button>
+                    <button class="btn btn-sm btn-outline-primary" @onclick="() => AoVivo.RevelarNivel()">Revelar o nível</button>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => AoVivo.RevelarTudo()">⏩ Revelar tudo</button>
+                    @if (estado.Proximo is { } prox)
+                    {
+                        <span class="small text-muted">Próximo: <strong>@prox.Nome</strong> (@AcademiasDistribuicao.Nome(prox.Nivel))</span>
+                    }
+                }
+                else
+                {
+                    <span class="small">Tudo revelado.</span>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => AoVivo.Limpar()">Tirar da tela</button>
+                }
+            </div>
+        </div>
+    };
+
+    private RenderFragment ResultadoCard(AcademiaDistribuicaoDto d) => __builder =>
+    {
+        <div class="card mb-3">
+            <div class="card-header fw-medium">Resultado por academia</div>
+            <div class="table-responsive">
+                <table class="table table-sm align-middle mb-0 small text-center">
+                    <thead>
+                        <tr>
+                            <th class="text-start">Academia</th>
+                            @foreach (var n in AcademiasDistribuicao.Niveis)
+                            {
+                                <th><span class="badge @AcademiaSorteioPainel.Cor(n)">@(AcademiasDistribuicao.Nome(n)[..1])</span></th>
+                            }
+                            <th>GOL</th><th>DEF</th><th>MEI</th><th>ATA</th>
+                            <th>Sorteados</th>
+                            <th title="já estavam e ficaram fora do sorteio">Mantidos</th>
+                            <th>Vagas</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var ac in d.Academias)
+                        {
+                            var dela = d.Atletas.Where(a => a.AcademiaSorteadaId == ac.AcademiaId).ToList();
+                            <tr>
+                                <td class="text-start text-nowrap">
+                                    @ac.Nome <span class="badge @Fc25Draft.Web.Pages.Admin.Academias.CorCategoria(ac.Categoria)">@AcademiasRegras.Nome(ac.Categoria)</span>
+                                </td>
+                                @foreach (var n in AcademiasDistribuicao.Niveis)
+                                {
+                                    <td>@dela.Count(a => a.Nivel == n)</td>
+                                }
+                                @foreach (var s in new[] { SelecaoDaRodada.Setor.Goleiro, SelecaoDaRodada.Setor.Defesa, SelecaoDaRodada.Setor.Meio, SelecaoDaRodada.Setor.Ataque })
+                                {
+                                    var qtd = dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s);
+                                    <td class="@(s == SelecaoDaRodada.Setor.Goleiro && qtd == 0 ? "text-danger fw-semibold" : "")">@qtd</td>
+                                }
+                                <td class="fw-semibold">@dela.Count</td>
+                                <td>@ac.Mantidos</td>
+                                <td class="text-muted">@ac.Vagas</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @{ var semVaga = d.Atletas.Count(a => !a.Excluido && a.OrdemSorteio is not null && a.AcademiaSorteadaId is null); }
+            @if (semVaga > 0)
+            {
+                <div class="card-footer small text-muted">@semVaga atleta(s) do fim do bronze ficaram sem vaga (continuam sem academia).</div>
+            }
+        </div>
+    };
+}
