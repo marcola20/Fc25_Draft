@@ -116,14 +116,18 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
         // Vínculos de atleta abertos: academia atual de cada um e quem fica (não está no sorteio).
         var abertos = await _db.AcademiaVinculos.AsNoTracking()
             .Where(v => v.SaidaEm == null && !v.Complemento)
-            .Select(v => new { v.PlayerId, v.AcademiaId })
+            .Select(v => new { v.PlayerId, v.AcademiaId, v.Jogador.PositionId })
             .ToListAsync(ct);
         var academiaAtual = abertos.GroupBy(v => v.PlayerId).ToDictionary(g => g.Key, g => g.First().AcademiaId);
         var noSorteio = d.Atletas.Where(a => !a.Excluido).Select(a => a.PlayerId).ToHashSet();
         var mantidos = abertos.Where(v => !noSorteio.Contains(v.PlayerId)).GroupBy(v => v.AcademiaId).ToDictionary(g => g.Key, g => g.Count());
+        var mantidosSetor = abertos.Where(v => !noSorteio.Contains(v.PlayerId)).GroupBy(v => v.AcademiaId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<SelecaoDaRodada.Setor, int>)g
+                .GroupBy(v => SelecaoDaRodada.SetorDa(v.PositionId)).ToDictionary(x => x.Key, x => x.Count()));
 
         var academiasDto = academias
-            .Select(a => new AcademiaDistribuicaoAcademiaDto(a.AcademiaId, a.Nome, a.Categoria, a.Vagas, mantidos.GetValueOrDefault(a.AcademiaId), a.TimeBase))
+            .Select(a => new AcademiaDistribuicaoAcademiaDto(a.AcademiaId, a.Nome, a.Categoria, a.Vagas, mantidos.GetValueOrDefault(a.AcademiaId), a.TimeBase,
+                mantidosSetor.GetValueOrDefault(a.AcademiaId) ?? new Dictionary<SelecaoDaRodada.Setor, int>()))
             .ToList();
         int Cota(CategoriaAcademia c, NivelAtleta n) => d.Cotas.FirstOrDefault(x => x.Categoria == c && x.Nivel == n)?.Quantidade ?? 0;
 
@@ -322,7 +326,7 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
             var noSorteio = ctx.Atletas.Where(a => !a.Excluido && a.Nivel is not null && a.Ranking is not null).ToList();
             var sorteados = AcademiasDistribuicao.Sortear(
                 noSorteio.Select(a => new AcademiasDistribuicao.AtletaNoSorteio(a.PlayerId, a.Nivel!.Value, a.Ranking!.Value, SelecaoDaRodada.SetorDa(a.PositionId))).ToList(),
-                ctx.Academias.Select(a => new AcademiasDistribuicao.AcademiaNoSorteio(a.AcademiaId, a.Categoria, a.Vagas - a.Mantidos)).ToList(),
+                ctx.Academias.Select(a => new AcademiasDistribuicao.AcademiaNoSorteio(a.AcademiaId, a.Categoria, a.Vagas - a.Mantidos, a.MantidosPorSetor)).ToList(),
                 Cota,
                 Random.Shared);
 

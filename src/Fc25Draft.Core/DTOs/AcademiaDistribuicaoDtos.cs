@@ -30,7 +30,9 @@ public sealed record AcademiaDistribuicaoDto(
 public sealed record AcademiaDistribuicaoCotaDto(CategoriaAcademia Categoria, NivelAtleta Nivel, int Quantidade);
 
 /// <param name="Mantidos">Atletas que já estão nela e ficam fora do sorteio (ocupam vaga).</param>
-public sealed record AcademiaDistribuicaoAcademiaDto(Guid AcademiaId, string Nome, CategoriaAcademia Categoria, int Vagas, int Mantidos, string TimeBaseNome);
+/// <param name="MantidosPorSetor">Dos mantidos, quantos de cada setor (goleiro, defesa, meio, ataque).</param>
+public sealed record AcademiaDistribuicaoAcademiaDto(Guid AcademiaId, string Nome, CategoriaAcademia Categoria, int Vagas, int Mantidos, string TimeBaseNome,
+    IReadOnlyDictionary<Fc25Draft.Core.Utilities.SelecaoDaRodada.Setor, int> MantidosPorSetor);
 
 public sealed record AcademiaDistribuicaoAtletaDto(
     int PlayerId,

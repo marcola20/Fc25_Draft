@@ -345,6 +345,12 @@
 </div>
 
 @code {
+    private static string SiglaSetor(SelecaoDaRodada.Setor s) => s switch
+    {
+        SelecaoDaRodada.Setor.Goleiro => "GOL", SelecaoDaRodada.Setor.Defesa => "DEF",
+        SelecaoDaRodada.Setor.Meio => "MEI", _ => "ATA"
+    };
+
     private int? _temporada;
     private AcademiaDistribuicaoDto? _dist;
     private bool _carregando = true, _ocupado;
@@ -566,6 +572,7 @@
                             <th>GOL</th><th>DEF</th><th>MEI</th><th>ATA</th>
                             <th>Sorteados</th>
                             <th title="já estavam e ficaram fora do sorteio">Mantidos</th>
+                            <th class="text-start" title="para o mínimo de 2 GOL, 5 DEF, 5 MEI e 3 ATA (contando os mantidos); a CBFV cobre com até 4 complementos">Faltam p/ jogar</th>
                             <th>Vagas</th>
                         </tr>
                     </thead>
@@ -581,18 +588,29 @@
                                 {
                                     <td>@dela.Count(a => a.Nivel == n)</td>
                                 }
-                                @foreach (var s in new[] { SelecaoDaRodada.Setor.Goleiro, SelecaoDaRodada.Setor.Defesa, SelecaoDaRodada.Setor.Meio, SelecaoDaRodada.Setor.Ataque })
+                                @foreach (var s in AcademiasDistribuicao.Setores)
                                 {
-                                    var qtd = dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s);
-                                    <td class="@(s == SelecaoDaRodada.Setor.Goleiro && qtd == 0 ? "text-danger fw-semibold" : "")">@qtd</td>
+                                    var qtd = dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s) + ac.MantidosPorSetor.GetValueOrDefault(s);
+                                    <td class="@(qtd < AcademiasDistribuicao.MinimoPorSetor[s] ? "text-danger fw-semibold" : "")">@qtd</td>
                                 }
                                 <td class="fw-semibold">@dela.Count</td>
                                 <td>@ac.Mantidos</td>
+                                @{
+                                    var faltam = AcademiasDistribuicao.Faltam(s => dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s) + ac.MantidosPorSetor.GetValueOrDefault(s));
+                                    var totalFalta = faltam.Values.Sum();
+                                }
+                                <td class="text-start text-nowrap @(totalFalta > AcademiasDistribuicao.ComplementosPorTime ? "text-danger fw-semibold" : totalFalta > 0 ? "text-warning-emphasis" : "text-success")">
+                                    @(totalFalta == 0 ? "completo" : string.Join(", ", faltam.Select(f => $"{f.Value} {SiglaSetor(f.Key)}")) + (totalFalta > AcademiasDistribuicao.ComplementosPorTime ? " (passa dos 4 complementos)" : " → complementos"))
+                                </td>
                                 <td class="text-muted">@ac.Vagas</td>
                             </tr>
                         }
                     </tbody>
                 </table>
+            </div>
+            <div class="card-footer small text-muted">
+                O sorteio troca atletas do mesmo nível entre as academias até cada elenco chegar perto de 2 GOL, 5 DEF, 5 MEI e 3 ATA
+                (contando os que já estavam). O que ainda faltar, a CBFV cobre com os complementos (até 4 por time).
             </div>
             @{ var semVaga = d.Atletas.Count(a => !a.Excluido && a.OrdemSorteio is not null && a.AcademiaSorteadaId is null); }
             @if (semVaga > 0)

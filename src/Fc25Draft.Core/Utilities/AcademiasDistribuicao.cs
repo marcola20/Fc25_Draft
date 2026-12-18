@@ -76,7 +76,39 @@ public static class AcademiasDistribuicao
         return r;
     }
 
-    public sealed record AcademiaNoSorteio(Guid AcademiaId, CategoriaAcademia Categoria, int VagasLivres);
+    /// <param name="JaTem">Atletas que já estão nela (mantidos), por setor: contam para o elenco ficar jogável.</param>
+    public sealed record AcademiaNoSorteio(Guid AcademiaId, CategoriaAcademia Categoria, int VagasLivres,
+        IReadOnlyDictionary<SelecaoDaRodada.Setor, int>? JaTem = null);
+
+    /// <summary>
+    /// Elenco mínimo para o time da academia jogar a Liga de Base com banco: 2 goleiros, 5 defensores, 5 meias, 3 atacantes.
+    /// O que faltar a CBFV cobre com os complementos (até <see cref="ComplementosPorTime"/> por time).
+    /// </summary>
+    public static readonly IReadOnlyDictionary<SelecaoDaRodada.Setor, int> MinimoPorSetor = new Dictionary<SelecaoDaRodada.Setor, int>
+    {
+        [SelecaoDaRodada.Setor.Goleiro] = 2, [SelecaoDaRodada.Setor.Defesa] = 5,
+        [SelecaoDaRodada.Setor.Meio] = 5, [SelecaoDaRodada.Setor.Ataque] = 3,
+    };
+
+    public const int ComplementosPorTime = 4;
+
+    public static readonly SelecaoDaRodada.Setor[] Setores =
+        [SelecaoDaRodada.Setor.Goleiro, SelecaoDaRodada.Setor.Defesa, SelecaoDaRodada.Setor.Meio, SelecaoDaRodada.Setor.Ataque];
+
+    /// <summary>Quanto falta de cada setor para o mínimo (só os setores em falta).</summary>
+    public static Dictionary<SelecaoDaRodada.Setor, int> Faltam(Func<SelecaoDaRodada.Setor, int> tem) =>
+        Setores.Select(s => (s, f: MinimoPorSetor[s] - tem(s))).Where(x => x.f > 0).ToDictionary(x => x.s, x => x.f);
+
+    /// <summary>
+    /// Nota de quão "injogável" fica um elenco: o que passa dos complementos pesa muito, cada falta pesa um pouco e
+    /// setor muito cheio (acima de 1,6× o mínimo) pesa pouco — assim os atletas que sobram de um setor vão para quem precisa.
+    /// </summary>
+    private static int Penalidade(IReadOnlyDictionary<SelecaoDaRodada.Setor, int> tem)
+    {
+        var faltas = Setores.Sum(s => Math.Max(0, MinimoPorSetor[s] - tem.GetValueOrDefault(s)));
+        var excesso = Setores.Sum(s => Math.Max(0, tem.GetValueOrDefault(s) * 10 - MinimoPorSetor[s] * 16));
+        return 1000 * Math.Max(0, faltas - ComplementosPorTime) + 50 * faltas + excesso;
+    }
 
     public sealed record AtletaNoSorteio(int PlayerId, NivelAtleta Nivel, int Ranking, SelecaoDaRodada.Setor Setor);
 
@@ -97,7 +129,7 @@ public static class AcademiasDistribuicao
     {
         var restante = academias.ToDictionary(a => a.AcademiaId, a => Niveis.ToDictionary(n => n, n => Math.Max(0, cota(a.Categoria, n))));
         var vagas = academias.ToDictionary(a => a.AcademiaId, a => Math.Max(0, a.VagasLivres));
-        var porSetor = academias.ToDictionary(a => a.AcademiaId, _ => new Dictionary<SelecaoDaRodada.Setor, int>());
+        var porSetor = academias.ToDictionary(a => a.AcademiaId, a => (a.JaTem ?? new Dictionary<SelecaoDaRodada.Setor, int>()).ToDictionary(x => x.Key, x => x.Value));
         // Tamanho de cada uma no sorteio: o equilíbrio é proporcional (a Elite, maior, leva mais de cada setor).
         var capacidade = academias.ToDictionary(a => a.AcademiaId,
             a => (decimal)Math.Max(1, Math.Min(vagas[a.AcademiaId], restante[a.AcademiaId].Values.Sum())));
@@ -126,6 +158,59 @@ public static class AcademiasDistribuicao
             porSetor[escolhida.AcademiaId][atleta.Setor] = porSetor[escolhida.AcademiaId].GetValueOrDefault(atleta.Setor) + 1;
             resultado.Add(new Sorteado(++ordem, atleta.PlayerId, escolhida.AcademiaId));
         }
+
+        Equilibrar(resultado, atletas.ToDictionary(a => a.PlayerId), porSetor, rnd);
         return resultado;
+    }
+
+    /// <summary>
+    /// Depois do sorteio, troca atletas do MESMO nível entre duas academias quando a troca deixa os dois elencos mais
+    /// jogáveis (menos faltas de goleiro/defesa/meio/ataque). As cotas de cada nível não mudam e as trocas são tentadas em
+    /// ordem aleatória, então o resultado continua sorteado; só não sai time sem goleiro com outro tendo quatro.
+    /// </summary>
+    private static void Equilibrar(List<Sorteado> resultado, Dictionary<int, AtletaNoSorteio> atletas,
+        Dictionary<Guid, Dictionary<SelecaoDaRodada.Setor, int>> porSetor, Random rnd)
+    {
+        for (var volta = 0; volta < 50; volta++)
+        {
+            var melhorou = false;
+            var colocados = resultado.Select((s, i) => (s, i)).Where(x => x.s.AcademiaId is not null).ToList();
+            var pares = new List<(int, int)>();
+            for (var x = 0; x < colocados.Count; x++)
+                for (var y = x + 1; y < colocados.Count; y++)
+                {
+                    var (a, b) = (colocados[x].s, colocados[y].s);
+                    var (ja, jb) = (atletas[a.PlayerId], atletas[b.PlayerId]);
+                    if (a.AcademiaId != b.AcademiaId && ja.Nivel == jb.Nivel && ja.Setor != jb.Setor)
+                        pares.Add((colocados[x].i, colocados[y].i));
+                }
+            foreach (var (i, j) in pares.OrderBy(_ => rnd.Next()))
+            {
+                var (a, b) = (resultado[i], resultado[j]);
+                if (a.AcademiaId == b.AcademiaId) continue;
+                var (sa, sb) = (atletas[a.PlayerId].Setor, atletas[b.PlayerId].Setor);
+                if (sa == sb) continue;
+                var (ta, tb) = (porSetor[a.AcademiaId!.Value], porSetor[b.AcademiaId!.Value]);
+                var antes = Penalidade(ta) + Penalidade(tb);
+                Mover(ta, sa, sb); Mover(tb, sb, sa);
+                if (Penalidade(ta) + Penalidade(tb) < antes)
+                {
+                    resultado[i] = a with { AcademiaId = b.AcademiaId };
+                    resultado[j] = b with { AcademiaId = a.AcademiaId };
+                    melhorou = true;
+                }
+                else
+                {
+                    Mover(ta, sb, sa); Mover(tb, sa, sb);
+                }
+            }
+            if (!melhorou) break;
+        }
+
+        static void Mover(Dictionary<SelecaoDaRodada.Setor, int> t, SelecaoDaRodada.Setor sai, SelecaoDaRodada.Setor entra)
+        {
+            t[sai] = t.GetValueOrDefault(sai) - 1;
+            t[entra] = t.GetValueOrDefault(entra) + 1;
+        }
     }
 }
