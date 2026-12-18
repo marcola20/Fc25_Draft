@@ -213,4 +213,40 @@ public static class AcademiasDistribuicao
             t[entra] = t.GetValueOrDefault(entra) + 1;
         }
     }
+
+    /// <summary>Uma academia na hora de sortear complementos: quanto tem por setor (atletas + complementos) e quantos complementos ainda cabem.</summary>
+    public sealed record AcademiaNosComplementos(Guid AcademiaId, IReadOnlyDictionary<SelecaoDaRodada.Setor, int> Tem, int ComplementosLivres);
+
+    /// <summary>
+    /// Sorteia complementos para cobrir o que falta de cada setor (<see cref="MinimoPorSetor"/>), até o limite de cada academia.
+    /// Vai em rodadas: um por academia (em ordem aleatória) por vez, para que, se faltar goleiro na lista, a falta se espalhe.
+    /// </summary>
+    public static List<(Guid AcademiaId, int PlayerId, SelecaoDaRodada.Setor Setor)> SortearComplementos(
+        IReadOnlyList<AcademiaNosComplementos> academias,
+        IReadOnlyDictionary<SelecaoDaRodada.Setor, IReadOnlyList<int>> candidatos,
+        Random rnd)
+    {
+        var fila = Setores.ToDictionary(s => s, s => new Queue<int>((candidatos.GetValueOrDefault(s) ?? Array.Empty<int>()).OrderBy(_ => rnd.Next())));
+        var falta = academias.ToDictionary(a => a.AcademiaId, a => Faltam(s => a.Tem.GetValueOrDefault(s)));
+        var livres = academias.ToDictionary(a => a.AcademiaId, a => a.ComplementosLivres);
+        var escolhidos = new List<(Guid, int, SelecaoDaRodada.Setor)>();
+        foreach (var setor in Setores)
+        {
+            bool algum;
+            do
+            {
+                algum = false;
+                foreach (var a in academias.OrderBy(_ => rnd.Next()))
+                {
+                    var f = falta[a.AcademiaId];
+                    if (f.GetValueOrDefault(setor) <= 0 || livres[a.AcademiaId] <= 0 || fila[setor].Count == 0) continue;
+                    escolhidos.Add((a.AcademiaId, fila[setor].Dequeue(), setor));
+                    f[setor]--;
+                    livres[a.AcademiaId]--;
+                    algum = true;
+                }
+            } while (algum);
+        }
+        return escolhidos;
+    }
 }

@@ -125,9 +125,18 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
             .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<SelecaoDaRodada.Setor, int>)g
                 .GroupBy(v => SelecaoDaRodada.SetorDa(v.PositionId)).ToDictionary(x => x.Key, x => x.Count()));
 
+        var complementosSetor = (await _db.AcademiaVinculos.AsNoTracking()
+                .Where(v => v.SaidaEm == null && v.Complemento)
+                .Select(v => new { v.AcademiaId, v.Jogador.PositionId })
+                .ToListAsync(ct))
+            .GroupBy(v => v.AcademiaId)
+            .ToDictionary(g => g.Key, g => (IReadOnlyDictionary<SelecaoDaRodada.Setor, int>)g
+                .GroupBy(v => SelecaoDaRodada.SetorDa(v.PositionId)).ToDictionary(x => x.Key, x => x.Count()));
+
         var academiasDto = academias
             .Select(a => new AcademiaDistribuicaoAcademiaDto(a.AcademiaId, a.Nome, a.Categoria, a.Vagas, mantidos.GetValueOrDefault(a.AcademiaId), a.TimeBase,
-                mantidosSetor.GetValueOrDefault(a.AcademiaId) ?? new Dictionary<SelecaoDaRodada.Setor, int>()))
+                mantidosSetor.GetValueOrDefault(a.AcademiaId) ?? new Dictionary<SelecaoDaRodada.Setor, int>(),
+                complementosSetor.GetValueOrDefault(a.AcademiaId) ?? new Dictionary<SelecaoDaRodada.Setor, int>()))
             .ToList();
         int Cota(CategoriaAcademia c, NivelAtleta n) => d.Cotas.FirstOrDefault(x => x.Categoria == c && x.Nivel == n)?.Quantidade ?? 0;
 
@@ -430,4 +439,85 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
             return $"{lotados} atleta(s) lotado(s) agora, {ficam.Count} já estavam na academia sorteada" +
                    (semVaga > 0 ? $", {semVaga} sem vaga (ficaram sem academia)." : ".");
         }, ct);
+
+    public Task<string> SortearComplementosAsync(int temporada, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var d = await CarregarAsync(temporada, ct);
+            if (d.Status != StatusDistribuicao.Aplicada)
+                throw new InvalidOperationException("Aplique o sorteio nas academias antes: os complementos cobrem o que faltar depois dele.");
+
+            var academias = await _db.Academias.AsNoTracking().Select(a => new { a.AcademiaId, a.Nome }).ToListAsync(ct);
+            var abertos = await _db.AcademiaVinculos.AsNoTracking()
+                .Where(v => v.SaidaEm == null)
+                .Select(v => new { v.AcademiaId, v.PlayerId, v.Complemento, v.Jogador.PositionId })
+                .ToListAsync(ct);
+            var noSorteio = academias.Select(a =>
+            {
+                var meus = abertos.Where(v => v.AcademiaId == a.AcademiaId).ToList();
+                return new AcademiasDistribuicao.AcademiaNosComplementos(a.AcademiaId,
+                    meus.GroupBy(v => SelecaoDaRodada.SetorDa(v.PositionId)).ToDictionary(g => g.Key, g => g.Count()),
+                    Math.Max(0, AcademiasRegras.MaxComplementos - meus.Count(v => v.Complemento)));
+            }).ToList();
+
+            var candidatos = (await _db.Players.AsNoTracking()
+                    .Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.AposentadoNaTemporada == null
+                                && p.Age >= AcademiasRegras.IdadeMinimaComplemento && p.Age <= AcademiasRegras.IdadeMaximaComplemento
+                                && !_db.AcademiaVinculos.Any(v => v.PlayerId == p.PlayerId && v.SaidaEm == null))
+                    .Select(p => new { p.PlayerId, p.PositionId })
+                    .ToListAsync(ct))
+                .GroupBy(p => SelecaoDaRodada.SetorDa(p.PositionId))
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<int>)g.Select(p => p.PlayerId).ToList());
+
+            var escolhidos = AcademiasDistribuicao.SortearComplementos(noSorteio, candidatos, Random.Shared);
+            var agora = AgoraUtc;
+            foreach (var (academiaId, playerId, _) in escolhidos)
+                _db.AcademiaVinculos.Add(new AcademiaVinculo
+                {
+                    VinculoId = Guid.NewGuid(), AcademiaId = academiaId, PlayerId = playerId, Complemento = true,
+                    TemporadaEntrada = temporada, EntradaEm = agora
+                });
+
+            // O que não deu para cobrir (faltou gente na lista ou acabaram os 4).
+            var restos = noSorteio.Select(a =>
+                {
+                    var ganhou = escolhidos.Where(e => e.AcademiaId == a.AcademiaId).GroupBy(e => e.Setor).ToDictionary(g => g.Key, g => g.Count());
+                    var resto = AcademiasDistribuicao.Faltam(s => a.Tem.GetValueOrDefault(s) + ganhou.GetValueOrDefault(s));
+                    return (Nome: academias.First(x => x.AcademiaId == a.AcademiaId).Nome, Resto: resto);
+                })
+                .Where(x => x.Resto.Count > 0)
+                .ToList();
+            var semCobrir = restos
+                .Select(x => $"{x.Nome} ({string.Join(", ", x.Resto.Select(r => $"{r.Value} {SiglaSetor(r.Key)}"))})")
+                .ToList();
+            var faltaNaLista = restos.SelectMany(x => x.Resto.Keys).Distinct()
+                .Where(s => escolhidos.Count(e => e.Setor == s) >= (candidatos.GetValueOrDefault(s)?.Count ?? 0))
+                .OrderBy(s => s).Select(SiglaSetor).ToList();
+
+            var msg = escolhidos.Count == 0 ? "Nenhum complemento sorteado" : $"{escolhidos.Count} complemento(s) sorteado(s)";
+            if (semCobrir.Count == 0) return msg + ": todos os times completos.";
+            return msg + $". Ainda falta: {string.Join("; ", semCobrir)}" +
+                   (faltaNaLista.Count > 0 ? $" — acabaram os sem clube de 24–25 anos em {string.Join(", ", faltaNaLista)}." : ".");
+        }, ct);
+
+    public Task<int> TirarComplementosAsync(int temporada, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var agora = AgoraUtc;
+            var abertos = await _db.AcademiaVinculos.Where(v => v.SaidaEm == null && v.Complemento).ToListAsync(ct);
+            foreach (var v in abertos)
+            {
+                v.SaidaEm = agora;
+                v.MotivoSaida = "ADMIN";
+            }
+            return abertos.Count;
+        }, ct);
+
+    private static string SiglaSetor(SelecaoDaRodada.Setor s) => s switch
+    {
+        SelecaoDaRodada.Setor.Goleiro => "GOL",
+        SelecaoDaRodada.Setor.Defesa => "DEF",
+        SelecaoDaRodada.Setor.Meio => "MEI",
+        _ => "ATA"
+    };
 }

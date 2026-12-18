@@ -78,6 +78,8 @@
             else
             {
                 <span class="badge bg-success ms-auto">aplicada em @d.AplicadaEm?.ToLocalTime().ToString("dd/MM/yy HH:mm")</span>
+                <button class="btn btn-sm btn-outline-danger" @onclick="TirarComplementosAsync" disabled="@_ocupado">Tirar complementos</button>
+                <button class="btn btn-sm btn-success" @onclick="SortearComplementosAsync" disabled="@_ocupado">Sortear complementos</button>
             }
         </div>
 
@@ -481,6 +483,24 @@
         await Rodar(async () => _ok = await DistSvc.AplicarAsync(_temporada!.Value, CancellationToken.None));
     }
 
+    private async Task SortearComplementosAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                "Sortear complementos (24–25 anos, sem clube) para o que falta em cada time? Até 4 por time; só preenche o que ainda falta.")) return;
+        await Rodar(async () => _ok = await DistSvc.SortearComplementosAsync(_temporada!.Value, CancellationToken.None));
+    }
+
+    private async Task TirarComplementosAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                "Tirar TODOS os complementos das academias (inclusive os marcados à mão)? Depois dá para sortear de novo.")) return;
+        await Rodar(async () =>
+        {
+            var n = await DistSvc.TirarComplementosAsync(_temporada!.Value, CancellationToken.None);
+            _ok = $"{n} complemento(s) tirado(s).";
+        });
+    }
+
     private void ComecarAoVivo()
     {
         if (_dist is null) return;
@@ -572,6 +592,7 @@
                             <th>GOL</th><th>DEF</th><th>MEI</th><th>ATA</th>
                             <th>Sorteados</th>
                             <th title="já estavam e ficaram fora do sorteio">Mantidos</th>
+                            <th title="complementos 24–25 anos (até 4)">Compl.</th>
                             <th class="text-start" title="para o mínimo de 2 GOL, 5 DEF, 5 MEI e 3 ATA (contando os mantidos); a CBFV cobre com até 4 complementos">Faltam p/ jogar</th>
                             <th>Vagas</th>
                         </tr>
@@ -590,17 +611,20 @@
                                 }
                                 @foreach (var s in AcademiasDistribuicao.Setores)
                                 {
-                                    var qtd = dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s) + ac.MantidosPorSetor.GetValueOrDefault(s);
+                                    var qtd = dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s) + ac.MantidosPorSetor.GetValueOrDefault(s) + ac.ComplementosPorSetor.GetValueOrDefault(s);
                                     <td class="@(qtd < AcademiasDistribuicao.MinimoPorSetor[s] ? "text-danger fw-semibold" : "")">@qtd</td>
                                 }
                                 <td class="fw-semibold">@dela.Count</td>
                                 <td>@ac.Mantidos</td>
+                                @{ var compl = ac.ComplementosPorSetor.Values.Sum(); }
+                                <td>@(compl > 0 ? $"{compl}/{AcademiasDistribuicao.ComplementosPorTime}" : "–")</td>
                                 @{
-                                    var faltam = AcademiasDistribuicao.Faltam(s => dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s) + ac.MantidosPorSetor.GetValueOrDefault(s));
+                                    var faltam = AcademiasDistribuicao.Faltam(s => dela.Count(a => SelecaoDaRodada.SetorDa(a.PositionId) == s) + ac.MantidosPorSetor.GetValueOrDefault(s) + ac.ComplementosPorSetor.GetValueOrDefault(s));
                                     var totalFalta = faltam.Values.Sum();
+                                    var cabem = AcademiasDistribuicao.ComplementosPorTime - compl;
                                 }
-                                <td class="text-start text-nowrap @(totalFalta > AcademiasDistribuicao.ComplementosPorTime ? "text-danger fw-semibold" : totalFalta > 0 ? "text-warning-emphasis" : "text-success")">
-                                    @(totalFalta == 0 ? "completo" : string.Join(", ", faltam.Select(f => $"{f.Value} {SiglaSetor(f.Key)}")) + (totalFalta > AcademiasDistribuicao.ComplementosPorTime ? " (passa dos 4 complementos)" : " → complementos"))
+                                <td class="text-start text-nowrap @(totalFalta > cabem ? "text-danger fw-semibold" : totalFalta > 0 ? "text-warning-emphasis" : "text-success")">
+                                    @(totalFalta == 0 ? (compl > 0 ? "completo (com complementos)" : "completo") : string.Join(", ", faltam.Select(f => $"{f.Value} {SiglaSetor(f.Key)}")) + (totalFalta > cabem ? " (passa dos 4 complementos)" : " → complementos"))
                                 </td>
                                 <td class="text-muted">@ac.Vagas</td>
                             </tr>
@@ -610,7 +634,8 @@
             </div>
             <div class="card-footer small text-muted">
                 O sorteio troca atletas do mesmo nível entre as academias até cada elenco chegar perto de 2 GOL, 5 DEF, 5 MEI e 3 ATA
-                (contando os que já estavam). O que ainda faltar, a CBFV cobre com os complementos (até 4 por time).
+                (contando os que já estavam). O que ainda faltar, a CBFV cobre com os complementos (até 4 por time): depois de aplicar,
+                <strong>Sortear complementos</strong> escolhe ao acaso sem clube de 24–25 anos da posição que falta.
             </div>
             @{ var semVaga = d.Atletas.Count(a => !a.Excluido && a.OrdemSorteio is not null && a.AcademiaSorteadaId is null); }
             @if (semVaga > 0)

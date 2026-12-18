@@ -31,4 +31,13 @@ public interface IAcademiaDistribuicaoService
 
     /// <summary>Lota cada sorteado na academia dele (fecha o vínculo de antes, se era outra). Retorna o resumo.</summary>
     Task<string> AplicarAsync(int temporada, CancellationToken ct);
+
+    /// <summary>
+    /// Depois de aplicar: sorteia complementos (24–25, sem clube, sem academia) para cobrir o que falta de cada setor,
+    /// até 4 por time. Só preenche o que ainda falta, então pode rodar de novo. Retorna o resumo.
+    /// </summary>
+    Task<string> SortearComplementosAsync(int temporada, CancellationToken ct);
+
+    /// <summary>Tira todos os complementos das academias (para sortear de novo). Retorna quantos saíram.</summary>
+    Task<int> TirarComplementosAsync(int temporada, CancellationToken ct);
 }
