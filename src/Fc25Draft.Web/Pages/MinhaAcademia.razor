@@ -121,8 +121,11 @@
                                     var n = _m.Numeros.GetValueOrDefault(j.PlayerId);
                                     <tr>
                                         <td>
-                                            <a href="/players/details/@j.PlayerId">@j.Nome</a>
-                                            @if (j.Complemento) { <span class="badge bg-secondary ms-1">complemento</span> }
+                                            <div class="d-flex align-items-center gap-2">
+                                                <FotoJogador PlayerId="@j.PlayerId" Tamanho="28" Alt="@j.Nome" />
+                                                <a href="/players/details/@j.PlayerId">@j.Nome</a>
+                                                @if (j.Complemento) { <span class="badge bg-secondary">complemento</span> }
+                                            </div>
                                         </td>
                                         <td>@j.Posicao</td>
                                         <td class="text-center">@j.Idade</td>
