@@ -559,6 +559,9 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<DateTime?>("EncerradoEm")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<DateTime?>("FechaEm")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<string>("Resultado")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)");

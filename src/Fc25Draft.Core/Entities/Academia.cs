@@ -92,6 +92,13 @@ public class AcademiaLeilao
     public int Temporada { get; set; }
     public StatusLeilaoAcademia Status { get; set; }
     public DateTime AbertoEm { get; set; }
+
+    /// <summary>
+    /// Quando o leilão fecha sozinho (UTC). Lance que passa à frente nos últimos 15 minutos empurra 15 minutos.
+    /// Nulo = sem relógio (o admin encerra na mão).
+    /// </summary>
+    public DateTime? FechaEm { get; set; }
+
     public DateTime? EncerradoEm { get; set; }
     public Guid? ConcessaoId { get; set; }
 

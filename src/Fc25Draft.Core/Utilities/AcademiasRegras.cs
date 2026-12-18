@@ -30,9 +30,21 @@ public static class AcademiasRegras
     /// <summary>Leilão aberto da concessão: um lance novo supera o maior em pelo menos isto (no teto, dá para igualar).</summary>
     public const decimal IncrementoLanceConcessao = 500_000m;
 
-    /// <summary>Lance mínimo para quem não lidera: o maior + o incremento, sem passar do teto; sem lances, o valor base.</summary>
+    /// <summary>Lance que passa à frente com até isto para fechar empurra o fechamento em <see cref="ProrrogacaoLeilao"/>.</summary>
+    public static readonly TimeSpan JanelaProrrogacao = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan ProrrogacaoLeilao = TimeSpan.FromMinutes(15);
+
+    /// <summary>Lance mínimo para superar com dinheiro: o maior + o incremento (sem passar do teto); sem lances, o valor base.</summary>
     public static decimal LanceMinimo(decimal valorBase, decimal teto, decimal? maior) =>
         maior is decimal m ? Math.Min(m + IncrementoLanceConcessao, teto) : valorBase;
+
+    /// <summary>
+    /// Passa à frente de quem lidera: o mesmo valor com influência maior, ou pelo menos o incremento a mais
+    /// (no teto, só o mesmo valor com influência maior).
+    /// </summary>
+    public static bool PassaAFrente(decimal valor, int influencia, decimal valorLider, int influenciaLider, decimal teto) =>
+        (valor == valorLider && influencia > influenciaLider)
+        || (valor > valorLider && valor >= Math.Min(valorLider + IncrementoLanceConcessao, teto));
 
     /// <summary>"desde 2011" (sem prazo) ou "2011–2013" (concessões antigas, com fim).</summary>
     public static string Periodo(int inicio, int fim) => fim >= ConcessaoSemFim ? $"desde {inicio}" : $"{inicio}–{fim}";

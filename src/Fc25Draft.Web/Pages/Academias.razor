@@ -95,31 +95,7 @@
                                 </div>
                             }
 
-                            @* Leilão aberto: todo mundo vê os lances; o primeiro está na frente. *@
-                            @if (l.Lances.Count > 0)
-                            {
-                                <table class="table table-sm small align-middle mb-2">
-                                    <thead><tr><th></th><th>Clube</th><th class="text-end">Lance</th><th class="text-center">Influência</th><th></th></tr></thead>
-                                    <tbody>
-                                        @for (var i = 0; i < l.Lances.Count; i++)
-                                        {
-                                            var x = l.Lances[i];
-                                            var meuOuDaDupla = _painel?.TeamId is Guid eu && (x.AdministradorId == eu || x.ParceiroId == eu);
-                                            <tr class="@(i == 0 ? "table-success fw-semibold" : "") @(meuOuDaDupla ? "border-start border-3 border-primary" : "")">
-                                                <td class="text-muted">@(i == 0 ? "na frente" : $"{i + 1}º")</td>
-                                                <td>@x.Administrador@(x.Parceiro is null ? "" : $" + {x.Parceiro}")</td>
-                                                <td class="text-end">@Dinheiro.Curto(x.Valor)</td>
-                                                <td class="text-center">@x.Influencia</td>
-                                                <td class="text-muted">@(x.Parceiro is not null && !x.ParceiroConfirmou ? "parceiro ainda não confirmou" : "")</td>
-                                            </tr>
-                                        }
-                                    </tbody>
-                                </table>
-                            }
-                            else
-                            {
-                                <p class="small text-muted mb-2">Nenhum lance ainda: o primeiro começa em @Dinheiro.Curto(l.ValorBase).</p>
-                            }
+                            <AcademiaLeilaoLances Leilao="l" MeuTime="_painel?.TeamId" />
 
                             @if (l.MeuLance is { } meu)
                             {
@@ -182,13 +158,36 @@
                                     um lance de @Dinheiro.Curto(valor) custa <strong>@Dinheiro.Curto(comDesconto)</strong>; com a 1ª manutenção, o caixa exigido é
                                     <strong>@Dinheiro.Curto(exigido)</strong>@(temParceiro ? $": {Dinheiro.Curto(minhaParte)} seus e {Dinheiro.Curto(parteDele)} do parceiro" : "").
                                     @if (minhaParte > p.CaixaDisponivel) { <span class="text-danger"> Seu caixa não cobre.</span> }
-                                    Leilão aberto: o lance novo supera o maior em pelo menos @Dinheiro.Curto(AcademiasRegras.IncrementoLanceConcessao); no teto dá para igualar e a maior influência desempata.
+                                    Leilão aberto: para passar à frente, dê o mesmo valor de quem lidera se a influência da sua dupla for maior, ou pelo menos
+                                    @Dinheiro.Curto(AcademiasRegras.IncrementoLanceConcessao) a mais. Quem passa à frente nos últimos 15 minutos empurra o fechamento em 15 minutos.
                                 </p>
                             }
                             else
                             {
                                 <p class="small text-muted mb-0">A organização ainda não calculou a influência desta temporada: os lances abrem depois disso.</p>
                             }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+        @* Sem token: todo mundo vê os leilões abertos (lances, quem está na frente e o relógio). *@
+        @if (_painel is null && _leiloesAbertos is { Count: > 0 } abertos)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-medium d-flex align-items-center gap-2"><Icone Nome="gavel" Tamanho="16" /> Leilões de concessão abertos</div>
+                <div class="card-body">
+                    <p class="small text-muted">Para dar lance, entre com o token do seu clube.</p>
+                    @foreach (var l in abertos)
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                <strong>@l.Academia</strong>
+                                <span class="badge @Fc25Draft.Web.Pages.Admin.Academias.CorCategoria(l.Categoria)">@AcademiasRegras.Nome(l.Categoria)</span>
+                                <span class="small text-muted">lance de @Dinheiro.Curto(l.ValorBase) a @Dinheiro.Curto(l.TetoLance)</span>
+                            </div>
+                            <AcademiaLeilaoLances Leilao="l" />
                         </div>
                     }
                 </div>
@@ -522,7 +521,38 @@
         AdminAuth.AuthenticationChanged += AoTrocarDeToken;
     }
 
-    public void Dispose() => AdminAuth.AuthenticationChanged -= AoTrocarDeToken;
+    public void Dispose()
+    {
+        AdminAuth.AuthenticationChanged -= AoTrocarDeToken;
+        _relogio?.Dispose();
+    }
+
+    // Relógio dos leilões: redesenha a cada segundo e busca os lances de novo a cada 15 s (lances dos outros e prorrogação).
+    private System.Threading.Timer? _relogio;
+    private IReadOnlyList<AcademiaLeilaoDoClubeDto>? _leiloesAbertos;
+    private int _tiques;
+
+    protected override void OnAfterRender(bool firstRender)
+    {
+        if (!firstRender) return;
+        _relogio = new System.Threading.Timer(_ => _ = InvokeAsync(async () =>
+        {
+            var leiloes = _painel?.Leiloes ?? _leiloesAbertos;
+            if (leiloes is null || !leiloes.Any(l => l.FechaEm is not null)) return;
+            if (++_tiques % 15 == 0)
+            {
+                try
+                {
+                    if (_painel is not null) _painel = await AcademiaSvc.PainelDoClubeAsync(await AdminAuth.GetTokenAsync(), CancellationToken.None);
+                    else _leiloesAbertos = await AcademiaSvc.LeiloesAbertosAsync(CancellationToken.None);
+                }
+                catch { /* a próxima volta tenta de novo */ }
+            }
+            StateHasChanged();
+        }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
+    }
+
+
 
     private void AoTrocarDeToken() => _ = InvokeAsync(async () => { _forms.Clear(); _abertas.Clear(); await CarregarAsync(); StateHasChanged(); });
 
@@ -536,6 +566,7 @@
             var token = await AdminAuth.GetTokenAsync();
             _academias = await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None);
             _painel = await AcademiaSvc.PainelDoClubeAsync(token, CancellationToken.None);
+            _leiloesAbertos = _painel is null ? await AcademiaSvc.LeiloesAbertosAsync(CancellationToken.None) : null;
             _gestao = await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None);
             _selecao = await GestaoSvc.UltimaSelecaoDaBaseAsync(CancellationToken.None);
             // Sem o caixa (principal: false): só influência, desconto e PR, que são públicos.

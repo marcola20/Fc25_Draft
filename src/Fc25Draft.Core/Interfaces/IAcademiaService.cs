@@ -38,7 +38,14 @@ public interface IAcademiaService
     Task<IReadOnlyList<AcademiaInfluenciaDto>> CalcularInfluenciaAsync(int temporada, CancellationToken ct);
 
     // ── Leilão da concessão (admin) ─────────────────────────────────────────────
-    Task AbrirLeilaoAsync(Guid academiaId, CancellationToken ct);
+    /// <summary>Abre o leilão; <paramref name="fechaEmUtc"/> nulo = sem relógio (o admin encerra na mão).</summary>
+    Task AbrirLeilaoAsync(Guid academiaId, DateTime? fechaEmUtc, CancellationToken ct);
+    /// <summary>Muda a hora de fechar de todos os leilões abertos. Devolve quantos.</summary>
+    Task<int> DefinirFechamentoAsync(DateTime fechaEmUtc, CancellationToken ct);
+    /// <summary>Encerra os leilões cujo relógio acabou (chamado de minuto em minuto). Devolve os resumos.</summary>
+    Task<IReadOnlyList<string>> EncerrarVencidosAsync(CancellationToken ct);
+    /// <summary>Leilões abertos para qualquer um ver (sem token): lances, quem está na frente e o relógio.</summary>
+    Task<IReadOnlyList<AcademiaLeilaoDoClubeDto>> LeiloesAbertosAsync(CancellationToken ct);
     Task CancelarLeilaoAsync(Guid leilaoId, CancellationToken ct);
     /// <summary>Apaga todos os lances (e convites de parceria) dos leilões abertos, que seguem abertos; avisa os clubes. Devolve quantos.</summary>
     Task<int> ApagarLancesAbertosAsync(CancellationToken ct);

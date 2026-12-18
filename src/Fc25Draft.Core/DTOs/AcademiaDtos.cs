@@ -113,7 +113,9 @@ public record AcademiaLeilaoDoClubeDto(
     IReadOnlyList<AcademiaLanceDto> ConvitesDeParceria,
     /// <summary>Leilão aberto: todos os lances, do maior para o menor (o primeiro é quem está na frente).</summary>
     IReadOnlyList<AcademiaLanceDto> Lances,
-    decimal LanceMinimo);
+    decimal LanceMinimo,
+    /// <summary>Quando fecha (UTC); nulo = sem relógio.</summary>
+    DateTime? FechaEm);
 
 public record AcademiaPainelDoClubeDto(
     Guid TeamId,

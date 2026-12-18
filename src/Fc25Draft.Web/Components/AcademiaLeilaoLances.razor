@@ -1,0 +1,50 @@
+@using Fc25Draft.Core.Utilities
+@* Leilão aberto da concessão: relógio + lista de lances (o primeiro está na frente). Igual para quem tem token ou não. *@
+
+@if (Leilao.FechaEm is DateTime fecha)
+{
+    var falta = fecha - DateTime.UtcNow;
+    <div class="small mb-2 @(falta <= AcademiasRegras.JanelaProrrogacao ? "text-danger fw-semibold" : "text-muted")">
+        <Icone Nome="clock" Tamanho="12" />
+        Fecha às @Brasilia(fecha).ToString("HH\\:mm") de @Brasilia(fecha).ToString("dd/MM") ·
+        @(falta > TimeSpan.Zero ? $"faltam {Falta(falta)}" : "encerrando…")
+    </div>
+}
+
+@if (Leilao.Lances.Count > 0)
+{
+    <table class="table table-sm small align-middle mb-2">
+        <thead><tr><th></th><th>Clube</th><th class="text-end">Lance</th><th class="text-center">Influência</th><th></th></tr></thead>
+        <tbody>
+            @for (var i = 0; i < Leilao.Lances.Count; i++)
+            {
+                var x = Leilao.Lances[i];
+                var daMinhaDupla = MeuTime is Guid eu && (x.AdministradorId == eu || x.ParceiroId == eu);
+                <tr class="@(i == 0 ? "table-success fw-semibold" : "") @(daMinhaDupla ? "border-start border-3 border-primary" : "")">
+                    <td class="text-muted">@(i == 0 ? "na frente" : $"{i + 1}º")</td>
+                    <td>@x.Administrador@(x.Parceiro is null ? "" : $" + {x.Parceiro}")</td>
+                    <td class="text-end">@Dinheiro.Curto(x.Valor)</td>
+                    <td class="text-center">@x.Influencia</td>
+                    <td class="text-muted">@(x.Parceiro is not null && !x.ParceiroConfirmou ? "parceiro ainda não confirmou" : "")</td>
+                </tr>
+            }
+        </tbody>
+    </table>
+}
+else
+{
+    <p class="small text-muted mb-2">Nenhum lance ainda: o primeiro começa em @Dinheiro.Curto(Leilao.ValorBase).</p>
+}
+
+@code {
+    [Parameter, EditorRequired] public AcademiaLeilaoDoClubeDto Leilao { get; set; } = null!;
+
+    /// <summary>Clube de quem está vendo (destaca o lance da dupla dele); nulo para quem não entrou.</summary>
+    [Parameter] public Guid? MeuTime { get; set; }
+
+    private static DateTime Brasilia(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), HorarioDeBrasilia.Fuso);
+
+    private static string Falta(TimeSpan t) => t.TotalHours >= 1
+        ? $"{(int)t.TotalHours}h {t.Minutes:00}min"
+        : $"{t.Minutes:00}:{t.Seconds:00}";
+}

@@ -100,6 +100,12 @@
                 Leilão da concessão (sem prazo, até ser revendida): @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)}: base {Dinheiro.Curto(r.ValorBase)}, teto {Dinheiro.Curto(r.TetoLance)}, manutenção {Dinheiro.Curto(r.Manutencao)}/temporada")).
                 Leilão aberto: todos veem os lances e o novo supera o maior em pelo menos R$ 0,5 mi; no teto dá para igualar (desempate: maior influência → rodada final → sorteio).
                 <button class="btn btn-sm btn-outline-danger ms-2" @onclick="ApagarLancesAsync" disabled="@_ocupado">Apagar todos os lances</button>
+                <div class="d-flex align-items-center gap-2 flex-wrap mt-2">
+                    <span>Relógio (horário de Brasília): os leilões fecham sozinhos em</span>
+                    <input type="datetime-local" class="form-control form-control-sm" style="max-width: 15rem" @bind="_fechaEm" />
+                    <button class="btn btn-sm btn-outline-primary" @onclick="DefinirFechamentoAsync" disabled="@_ocupado">Aplicar aos leilões abertos</button>
+                    <span>Leilão aberto depois usa esta hora. Quem passa à frente nos últimos 15 min empurra o fechamento em 15 min.</span>
+                </div>
             </div>
         </div>
 
@@ -742,8 +748,26 @@
         if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Abrir o leilão da concessão da academia {a.Nome} ({AcademiasRegras.Nome(a.Categoria)})?")) return;
         await Rodar(async () =>
         {
-            await AcademiaSvc.AbrirLeilaoAsync(a.AcademiaId, CancellationToken.None);
-            _ok = $"Leilão da academia {a.Nome} aberto. Os clubes dão lance em /academias.";
+            await AcademiaSvc.AbrirLeilaoAsync(a.AcademiaId, FechaEmUtc(), CancellationToken.None);
+            _ok = $"Leilão da academia {a.Nome} aberto até {_fechaEm:dd/MM HH\\:mm}. Os clubes dão lance em /academias.";
+        });
+    }
+
+    // Hora de fechar escolhida no admin (Brasília); padrão: amanhã às 16:00.
+    private DateTime? _fechaEm = HorarioDeBrasilia.Agora(TimeProvider.System).Date.AddDays(1).AddHours(16);
+
+    private DateTime? FechaEmUtc() => _fechaEm is DateTime local
+        ? TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), HorarioDeBrasilia.Fuso)
+        : null;
+
+    private async Task DefinirFechamentoAsync()
+    {
+        if (FechaEmUtc() is not DateTime utc) { _erro = "Escolha a hora de fechar."; return; }
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Todos os leilões abertos passam a fechar em {_fechaEm:dd/MM} às {_fechaEm:HH\\:mm}?")) return;
+        await Rodar(async () =>
+        {
+            var n = await AcademiaSvc.DefinirFechamentoAsync(utc, CancellationToken.None);
+            _ok = $"{n} leilão(ões) fecham em {_fechaEm:dd/MM} às {_fechaEm:HH\\:mm}.";
         });
     }
 

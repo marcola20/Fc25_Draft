@@ -30,6 +30,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddSingleton<DraftAvisoTempoEsgotado>();
             services.AddHostedService<DraftRelogioService>();
             services.AddHostedService<PropostasExpiradasService>();
+            services.AddHostedService<AcademiaLeiloesRelogioService>();
             services.AddHostedService<NotificacoesService>();
             services.AddHostedService<PacotesDoAlbumService>();
             services.AddScoped<DraftAdminService>();

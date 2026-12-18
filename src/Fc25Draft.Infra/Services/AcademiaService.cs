@@ -387,7 +387,7 @@ public class AcademiaService : IAcademiaService
 
     // ── Leilão da concessão (admin) ─────────────────────────────────────────────
 
-    public Task AbrirLeilaoAsync(Guid academiaId, CancellationToken ct) =>
+    public Task AbrirLeilaoAsync(Guid academiaId, DateTime? fechaEmUtc, CancellationToken ct) =>
         EmTransacaoAsync(async () =>
         {
             var temporada = await TemporadaObrigatoriaAsync(ct);
@@ -400,9 +400,39 @@ public class AcademiaService : IAcademiaService
             _db.AcademiaLeiloes.Add(new AcademiaLeilao
             {
                 LeilaoId = Guid.NewGuid(), AcademiaId = academiaId, Temporada = temporada,
-                Status = StatusLeilaoAcademia.Aberto, AbertoEm = AgoraUtc
+                Status = StatusLeilaoAcademia.Aberto, AbertoEm = AgoraUtc,
+                FechaEm = fechaEmUtc is DateTime f && f > AgoraUtc ? f : fechaEmUtc is null ? null
+                    : throw new InvalidOperationException("A hora de fechar já passou.")
             });
         }, ct);
+
+    public Task<int> DefinirFechamentoAsync(DateTime fechaEmUtc, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            if (fechaEmUtc <= AgoraUtc) throw new InvalidOperationException("A hora de fechar já passou.");
+            var abertos = await _db.AcademiaLeiloes.Where(l => l.Status == StatusLeilaoAcademia.Aberto).ToListAsync(ct);
+            foreach (var l in abertos) l.FechaEm = fechaEmUtc;
+            return abertos.Count;
+        }, ct);
+
+    public async Task<IReadOnlyList<string>> EncerrarVencidosAsync(CancellationToken ct)
+    {
+        var agora = AgoraUtc;
+        var vencidos = await _db.AcademiaLeiloes.AsNoTracking()
+            .Where(l => l.Status == StatusLeilaoAcademia.Aberto && l.FechaEm != null && l.FechaEm <= agora)
+            .Select(l => new { l.LeilaoId, l.Academia.Nome }).ToListAsync(ct);
+        var resumos = new List<string>();
+        foreach (var v in vencidos)
+        {
+            // Empate exato (mesmo valor e influência) não sai mais com o leilão aberto; se sobrar algum antigo, sorteia.
+            try { resumos.Add($"{v.Nome}: " + await EncerrarLeilaoAsync(v.LeilaoId, sortearEmpate: true, ct)); }
+            catch (Exception ex) when (ex is InvalidOperationException or KeyNotFoundException) { resumos.Add($"{v.Nome}: {ex.Message}"); }
+        }
+        return resumos;
+    }
+
+    /// <summary>O relógio do leilão já acabou (falta só o encerramento automático rodar).</summary>
+    private bool RelogioAcabou(AcademiaLeilao l) => l.FechaEm is DateTime f && f <= AgoraUtc;
 
     public async Task CancelarLeilaoAsync(Guid leilaoId, CancellationToken ct)
     {
@@ -600,10 +630,20 @@ public class AcademiaService : IAcademiaService
         var time = await _db.Teams.AsNoTracking().Where(x => x.TeamId == eu).Select(x => new { x.TeamName, x.Budget, x.BudgetBlocked }).FirstAsync(ct);
         var influencia = await _db.AcademiaInfluencias.AsNoTracking()
             .Where(i => i.Temporada == t && i.TeamId == eu).Select(i => (int?)i.Influencia).FirstOrDefaultAsync(ct);
+        var clubes = (await ClubesAsync(ct)).Where(c => c.TeamId != eu).Select(c => (c.TeamId, c.Nome)).ToList();
+        return new AcademiaPainelDoClubeDto(eu, time.TeamName, t, influencia, influencia is int i ? AcademiasRegras.Desconto(i) : null,
+            time.Budget - time.BudgetBlocked, await LeiloesAsync(eu, ct), clubes);
+    }
+
+    public Task<IReadOnlyList<AcademiaLeilaoDoClubeDto>> LeiloesAbertosAsync(CancellationToken ct) => LeiloesAsync(null, ct);
+
+    /// <summary>Leilões abertos com todos os lances e o relógio; com <paramref name="eu"/>, também o meu lance e meus convites.</summary>
+    private async Task<IReadOnlyList<AcademiaLeilaoDoClubeDto>> LeiloesAsync(Guid? eu, CancellationToken ct)
+    {
         var leiloes = await _db.AcademiaLeiloes.AsNoTracking()
             .Where(l => l.Status == StatusLeilaoAcademia.Aberto)
             .OrderByDescending(l => l.Academia.Categoria).ThenBy(l => l.Academia.Nome)
-            .Select(l => new { l.LeilaoId, l.AcademiaId, l.Academia.Nome, l.Academia.Categoria, l.Temporada })
+            .Select(l => new { l.LeilaoId, l.AcademiaId, l.Academia.Nome, l.Academia.Categoria, l.Temporada, l.FechaEm })
             .ToListAsync(ct);
         var ids = leiloes.Select(l => l.LeilaoId).ToList();
         var meus = await LancesDtoAsync(q => q.Where(l => ids.Contains(l.LeilaoId) && (l.AdministradorId == eu || l.ParceiroId == eu)), ct);
@@ -612,10 +652,7 @@ public class AcademiaService : IAcademiaService
         // Leilão aberto: todo mundo vê todos os lances.
         var todos = await LancesDtoAsync(q => q.Where(l => ids.Contains(l.LeilaoId)), ct);
 
-        var clubes = (await ClubesAsync(ct)).Where(c => c.TeamId != eu).Select(c => (c.TeamId, c.Nome)).ToList();
-        return new AcademiaPainelDoClubeDto(eu, time.TeamName, t, influencia, influencia is int i ? AcademiasRegras.Desconto(i) : null,
-            time.Budget - time.BudgetBlocked,
-            leiloes.Select(l =>
+        return leiloes.Select(l =>
             {
                 var r = AcademiasRegras.Da(l.Categoria);
                 var doLeilao = meus.Where(x => leilaoDoLance[x.LanceId] == l.LeilaoId).ToList();
@@ -623,9 +660,8 @@ public class AcademiaService : IAcademiaService
                 var maiorDosOutros = lances.Where(x => x.AdministradorId != eu).Select(x => (decimal?)x.Valor).FirstOrDefault();
                 return new AcademiaLeilaoDoClubeDto(l.LeilaoId, l.AcademiaId, l.Nome, l.Categoria, l.Temporada, r.ValorBase, r.TetoLance, r.Manutencao,
                     doLeilao.FirstOrDefault(x => x.AdministradorId == eu), doLeilao.Where(x => x.ParceiroId == eu).ToList(),
-                    lances, AcademiasRegras.LanceMinimo(r.ValorBase, r.TetoLance, maiorDosOutros));
-            }).ToList(),
-            clubes);
+                    lances, AcademiasRegras.LanceMinimo(r.ValorBase, r.TetoLance, maiorDosOutros), l.FechaEm);
+            }).ToList();
     }
 
     /// <summary>Quem está na frente: maior lance; empate (só no teto) → maior influência → quem chegou primeiro.</summary>
@@ -639,6 +675,7 @@ public class AcademiaService : IAcademiaService
             var leilao = await _db.AcademiaLeiloes.Include(l => l.Academia)
                 .FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.Status == StatusLeilaoAcademia.Aberto, ct)
                 ?? throw new InvalidOperationException("Este leilão não está aberto.");
+            if (RelogioAcabou(leilao)) throw new InvalidOperationException("O tempo deste leilão acabou.");
             var regras = AcademiasRegras.Da(leilao.Academia.Categoria);
             valor = decimal.Round(valor, 0, MidpointRounding.AwayFromZero);
             if (valor < regras.ValorBase || valor > regras.TetoLance)
@@ -658,15 +695,22 @@ public class AcademiaService : IAcademiaService
 
             var lance = await _db.AcademiaLances.FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.AdministradorId == eu, ct);
 
-            // Leilão aberto: o lance novo supera o maior dos outros (no teto, iguala e a influência desempata).
-            // Mexer só no parceiro ou na divisão, sem mudar o valor, não precisa superar ninguém.
+            // Leilão aberto: para mexer no lance, passa à frente de quem lidera — o mesmo valor com influência maior,
+            // ou pelo menos 0,5 mi a mais. Mudar só o parceiro ou a divisão, sem mexer no valor nem na influência, pode sempre.
             var outros = await _db.AcademiaLances.Where(l => l.LeilaoId == leilaoId && l.AdministradorId != eu).ToListAsync(ct);
             var lider = outros.OrderByDescending(l => l.Valor).ThenByDescending(l => l.Influencia).ThenBy(l => l.AtualizadoEm).FirstOrDefault();
-            if (lider is not null && valor != lance?.Valor)
+            // Mesma ordem da lista: valor, depois influência, depois quem chegou primeiro.
+            var euLiderava = lance is not null && (lider is null
+                || lance.Valor > lider.Valor
+                || (lance.Valor == lider.Valor && (lance.Influencia > lider.Influencia
+                    || (lance.Influencia == lider.Influencia && lance.AtualizadoEm <= lider.AtualizadoEm))));
+            var soDivisao = lance is not null && valor == lance.Valor && influencia == lance.Influencia;
+            if (lider is not null && !soDivisao && !AcademiasRegras.PassaAFrente(valor, influencia, lider.Valor, lider.Influencia, regras.TetoLance))
             {
                 var minimo = AcademiasRegras.LanceMinimo(regras.ValorBase, regras.TetoLance, lider.Valor);
-                if (valor < minimo)
-                    throw new InvalidOperationException($"O maior lance é {Mi(lider.Valor)}: o seu tem que ser de pelo menos {Mi(minimo)}.");
+                throw new InvalidOperationException(minimo > lider.Valor
+                    ? $"Quem está na frente tem {Mi(lider.Valor)} e influência {lider.Influencia}: dê pelo menos {Mi(minimo)}, ou os mesmos {Mi(lider.Valor)} se a sua influência for maior (a sua é {influencia})."
+                    : $"O lance está no teto ({Mi(lider.Valor)}) com influência {lider.Influencia}: só passa à frente quem iguala com influência maior (a sua é {influencia}).");
             }
 
             var agora = AgoraUtc;
@@ -688,13 +732,20 @@ public class AcademiaService : IAcademiaService
             if (problema is not null && !problema.StartsWith("o parceiro"))
                 throw new InvalidOperationException($"Lance não aceito: {problema}.");
 
+            // Passou à frente agora: nos últimos 15 minutos, o fechamento anda 15 minutos (igual ao leilão de jogador).
+            var passouAgora = !euLiderava && (lider is null || AcademiasRegras.PassaAFrente(valor, influencia, lider.Valor, lider.Influencia, regras.TetoLance));
+            if (passouAgora && leilao.FechaEm is DateTime fecha && fecha - agora <= AcademiasRegras.JanelaProrrogacao)
+                leilao.FechaEm = fecha + AcademiasRegras.ProrrogacaoLeilao;
+
             // Quem estava na frente e ficou para trás recebe aviso.
-            if (lider is not null && valor > lider.Valor)
+            if (lider is not null && passouAgora)
             {
                 var meuNomeAviso = await _db.Teams.Where(x => x.TeamId == eu).Select(x => x.TeamName).FirstAsync(ct);
                 foreach (var teamId in new[] { lider.AdministradorId, lider.ParceiroId ?? Guid.Empty }.Where(x => x != Guid.Empty && x != eu && x != parceiroId))
                     AvisosDoTime.Criar(_db, teamId, AvisosDoTime.Academia,
-                        $"Seu lance de {Mi(lider.Valor)} pela academia {leilao.Academia.Nome} foi superado: o {meuNomeAviso} deu {Mi(valor)}.",
+                        $"Seu lance de {Mi(lider.Valor)} pela academia {leilao.Academia.Nome} foi superado: o {meuNomeAviso} deu {Mi(valor)}"
+                        + (valor == lider.Valor ? $" com influência {influencia}." : ".")
+                        + (leilao.FechaEm is DateTime f2 ? $" Fecha às {TimeZoneInfo.ConvertTimeFromUtc(f2, HorarioDeBrasilia.Fuso):HH\\:mm} de {TimeZoneInfo.ConvertTimeFromUtc(f2, HorarioDeBrasilia.Fuso):dd/MM}." : ""),
                         "/academias", agora);
             }
 
@@ -711,8 +762,9 @@ public class AcademiaService : IAcademiaService
         EmTransacaoAsync(async () =>
         {
             var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
-            if (!await _db.AcademiaLeiloes.AnyAsync(l => l.LeilaoId == leilaoId && l.Status == StatusLeilaoAcademia.Aberto, ct))
-                throw new InvalidOperationException("Este leilão não está aberto.");
+            var aberto = await _db.AcademiaLeiloes.FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.Status == StatusLeilaoAcademia.Aberto, ct)
+                ?? throw new InvalidOperationException("Este leilão não está aberto.");
+            if (RelogioAcabou(aberto)) throw new InvalidOperationException("O tempo deste leilão acabou.");
             var lance = await _db.AcademiaLances.FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.AdministradorId == eu, ct)
                 ?? throw new InvalidOperationException("Você não tem lance neste leilão.");
             // Leilão aberto: quem está na frente não retira (senão o lance de cima some e quem superou fica no escuro).
@@ -730,7 +782,7 @@ public class AcademiaService : IAcademiaService
             var lance = await _db.AcademiaLances.Include(l => l.Leilao).ThenInclude(l => l.Academia)
                 .FirstOrDefaultAsync(l => l.LanceId == lanceId && l.ParceiroId == eu, ct)
                 ?? throw new KeyNotFoundException("Convite não encontrado.");
-            if (lance.Leilao.Status != StatusLeilaoAcademia.Aberto)
+            if (lance.Leilao.Status != StatusLeilaoAcademia.Aberto || RelogioAcabou(lance.Leilao))
                 throw new InvalidOperationException("Este leilão não está mais aberto.");
             var meuNome = await _db.Teams.Where(x => x.TeamId == eu).Select(x => x.TeamName).FirstAsync(ct);
             var agora = AgoraUtc;
