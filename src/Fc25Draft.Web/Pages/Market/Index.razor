@@ -27,6 +27,7 @@
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
 @inject AdminAuthService AdminAuth
+@inject IAcademiaService AcademiaSvc
 @implements IAsyncDisposable
 
 <PageTitle>Mercado de Transferências</PageTitle>
@@ -109,6 +110,7 @@
                     <MarketItemCard @key="item.ItemId"
                                     Item="item"
                                     CurrentTeamId="_currentTeamId"
+                                    DonosDaAcademia="@_donosAcademia.GetValueOrDefault(item.PlayerId)"
                                     ServerTimeOffset="ServerTimeOffset"
                                     OnBidPlaced="@(EventCallback.Factory.Create<CoreItemVm>(this, HandleBidPlacedAsync))"
                                     OnBought="@(EventCallback.Factory.Create<CoreItemVm>(this, HandleBoughtAsync))"
@@ -536,6 +538,7 @@ else
             var total = result?.Total ?? 0;
             PageData = new PagedResult<CoreItemVm>(items, total, Query.Page, Query.PageSize);
             ComputeServerOffsetFromClient();
+            await CarregarDonosDaAcademiaAsync(items, ct);
 
             // Se não tinha ciclo na URL, descobre pelo primeiro item e entra no grupo SignalR
             if (ActiveCycleId == Guid.Empty)
@@ -570,6 +573,16 @@ else
             _isLoading = false;
             StateHasChangedSafe();
         }
+    }
+
+    // Atletas de academia: quem administra a academia pode igualar o maior lance (prioridade). Falhar aqui não derruba o mercado.
+    private IReadOnlyDictionary<int, IReadOnlyList<Guid>> _donosAcademia = new Dictionary<int, IReadOnlyList<Guid>>();
+
+    private async Task CarregarDonosDaAcademiaAsync(IReadOnlyCollection<CoreItemVm> items, CancellationToken ct)
+    {
+        try { _donosAcademia = await AcademiaSvc.DonosDosAtletasAsync(items.Select(i => i.PlayerId).Distinct().ToList(), ct); }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex) { Logger.LogWarning(ex, "Falha ao carregar os donos das academias no mercado"); }
     }
 
     private async Task GoToPageAsync(int page)

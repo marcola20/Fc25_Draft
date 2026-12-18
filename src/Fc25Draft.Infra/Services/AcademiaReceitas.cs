@@ -61,6 +61,22 @@ public static class AcademiaReceitas
         }
     }
 
+    /// <summary>
+    /// Clubes que administram a academia em que o atleta está agora (sem complemento, sem egresso, concessão ativa);
+    /// vazio se não está em academia. Esses clubes têm prioridade no leilão dele: podem igualar o maior lance.
+    /// </summary>
+    public static async Task<IReadOnlyList<Guid>> DonosDaAcademiaDoAtletaAsync(DraftDbContext db, int playerId, CancellationToken ct)
+    {
+        var academiaId = await db.AcademiaVinculos.Where(v => v.PlayerId == playerId && !v.Complemento && v.SaidaEm == null)
+            .Select(v => (Guid?)v.AcademiaId).FirstOrDefaultAsync(ct);
+        if (academiaId is not Guid id) return Array.Empty<Guid>();
+        if (await db.AcademiaEgressos.AnyAsync(e => e.PlayerId == playerId, ct)) return Array.Empty<Guid>();
+        if (await TemporadaAsync(db, ct) is not int t) return Array.Empty<Guid>();
+        var c = await ConcessaoAtivaAsync(db, id, t, ct);
+        if (c is null) return Array.Empty<Guid>();
+        return c.ParceiroId is Guid p ? new[] { c.AdministradorId, p } : new[] { c.AdministradorId };
+    }
+
     private static async Task<int?> TemporadaAsync(DraftDbContext db, CancellationToken ct) =>
         (await ComissaoService.TemporadaAtualAsync(db, HorarioDeBrasilia.Agora(TimeProvider.System), ct)).Temporada;
 
@@ -129,6 +145,8 @@ public static class AcademiaReceitas
     /// Leilão de atleta de academia (leilão normal ou compra imediata): do valor pago, 50% vai ao caixa da academia atual e 50%
     /// aos clubes donos da academia em que ele estava (solo: tudo ao administrador; dupla: metade para cada).
     /// Sem concessão ativa, a parte dos clubes não é paga a ninguém (sai da economia, como antes).
+    /// Dono que compra o próprio atleta não recebe nada de volta: na dupla, a parte dos clubes vai toda ao outro;
+    /// sozinho, ela não é paga a ninguém.
     /// </summary>
     public static async Task SaidaPeloLeilaoAsync(DraftDbContext db, Player player, Guid compradorId, string compradorNome, decimal valorPago,
         DateTime agoraUtc, CancellationToken ct)
@@ -153,6 +171,8 @@ public static class AcademiaReceitas
             var donos = concessao.ParceiroId is Guid parceiroId
                 ? new List<(Guid, decimal)> { (concessao.AdministradorId, metade), (parceiroId, paraClubes - metade) }
                 : new List<(Guid, decimal)> { (concessao.AdministradorId, paraClubes) };
+            if (donos.Any(d => d.Item1 == compradorId))
+                donos = donos.Where(d => d.Item1 != compradorId).Select(d => (d.Item1, paraClubes)).ToList();
 
             foreach (var (teamId, parte) in donos.Where(d => d.Item2 > 0))
             {

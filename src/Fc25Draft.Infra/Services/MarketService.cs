@@ -176,8 +176,16 @@ public class MarketService : IMarketService
             if (item.CurrentLeaderTeamId == team.TeamId)
                 throw new MarketValidationException("Sua equipe já lidera este item.");
 
-            var requiredMinimum = MarketPricing.ComputeRequiredMinBid(
-                item.BasePrice, item.MinIncrement, item.CurrentLeaderAmount, item.BuyNowPrice);
+            // Prioridade da academia: os clubes que administram a academia do atleta podem igualar o maior lance de quem é de fora
+            // (entre os dois da dupla, não: quem vem depois supera, normal).
+            var donosDaAcademia = await AcademiaReceitas.DonosDaAcademiaDoAtletaAsync(_dbContext, item.PlayerId, ct2);
+            var igualaPelaAcademia = donosDaAcademia.Contains(team.TeamId)
+                && item.CurrentLeaderTeamId is Guid liderAtual && !donosDaAcademia.Contains(liderAtual)
+                && item.CurrentLeaderAmount is > 0m;
+
+            var requiredMinimum = igualaPelaAcademia
+                ? decimal.Round(item.CurrentLeaderAmount!.Value, 2, MidpointRounding.AwayFromZero)
+                : MarketPricing.ComputeRequiredMinBid(item.BasePrice, item.MinIncrement, item.CurrentLeaderAmount, item.BuyNowPrice);
 
             var culture = CultureInfo.GetCultureInfo("pt-BR");
             var normalizedAmount = decimal.Round(amount, 2, MidpointRounding.AwayFromZero);
@@ -245,8 +253,11 @@ public class MarketService : IMarketService
             {
                 var minimo = MarketPricing.ComputeRequiredMinBid(item.BasePrice, item.MinIncrement, normalizedAmount, item.BuyNowPrice);
                 var fecha = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(item.ExpiresAtUtc, DateTimeKind.Utc), HorarioDeBrasilia.Fuso);
+                var como = igualaPelaAcademia && normalizedAmount == previousAmount
+                    ? $"o {team.TeamName}, dono da academia dele, igualou {normalizedAmount.ToString("C0", culture)} e tem a prioridade"
+                    : $"o {team.TeamName} ofereceu {normalizedAmount.ToString("C0", culture)}";
                 AvisosDoTime.Criar(_dbContext, superado, AvisosDoTime.LanceSuperado,
-                    $"Seu lance por {item.Player.Name} foi superado: o {team.TeamName} ofereceu {normalizedAmount.ToString("C0", culture)}. " +
+                    $"Seu lance por {item.Player.Name} foi superado: {como}. " +
                     $"Para voltar à frente: {minimo.ToString("C0", culture)} (fecha às {fecha:HH\\:mm}).",
                     "/mercado", nowUtc);
             }

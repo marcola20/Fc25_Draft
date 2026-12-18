@@ -70,8 +70,8 @@
         </div>
         <dl class="leilao-numeros">
             <div>
-                <dt title="@MinIncrementTooltip">Lance mínimo</dt>
-                <dd>@FormatCurrency(Item.RequiredMinBid)</dd>
+                <dt title="@(PodeIgualar ? "Sua academia formou este atleta: você pode igualar o maior lance e fica com a prioridade." : MinIncrementTooltip)">@(PodeIgualar ? "Você iguala" : "Lance mínimo")</dt>
+                <dd>@FormatCurrency(MeuMinimo)</dd>
             </div>
             @if (CanBuyNow)
             {
@@ -113,9 +113,9 @@
                     <button type="button"
                             class="btn btn-outline-primary btn-sm"
                             disabled="@IsMinBidDisabled"
-                            title="@(LeaderTooltip ?? $"Dar lance mínimo de {FormatCurrency(Item.RequiredMinBid)}")"
+                            title="@(LeaderTooltip ?? (PodeIgualar ? $"Igualar {FormatCurrency(MeuMinimo)}: o atleta é da sua academia, a prioridade é sua" : $"Dar lance mínimo de {FormatCurrency(MeuMinimo)}"))"
                             @onclick="PlaceMinimumBidAsync">
-                        Lance mínimo · @FormatCurrency(Item.RequiredMinBid)
+                        @(PodeIgualar ? "Igualar (academia)" : "Lance mínimo") · @FormatCurrency(MeuMinimo)
                     </button>
                 }
 
@@ -209,6 +209,10 @@
     [Parameter]
     public Guid? CurrentTeamId { get; set; }
 
+    /// <summary>Clubes que administram a academia do atleta (vazio = não é de academia): têm prioridade para igualar.</summary>
+    [Parameter]
+    public IReadOnlyCollection<Guid>? DonosDaAcademia { get; set; }
+
     [Parameter]
     public TimeSpan ServerTimeOffset { get; set; }
 
@@ -260,7 +264,18 @@
 
     // Quando o mínimo já bate no "comprar agora", o servidor recusa o lance: aí só sobra a compra.
     private bool CanMinBid => Item.IsActive
-        && !(Item.BuyNowPrice.HasValue && Item.RequiredMinBid >= Item.BuyNowPrice.Value);
+        && !(Item.BuyNowPrice.HasValue && MeuMinimo >= Item.BuyNowPrice.Value);
+
+    /// <summary>
+    /// Prioridade da academia: quem administra a academia do atleta iguala o maior lance de quem é de fora
+    /// (o servidor confere de novo). Entre os dois da dupla, supera normal.
+    /// </summary>
+    private bool PodeIgualar => Item.IsActive
+        && CurrentTeamId is Guid eu && DonosDaAcademia is { Count: > 0 } donos && donos.Contains(eu)
+        && Item.CurrentLeaderTeamId is Guid lider && !donos.Contains(lider)
+        && Item.CurrentLeaderAmount is > 0m;
+
+    private decimal MeuMinimo => PodeIgualar ? Item.CurrentLeaderAmount!.Value : Item.RequiredMinBid;
 
     // Lance direto no mínimo que está na tela; o servidor confere tudo de novo
     // (versão do item, líder, mínimo, elenco, saldo) e recusa se algo mudou.
@@ -269,7 +284,7 @@
         if (IsMinBidDisabled || !CanMinBid)
             return;
 
-        await PlaceBidAsync(Item.RequiredMinBid);
+        await PlaceBidAsync(MeuMinimo);
     }
 
     private bool CanBuyNow => Item.IsActive && Item.BuyNowPrice.HasValue;
@@ -472,7 +487,7 @@
         else
         {
             _model.ParsedAmount = parsed;
-            var minimum = Item.RequiredMinBid;
+            var minimum = MeuMinimo;
             if (parsed < minimum)
             {
                 _validationMessageStore.Add(field, $"O lance deve ser de pelo menos {FormatCurrency(minimum)}.");
@@ -538,7 +553,7 @@
 
         _isEditing = false;
 
-        if (TryParseAmount(_model.AmountText, out var parsed) && parsed >= Item.RequiredMinBid)
+        if (TryParseAmount(_model.AmountText, out var parsed) && parsed >= MeuMinimo)
         {
             var formatted = FormatCurrency(parsed);
             if (!string.Equals(_model.AmountText, formatted, StringComparison.Ordinal))

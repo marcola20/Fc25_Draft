@@ -414,6 +414,20 @@ public class AcademiaService : IAcademiaService
         await _db.SaveChangesAsync(ct);
     }
 
+    public async Task<IReadOnlyDictionary<int, IReadOnlyList<Guid>>> DonosDosAtletasAsync(IReadOnlyCollection<int> playerIds, CancellationToken ct)
+    {
+        var resultado = new Dictionary<int, IReadOnlyList<Guid>>();
+        if (playerIds.Count == 0) return resultado;
+        // Só quem tem vínculo aberto com academia: o resto nem consulta.
+        var naAcademia = await _db.AcademiaVinculos.AsNoTracking()
+            .Where(v => playerIds.Contains(v.PlayerId) && !v.Complemento && v.SaidaEm == null)
+            .Select(v => v.PlayerId).Distinct().ToListAsync(ct);
+        foreach (var id in naAcademia)
+            if (await AcademiaReceitas.DonosDaAcademiaDoAtletaAsync(_db, id, ct) is { Count: > 0 } donos)
+                resultado[id] = donos;
+        return resultado;
+    }
+
     public Task<int> ApagarLancesAbertosAsync(CancellationToken ct) =>
         EmTransacaoAsync(async () =>
         {
