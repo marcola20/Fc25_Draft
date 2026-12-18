@@ -45,6 +45,6 @@ else
     private static DateTime Brasilia(DateTime utc) => TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), HorarioDeBrasilia.Fuso);
 
     private static string Falta(TimeSpan t) => t.TotalHours >= 1
-        ? $"{(int)t.TotalHours}h {t.Minutes:00}min"
+        ? $"{(int)t.TotalHours}h {t.Minutes:00}min {t.Seconds:00}s"
         : $"{t.Minutes:00}:{t.Seconds:00}";
 }

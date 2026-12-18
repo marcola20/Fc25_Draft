@@ -44,6 +44,7 @@ public class AcademiaService : IAcademiaService
                 var r = await acao();
                 await _db.SaveChangesAsync(ct);
                 await tx.CommitAsync(ct);
+                AcademiaLeiloesAoVivo.Avisar();
                 return r;
             }
             catch
@@ -442,6 +443,7 @@ public class AcademiaService : IAcademiaService
         l.EncerradoEm = AgoraUtc;
         l.Resultado = "Cancelado pela organização.";
         await _db.SaveChangesAsync(ct);
+        AcademiaLeiloesAoVivo.Avisar();
     }
 
     public async Task<IReadOnlyDictionary<int, IReadOnlyList<Guid>>> DonosDosAtletasAsync(IReadOnlyCollection<int> playerIds, CancellationToken ct)

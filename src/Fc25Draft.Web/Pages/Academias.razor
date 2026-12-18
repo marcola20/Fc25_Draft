@@ -524,31 +524,46 @@
     public void Dispose()
     {
         AdminAuth.AuthenticationChanged -= AoTrocarDeToken;
+        AcademiaLeiloesAoVivo.Mudou -= AoMudarLeiloes;
         _relogio?.Dispose();
     }
 
-    // Relógio dos leilões: redesenha a cada segundo e busca os lances de novo a cada 15 s (lances dos outros e prorrogação).
+    // Relógio dos leilões: redesenha a cada segundo. Lance de qualquer clube avisa (AcademiaLeiloesAoVivo) e a lista
+    // vem de novo no segundo seguinte; a cada minuto busca mesmo sem aviso, por garantia.
     private System.Threading.Timer? _relogio;
     private IReadOnlyList<AcademiaLeilaoDoClubeDto>? _leiloesAbertos;
     private int _tiques;
+    private volatile bool _recarregar;
+    private bool _recarregando;
+
+    [Inject] private IServiceProvider Servicos { get; set; } = null!;
+
+    private void AoMudarLeiloes() => _recarregar = true;
 
     protected override void OnAfterRender(bool firstRender)
     {
         if (!firstRender) return;
+        AcademiaLeiloesAoVivo.Mudou += AoMudarLeiloes;
         _relogio = new System.Threading.Timer(_ => _ = InvokeAsync(async () =>
         {
             var leiloes = _painel?.Leiloes ?? _leiloesAbertos;
-            if (leiloes is null || !leiloes.Any(l => l.FechaEm is not null)) return;
-            if (++_tiques % 15 == 0)
+            var temLeilao = leiloes is { Count: > 0 };
+            if ((_recarregar || (temLeilao && ++_tiques % 60 == 0)) && !_recarregando)
             {
+                _recarregar = false;
+                _recarregando = true;
                 try
                 {
-                    if (_painel is not null) _painel = await AcademiaSvc.PainelDoClubeAsync(await AdminAuth.GetTokenAsync(), CancellationToken.None);
-                    else _leiloesAbertos = await AcademiaSvc.LeiloesAbertosAsync(CancellationToken.None);
+                    // Instância própria (conexão própria): não disputa o banco com um clique em andamento nesta tela.
+                    var svc = Servicos.GetRequiredService<IAcademiaService>();
+                    if (_painel is not null) _painel = await svc.PainelDoClubeAsync(await AdminAuth.GetTokenAsync(), CancellationToken.None);
+                    else _leiloesAbertos = await svc.LeiloesAbertosAsync(CancellationToken.None);
                 }
-                catch { /* a próxima volta tenta de novo */ }
+                catch { _recarregar = true; /* a próxima volta tenta de novo */ }
+                finally { _recarregando = false; }
+                StateHasChanged();
             }
-            StateHasChanged();
+            else if (temLeilao) StateHasChanged();
         }), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
     }
 
