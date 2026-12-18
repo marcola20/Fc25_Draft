@@ -189,6 +189,15 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<int>("PercentualAdministrador")
                         .HasColumnType("integer");
 
+                    b.Property<int?>("PercentualProposto")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("PropostoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("PropostoPorId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid?>("RevendaDeId")
                         .HasColumnType("uuid");
 

@@ -51,8 +51,16 @@ public class AcademiaConcessao
     public Guid AdministradorId { get; set; }
     public Guid? ParceiroId { get; set; }
 
-    /// <summary>Parte do administrador (1–100). Sem parceiro é sempre 100.</summary>
+    /// <summary>
+    /// Parte do administrador (0–100) nos custos e receitas da academia depois do leilão. Sem parceiro é sempre 100;
+    /// com parceiro começa em 50 e os donos mudam na Minha Academia (o lance tem a divisão própria, só do pagamento).
+    /// </summary>
     public int PercentualAdministrador { get; set; } = 100;
+
+    /// <summary>Divisão nova proposta por um dos donos, esperando o outro aceitar (ele passaria a pagar mais).</summary>
+    public int? PercentualProposto { get; set; }
+    public Guid? PropostoPorId { get; set; }
+    public DateTime? PropostoEm { get; set; }
 
     public int TemporadaInicio { get; set; }
     public int TemporadaFim { get; set; }

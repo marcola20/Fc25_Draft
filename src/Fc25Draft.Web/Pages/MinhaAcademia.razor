@@ -86,6 +86,54 @@
             </div>
         </div>
 
+        @if (ac.Concessao is { Parceiro: not null } dupla)
+        {
+            var meuId = _gestao?.TeamId;
+            var podeMudar = (ac.SouDono && meuId is not null) || AdminAuth.IsAdmin;
+            <div class="card mb-3">
+                <div class="card-body py-2 small">
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <strong>Divisão dos custos:</strong>
+                        <span>@dupla.Administrador @dupla.PercentualAdministrador% · @dupla.Parceiro @(100 - dupla.PercentualAdministrador)%</span>
+                        @if (podeMudar)
+                        {
+                            <div class="ms-auto d-flex align-items-center gap-2">
+                                <span class="text-muted">@dupla.Administrador</span>
+                                <input type="number" min="0" max="100" step="5" class="form-control form-control-sm" style="width:5rem" @bind="_novaDivisao" />
+                                <span class="text-muted">% · @dupla.Parceiro @(100 - Math.Clamp(_novaDivisao, 0, 100))%</span>
+                                <button class="btn btn-sm btn-outline-primary" disabled="@_ocupado"
+                                        @onclick="() => MudarDivisaoAsync(ac.AcademiaId, meuId is null)">Mudar</button>
+                            </div>
+                        }
+                    </div>
+                    <div class="text-muted">
+                        Custos (departamentos, manutenção, dívidas) saem primeiro do caixa da academia. O que faltar, cada sócio paga a sua parte;
+                        se um não tiver, o outro cobre o que faltar (se tiver).
+                    </div>
+                    @if (dupla.PercentualProposto is int prop)
+                    {
+                        var textoProp = $"{dupla.Administrador} {prop}% · {dupla.Parceiro} {100 - prop}%";
+                        <div class="alert alert-warning py-2 mt-2 mb-0 d-flex flex-wrap align-items-center gap-2">
+                            @if (dupla.PropostoPorId == meuId)
+                            {
+                                <span>Você propôs <strong>@textoProp</strong>. Falta o outro sócio aceitar.</span>
+                            }
+                            else if (ac.SouDono && meuId is not null)
+                            {
+                                <span>O outro sócio propôs <strong>@textoProp</strong>.</span>
+                                <button class="btn btn-sm btn-success" disabled="@_ocupado" @onclick="() => ResponderDivisaoAsync(ac.AcademiaId, true)">Aceitar</button>
+                                <button class="btn btn-sm btn-outline-danger" disabled="@_ocupado" @onclick="() => ResponderDivisaoAsync(ac.AcademiaId, false)">Recusar</button>
+                            }
+                            else
+                            {
+                                <span>Proposta em aberto: <strong>@textoProp</strong>.</span>
+                            }
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
         <ul class="nav nav-tabs mb-3">
             @foreach (var (aba, nome) in Abas)
             {
@@ -179,7 +227,7 @@
                                 <div class="text-muted mb-1">
                                     CT, Técnico, Físico e Análise dão PD aos atletas na virada (Nível II: só quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas da Liga de Base; Nível III: todos).
                                     O Scout dá relatórios de potencial.
-                                    Pagos com o caixa da academia; o que faltar sai dos donos pela contribuição.
+                                    Pagos com o caixa da academia; o que faltar sai dos donos pela divisão da dupla (um cobre o que o outro não tiver).
                                 </div>
                                 @if (deps.Bloqueio is not null) { <div class="text-danger mb-1">@deps.Bloqueio</div> }
                                 <ul class="list-unstyled mb-1">
@@ -227,7 +275,7 @@
                                 </div>
                             }
                             <div class="text-muted">Enquanto houver dívida a academia não compra departamentos. Duas temporadas seguidas sem pagar podem tirar a concessão (Art. 21).
-                                A quitação usa o caixa da academia primeiro; o resto sai dos clubes pela contribuição. Dívida de uma concessão que já acabou sai só dos clubes dela.</div>
+                                A quitação usa o caixa da academia primeiro; o resto sai dos donos pela divisão da dupla (um cobre o que o outro não tiver). Dívida de uma concessão que já acabou sai só dos clubes dela.</div>
                         </div>
                     }
 
@@ -529,6 +577,7 @@
             _deps = _m is null ? null
                 : await DevSvc.DepartamentosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None);
             _gestao = _m?.Detalhe.Resumo.SouDono == true ? await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None) : null;
+            _novaDivisao = _m?.Detalhe.Resumo.Concessao?.PercentualAdministrador ?? 50;
             _carregada = AcademiaId;
         }
         catch (Exception ex) { _erro = ex.Message; }
@@ -610,6 +659,15 @@
                 $"Quitar {Dinheiro.Curto(total)} de manutenção da academia {academia}? Sai do caixa da academia primeiro (dívida de concessão que já acabou, só dos clubes dela); o resto, do caixa dos clubes.")) return;
         await Rodar(async () => _ok = await GestaoSvc.QuitarDividaAsync(academiaId, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None));
     }
+
+    private int _novaDivisao = 50;
+
+    private async Task MudarDivisaoAsync(Guid academiaId, bool comoAdmin) =>
+        await Rodar(async () => _ok = await GestaoSvc.MudarDivisaoAsync(academiaId, await AdminAuth.GetTokenAsync(), comoAdmin,
+            Math.Clamp(_novaDivisao, 0, 100), CancellationToken.None));
+
+    private async Task ResponderDivisaoAsync(Guid academiaId, bool aceita) =>
+        await Rodar(async () => _ok = await GestaoSvc.ResponderDivisaoAsync(academiaId, await AdminAuth.GetTokenAsync(), aceita, CancellationToken.None));
 
     private async Task Rodar(Func<Task> acao)
     {

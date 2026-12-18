@@ -74,7 +74,7 @@ public class AcademiaService : IAcademiaService
         _db.AcademiaConcessoes.AsNoTracking().Where(filtro).Select(c => new ConcessaoLinha(c.AcademiaId, new AcademiaConcessaoDto(
             c.ConcessaoId, c.AdministradorId, c.Administrador.TeamName, c.ParceiroId, c.Parceiro != null ? c.Parceiro.TeamName : null,
             c.PercentualAdministrador, c.TemporadaInicio, c.TemporadaFim, c.ValorLance, c.ValorPago, c.DescontoPercentual,
-            c.EncerradaEm, c.MotivoEncerramento)));
+            c.EncerradaEm, c.MotivoEncerramento, c.PercentualProposto, c.PropostoPorId)));
 
     /// <summary>Temporadas seguidas com manutenção em aberto da concessão ATUAL de cada academia (dívida antiga fica com quem devia).</summary>
     private async Task<Dictionary<Guid, int>> TemporadasInadimplentesAsync(Dictionary<Guid, AcademiaConcessaoDto> concessoes, CancellationToken ct)
@@ -633,7 +633,8 @@ public class AcademiaService : IAcademiaService
             var concessao = new AcademiaConcessao
             {
                 ConcessaoId = Guid.NewGuid(), AcademiaId = academia.AcademiaId, AdministradorId = vencedor.AdministradorId,
-                ParceiroId = vencedor.ParceiroId, PercentualAdministrador = vencedor.ParceiroId is null ? 100 : vencedor.PercentualAdministrador,
+                ParceiroId = vencedor.ParceiroId,
+                PercentualAdministrador = vencedor.ParceiroId is null ? 100 : AcademiasRegras.PercentualInicialDaDupla,
                 TemporadaInicio = leilao.Temporada, TemporadaFim = AcademiasRegras.ConcessaoSemFim,
                 ValorLance = vencedor.Valor, ValorPago = preco, DescontoPercentual = desconto, LeilaoId = leilao.LeilaoId, CriadaEm = agora
             };
@@ -893,23 +894,27 @@ public class AcademiaService : IAcademiaService
     private async Task<(decimal Pago, decimal NaoPago)> CobrarDosClubesAsync(AcademiaConcessao c, decimal falta, string texto, bool simular,
         Dictionary<Guid, decimal>? comprometido, CancellationToken ct)
     {
-        var (doAdmin, doParceiro) = AcademiasRegras.Dividir(falta, c.PercentualAdministrador, c.ParceiroId is not null);
-        decimal pago = 0, naoPago = 0;
-        foreach (var (teamId, parte) in new[] { (c.AdministradorId, doAdmin), (c.ParceiroId ?? Guid.Empty, doParceiro) })
+        // Na prévia o caixa não muda: desconta o que o clube já comprometeu nas academias anteriores da lista.
+        async Task<(Team? Time, decimal Disponivel)> DisponivelAsync(Guid? teamId)
         {
-            if (teamId == Guid.Empty || parte <= 0) continue;
-            var time = await _db.Teams.FirstAsync(t => t.TeamId == teamId, ct);
-            // Na prévia o caixa não muda: desconta o que o clube já comprometeu nas academias anteriores da lista.
-            var jaComprometido = simular ? comprometido?.GetValueOrDefault(teamId) ?? 0m : 0m;
-            var paga = Math.Min(parte, Math.Max(0m, time.Budget - time.BudgetBlocked - jaComprometido));
-            pago += paga;
-            naoPago += parte - paga;
-            if (simular && comprometido is not null) comprometido[teamId] = jaComprometido + paga;
-            if (simular || paga <= 0) continue;
-            time.Budget = decimal.Round(time.Budget - paga, 2, MidpointRounding.AwayFromZero);
-            ExtratoCaixa.Lancar(_db, teamId, -paga, ExtratoCaixa.AcademiaManutencao, texto, AgoraUtc);
+            if (teamId is not Guid id) return (null, 0m);
+            var time = await _db.Teams.FirstAsync(t => t.TeamId == id, ct);
+            var jaComprometido = simular ? comprometido?.GetValueOrDefault(id) ?? 0m : 0m;
+            return (time, Math.Max(0m, time.Budget - time.BudgetBlocked - jaComprometido));
         }
-        return (pago, naoPago);
+        var (adm, dispAdm) = await DisponivelAsync(c.AdministradorId);
+        var (par, dispPar) = await DisponivelAsync(c.ParceiroId);
+        // Cada um paga a sua parte; o que um não tiver, o outro cobre (se tiver). O resto vira dívida.
+        var (doAdmin, doParceiro, naoPago) = AcademiasRegras.DividirComAjuda(falta, c.PercentualAdministrador, c.ParceiroId is not null, dispAdm, dispPar);
+        foreach (var (time, paga) in new[] { (adm, doAdmin), (par, doParceiro) })
+        {
+            if (time is null || paga <= 0) continue;
+            if (simular && comprometido is not null) comprometido[time.TeamId] = comprometido.GetValueOrDefault(time.TeamId) + paga;
+            if (simular) continue;
+            time.Budget = decimal.Round(time.Budget - paga, 2, MidpointRounding.AwayFromZero);
+            ExtratoCaixa.Lancar(_db, time.TeamId, -paga, ExtratoCaixa.AcademiaManutencao, texto, AgoraUtc);
+        }
+        return (doAdmin + doParceiro, naoPago);
     }
 
     private async Task<AcademiaCobrancaPreviaDto> ManutencaoDaAcademiaAsync(Academia a, AcademiaConcessao c, int temporada, bool simular,

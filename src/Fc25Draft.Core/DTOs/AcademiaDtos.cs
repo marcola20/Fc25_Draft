@@ -15,7 +15,9 @@ public record AcademiaConcessaoDto(
     decimal ValorPago,
     decimal DescontoPercentual,
     DateTime? EncerradaEm,
-    string? MotivoEncerramento);
+    string? MotivoEncerramento,
+    int? PercentualProposto = null,
+    Guid? PropostoPorId = null);
 
 public record AcademiaLeilaoResumoDto(Guid LeilaoId, int Temporada, StatusLeilaoAcademia Status, DateTime AbertoEm, int Lances, string? Resultado);
 

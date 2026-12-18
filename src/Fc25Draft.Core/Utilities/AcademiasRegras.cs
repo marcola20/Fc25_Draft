@@ -128,6 +128,28 @@ public static class AcademiasRegras
         return (valor - parceiro, parceiro);
     }
 
+    /// <summary>Divisão dos custos de uma concessão nova com parceiro (pedido de 18/12/2026): metade para cada.</summary>
+    public const int PercentualInicialDaDupla = 50;
+
+    /// <summary>
+    /// O que o caixa da academia não cobre, dividido entre os donos pela divisão da dupla; quem não tem a parte dele
+    /// disponível, o outro sócio cobre o que faltar (se tiver). Devolve o que cada um paga e o que ninguém conseguiu pagar.
+    /// </summary>
+    public static (decimal Administrador, decimal Parceiro, decimal NaoPago) DividirComAjuda(decimal valor, int percentualAdministrador,
+        bool temParceiro, decimal disponivelAdministrador, decimal disponivelParceiro)
+    {
+        var (a, p) = Dividir(valor, percentualAdministrador, temParceiro);
+        var dispA = Math.Max(0m, disponivelAdministrador);
+        var dispP = temParceiro ? Math.Max(0m, disponivelParceiro) : 0m;
+        var pagaA = Math.Min(a, dispA);
+        var pagaP = Math.Min(p, dispP);
+        var cobreP = Math.Min(a - pagaA, dispP - pagaP);   // o parceiro cobre o que faltou ao administrador
+        var cobreA = Math.Min(p - pagaP, dispA - pagaA);   // e vice-versa
+        pagaA += cobreA;
+        pagaP += cobreP;
+        return (pagaA, pagaP, valor - pagaA - pagaP);
+    }
+
     public sealed record InfluenciaEntrada(Guid TeamId, decimal Caixa, int Reputacao);
     public sealed record InfluenciaCalculada(Guid TeamId, double IndiceCaixa, double IndiceReputacao, int Influencia);
 

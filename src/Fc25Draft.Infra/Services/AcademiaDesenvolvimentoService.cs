@@ -153,18 +153,16 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
             {
                 if (concessao is null)
                     throw new InvalidOperationException($"O caixa da academia ({Mi(academia.Saldo)}) não cobre {Mi(custo)} e não há clubes donos para completar.");
-                var (doAdmin, doParceiro) = AcademiasRegras.Dividir(falta, concessao.PercentualAdministrador, concessao.ParceiroId is not null);
-                var partes = new[] { (concessao.AdministradorId, doAdmin), (concessao.ParceiroId ?? Guid.Empty, doParceiro) }
-                    .Where(p => p.Item1 != Guid.Empty && p.Item2 > 0).ToList();
-                var times = new List<(Team Time, decimal Parte)>();
-                foreach (var (teamId, parte) in partes)
-                {
-                    var time = await _db.Teams.FirstAsync(x => x.TeamId == teamId, ct);
-                    if (time.Budget - time.BudgetBlocked < parte)
-                        throw new InvalidOperationException(
-                            $"O caixa da academia cobre {Mi(daAcademia)} e o {time.TeamName} não tem {Mi(parte)} disponíveis para completar a parte dele.");
-                    times.Add((time, parte));
-                }
+                // Cada dono paga a sua parte pela divisão da dupla; o que um não tiver, o outro cobre (se tiver).
+                var adm = await _db.Teams.FirstAsync(x => x.TeamId == concessao.AdministradorId, ct);
+                var par = concessao.ParceiroId is Guid pid ? await _db.Teams.FirstAsync(x => x.TeamId == pid, ct) : null;
+                var (doAdmin, doParceiro, naoPago) = AcademiasRegras.DividirComAjuda(falta, concessao.PercentualAdministrador, par is not null,
+                    adm.Budget - adm.BudgetBlocked, par is null ? 0m : par.Budget - par.BudgetBlocked);
+                if (naoPago > 0)
+                    throw new InvalidOperationException(
+                        $"O caixa da academia cobre {Mi(daAcademia)} e os donos juntos não têm os {Mi(falta)} que faltam para completar.");
+                var times = new[] { (Time: adm, Parte: doAdmin), (Time: par!, Parte: doParceiro) }
+                    .Where(x => x.Time is not null && x.Parte > 0).ToList();
                 foreach (var (time, parte) in times)
                 {
                     time.Budget = decimal.Round(time.Budget - parte, 2, MidpointRounding.AwayFromZero);

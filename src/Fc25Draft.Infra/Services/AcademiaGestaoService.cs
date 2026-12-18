@@ -561,6 +561,89 @@ public class AcademiaGestaoService : IAcademiaGestaoService
 
     // ── Dívidas (Art. 21 e 63) ─────────────────────────────────────────────────
 
+    // ── Divisão dos custos da dupla ─────────────────────────────────────────────────────────────
+
+    private async Task<(Academia Academia, AcademiaConcessao Concessao)> DuplaAsync(Guid academiaId, CancellationToken ct)
+    {
+        var academia = await _db.Academias.FirstOrDefaultAsync(a => a.AcademiaId == academiaId, ct)
+            ?? throw new KeyNotFoundException("Academia não encontrada.");
+        var conc = await _db.AcademiaConcessoes.FirstOrDefaultAsync(c => c.AcademiaId == academiaId && c.EncerradaEm == null, ct)
+            ?? throw new InvalidOperationException("A academia não tem donos.");
+        if (conc.ParceiroId is null) throw new InvalidOperationException("Sem parceiro: os custos são todos do administrador.");
+        return (academia, conc);
+    }
+
+    private static string TextoDivisao(int pctAdmin, string adm, string par) => $"{adm} {pctAdmin}% · {par} {100 - pctAdmin}%";
+
+    public Task<string> MudarDivisaoAsync(Guid academiaId, string? token, bool admin, int percentualAdministrador, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            if (percentualAdministrador is < 0 or > 100) throw new InvalidOperationException("A divisão vai de 0% a 100%.");
+            var (academia, conc) = await DuplaAsync(academiaId, ct);
+            var nomes = await _db.Teams.AsNoTracking().Where(t => t.TeamId == conc.AdministradorId || t.TeamId == conc.ParceiroId)
+                .ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
+            var adm = nomes[conc.AdministradorId];
+            var par = nomes[conc.ParceiroId!.Value];
+            var nova = TextoDivisao(percentualAdministrador, adm, par);
+            var agora = AgoraUtc;
+
+            if (percentualAdministrador == conc.PercentualAdministrador)
+            {
+                conc.PercentualProposto = null; conc.PropostoPorId = null; conc.PropostoEm = null;
+                return $"A divisão já é {nova}.";
+            }
+
+            Guid? eu = null;
+            if (!admin)
+            {
+                eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+                if (eu != conc.AdministradorId && eu != conc.ParceiroId)
+                    throw new UnauthorizedAccessException("Só os donos da academia mudam a divisão.");
+            }
+            // O outro sócio só passa a pagar mais se aceitar.
+            var outroPagaMais = eu == conc.AdministradorId
+                ? percentualAdministrador < conc.PercentualAdministrador
+                : eu == conc.ParceiroId && percentualAdministrador > conc.PercentualAdministrador;
+
+            if (outroPagaMais)
+            {
+                var outro = eu == conc.AdministradorId ? conc.ParceiroId!.Value : conc.AdministradorId;
+                conc.PercentualProposto = percentualAdministrador;
+                conc.PropostoPorId = eu;
+                conc.PropostoEm = agora;
+                AvisosDoTime.Criar(_db, outro, AvisosDoTime.Academia,
+                    $"O {nomes[eu!.Value]} propôs mudar a divisão dos custos da academia {academia.Nome} para {nova}. Aceite ou recuse na Minha Academia.",
+                    "/minha-academia", agora);
+                return $"Proposta enviada: {nova}. Vale quando o {nomes[outro]} aceitar.";
+            }
+
+            conc.PercentualAdministrador = percentualAdministrador;
+            conc.PercentualProposto = null; conc.PropostoPorId = null; conc.PropostoEm = null;
+            foreach (var time in new[] { conc.AdministradorId, conc.ParceiroId!.Value }.Where(t => t != eu))
+                AvisosDoTime.Criar(_db, time, AvisosDoTime.Academia,
+                    $"A divisão dos custos da academia {academia.Nome} mudou para {nova}" + (admin ? " (CBFV)." : "."), "/minha-academia", agora);
+            return $"Divisão mudada: {nova}.";
+        }, ct);
+
+    public Task<string> ResponderDivisaoAsync(Guid academiaId, string? token, bool aceita, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var (academia, conc) = await DuplaAsync(academiaId, ct);
+            if (conc.PercentualProposto is not int proposta || conc.PropostoPorId is not Guid quem)
+                throw new InvalidOperationException("Não há proposta de divisão.");
+            var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+            if (eu == quem || (eu != conc.AdministradorId && eu != conc.ParceiroId))
+                throw new UnauthorizedAccessException("Quem responde é o outro sócio.");
+            var nomes = await _db.Teams.AsNoTracking().Where(t => t.TeamId == conc.AdministradorId || t.TeamId == conc.ParceiroId)
+                .ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
+            var nova = TextoDivisao(proposta, nomes[conc.AdministradorId], nomes[conc.ParceiroId!.Value]);
+            if (aceita) conc.PercentualAdministrador = proposta;
+            conc.PercentualProposto = null; conc.PropostoPorId = null; conc.PropostoEm = null;
+            AvisosDoTime.Criar(_db, quem, AvisosDoTime.Academia,
+                $"O {nomes[eu]} {(aceita ? "aceitou" : "recusou")} a divisão {nova} da academia {academia.Nome}.", "/minha-academia", AgoraUtc);
+            return aceita ? $"Divisão aceita: {nova}." : "Proposta recusada: a divisão continua como estava.";
+        }, ct);
+
     public Task<string> QuitarDividaAsync(Guid academiaId, string? token, bool admin, CancellationToken ct) =>
         EmTransacaoAsync(async () =>
         {
@@ -588,6 +671,16 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             var saldo = Math.Max(0m, academia.Saldo);
             var plano = new List<(AcademiaCobranca Cobranca, decimal DaAcademia, List<(Guid TeamId, decimal Parte)> Clubes)>();
             var porClube = new Dictionary<Guid, decimal>();
+            var caixaDosClubes = new Dictionary<Guid, decimal>();
+            async Task<decimal> DisponivelAsync(Guid teamId)
+            {
+                if (!caixaDosClubes.TryGetValue(teamId, out var v))
+                {
+                    var t = await _db.Teams.AsNoTracking().FirstAsync(x => x.TeamId == teamId, ct);
+                    caixaDosClubes[teamId] = v = Math.Max(0m, t.Budget - t.BudgetBlocked);
+                }
+                return v;
+            }
             foreach (var c in cobrancas)
             {
                 var daConcessaoAtual = c.ConcessaoId is null || c.ConcessaoId == ativa?.ConcessaoId;
@@ -601,8 +694,13 @@ public class AcademiaGestaoService : IAcademiaGestaoService
                         throw new InvalidOperationException(daConcessaoAtual
                             ? $"A manutenção de {c.Temporada} não tem clubes para completar e o caixa da academia não cobre."
                             : $"A manutenção de {c.Temporada} é de uma concessão antiga sem clubes registrados: perdoe ou ajuste à mão.");
-                    var (doAdmin, doParceiro) = AcademiasRegras.Dividir(falta, conc.PercentualAdministrador, conc.ParceiroId is not null);
-                    clubes.Add((conc.AdministradorId, doAdmin));
+                    // Cada dono paga a sua parte; o que um não tiver, o outro cobre (se tiver).
+                    var dispA = await DisponivelAsync(conc.AdministradorId) - porClube.GetValueOrDefault(conc.AdministradorId);
+                    var dispP = conc.ParceiroId is Guid pp ? await DisponivelAsync(pp) - porClube.GetValueOrDefault(pp) : 0m;
+                    var (doAdmin, doParceiro, naoPago) = AcademiasRegras.DividirComAjuda(falta, conc.PercentualAdministrador, conc.ParceiroId is not null, dispA, dispP);
+                    if (naoPago > 0)
+                        throw new InvalidOperationException($"Os donos juntos não têm {Mi(falta)} disponíveis para a manutenção de {c.Temporada}.");
+                    if (doAdmin > 0) clubes.Add((conc.AdministradorId, doAdmin));
                     if (conc.ParceiroId is Guid p && doParceiro > 0) clubes.Add((p, doParceiro));
                     foreach (var (time, parte) in clubes) porClube[time] = porClube.GetValueOrDefault(time) + parte;
                 }

@@ -24,6 +24,15 @@ public interface IAcademiaGestaoService
 
     /// <summary>Quita a manutenção em aberto: caixa da academia primeiro, depois os clubes da concessão que deve (tudo ou nada).</summary>
     /// <param name="admin">Admin quita por qualquer academia; clube só a das concessões que administra.</param>
+    /// <summary>
+    /// Muda a divisão dos custos da dupla (parte do administrador, 0–100). Se o outro sócio passaria a pagar mais, vira
+    /// proposta que ele aceita ou recusa; se não, vale na hora. O admin da CBFV muda direto.
+    /// </summary>
+    Task<string> MudarDivisaoAsync(Guid academiaId, string? token, bool admin, int percentualAdministrador, CancellationToken ct);
+
+    /// <summary>O outro sócio aceita ou recusa a divisão proposta.</summary>
+    Task<string> ResponderDivisaoAsync(Guid academiaId, string? token, bool aceita, CancellationToken ct);
+
     Task<string> QuitarDividaAsync(Guid academiaId, string? token, bool admin, CancellationToken ct);
 
     // ── Admin ──────────────────────────────────────────────────────────────────
