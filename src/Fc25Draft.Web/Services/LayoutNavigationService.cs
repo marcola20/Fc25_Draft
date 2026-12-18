@@ -59,6 +59,7 @@ public class LayoutNavigationService
         }),
         new("Academias", new List<MenuItem>
         {
+            new("Minha Academia", "/minha-academia", "school"),
             new("Academias e Leilões", "/academias", "sprout"),
             new("Sorteio dos Atletas", "/academias/sorteio", "shuffle")
         }),
@@ -826,6 +827,18 @@ public class LayoutNavigationService
                 new("Início", "/home"),
                 new("Academias"),
                 new("Academias e Leilões")
+            }
+        },
+        ["/minha-academia"] = new PageDefinition
+        {
+            Route = "/minha-academia",
+            Title = "Minha Academia",
+            Subtitle = "Elenco, escalação do time da base, departamentos, scout e caixa — só para os donos",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Academias", "/academias"),
+                new("Minha Academia")
             }
         },
         ["/admin/academias"] = new PageDefinition

@@ -978,11 +978,19 @@ public class TeamLineupService : ITeamLineupService
 
         var uniquePlayerIds = selectedPlayerIds.Distinct().ToList();
 
-        var rosterPlayers = await _dbContext.TeamRosters
-            .AsNoTracking()
-            .Where(r => r.TeamId == teamId && uniquePlayerIds.Contains(r.PlayerId))
-            .Select(r => new { r.PlayerId, r.Player.Name, r.Player.PositionId })
-            .ToListAsync(ct);
+        // Time da Liga de Base de uma academia: o elenco são os vínculos abertos da academia.
+        var academiaId = await _dbContext.AcademiaDoTimeAsync(teamId, ct);
+        var rosterPlayers = academiaId is Guid academia
+            ? await _dbContext.ElencoDaAcademia(academia)
+                .AsNoTracking()
+                .Where(p => uniquePlayerIds.Contains(p.PlayerId))
+                .Select(p => new { p.PlayerId, p.Name, p.PositionId })
+                .ToListAsync(ct)
+            : await _dbContext.TeamRosters
+                .AsNoTracking()
+                .Where(r => r.TeamId == teamId && uniquePlayerIds.Contains(r.PlayerId))
+                .Select(r => new { r.PlayerId, r.Player.Name, r.Player.PositionId })
+                .ToListAsync(ct);
 
         if (rosterPlayers.Count != uniquePlayerIds.Count)
             throw new InvalidOperationException("Alguns jogadores informados não pertencem ao elenco da equipe.");

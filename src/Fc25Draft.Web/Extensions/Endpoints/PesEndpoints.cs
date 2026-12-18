@@ -227,6 +227,49 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 }
             });
 
+            // Elencos das academias para o Editor PES montar os times da Liga de Base no jogo: o time da base (nome no
+            // jogo = nome do time no site) e os jogadores com vínculo aberto (atletas + complementos), com o ID do PES.
+            pes.MapGet("/academias-elencos", async (DraftDbContext db, CancellationToken ct) =>
+            {
+                var academias = await db.Academias.AsNoTracking()
+                    .OrderBy(a => a.Nome)
+                    .Select(a => new { a.AcademiaId, a.Nome, a.TimeBaseId, Time = a.TimeBase.TeamName })
+                    .ToListAsync(ct);
+                var vinculos = await db.AcademiaVinculos.AsNoTracking()
+                    .Where(v => v.SaidaEm == null)
+                    .Select(v => new
+                    {
+                        v.AcademiaId,
+                        v.Complemento,
+                        v.PlayerId,
+                        v.Jogador.Name,
+                        v.Jogador.PositionId,
+                        v.Jogador.Age,
+                        v.Jogador.Overall,
+                        PesId = v.Jogador.Atributos == null ? null : v.Jogador.Atributos.PesId
+                    })
+                    .ToListAsync(ct);
+                var comEscalacao = (await db.TeamLineups.AsNoTracking().Where(l => l.IsActive).Select(l => l.TeamId).ToListAsync(ct)).ToHashSet();
+                return Results.Ok(academias.Select(a => new
+                {
+                    academia = a.Nome,
+                    teamName = a.Time,
+                    temEscalacao = comEscalacao.Contains(a.TimeBaseId),
+                    jogadores = vinculos.Where(v => v.AcademiaId == a.AcademiaId)
+                        .OrderBy(v => v.Complemento).ThenByDescending(v => v.Overall)
+                        .Select(v => new
+                        {
+                            playerId = v.PlayerId,
+                            pesId = v.PesId,
+                            nome = v.Name,
+                            positionId = v.PositionId,
+                            idade = v.Age,
+                            overall = v.Overall,
+                            complemento = v.Complemento
+                        })
+                }));
+            });
+
             // Camisas que estão no jogo: preenche só quem ainda não tem número no site (nunca troca o do técnico).
             pes.MapPut("/camisas", async (ICamisasService camisas, List<CamisaRequest> itens, CancellationToken ct) =>
                 Results.Ok(await camisas.PreencherDoPesAsync(itens, ct)));

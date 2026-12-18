@@ -11,6 +11,7 @@
 @inject NavigationManager Navigation
 @inject ILogger<Fc25Draft.Web.Pages.Teams.Lineups> Logger
 @inject IJSRuntime JSRuntime
+@inject Microsoft.EntityFrameworkCore.IDbContextFactory<Fc25Draft.Infra.Data.DraftDbContext> DbFactory
 @inject TeamAccessService TeamAccess
 @inject AdminAuthService AdminAuth
 @inject Fc25Draft.Core.Interfaces.ITravaEscalacaoService TravaSvc
@@ -1177,7 +1178,14 @@ else
                 return;
             }
 
+            // Dono de academia abrindo o time da Liga de Base dela: escala como se fosse o próprio clube.
+            var timeDaBase = false;
             if (identity.TeamId != TeamId)
+            {
+                await using var db = await DbFactory.CreateDbContextAsync(loadCts.Token);
+                timeDaBase = await Fc25Draft.Infra.Data.AcademiaDoTimeBase.TokenComandaTimeBaseAsync(db, currentTeamToken, TeamId, loadCts.Token);
+            }
+            if (identity.TeamId != TeamId && !timeDaBase)
             {
                 TeamId = identity.TeamId;
                 var destination = $"/teams/{TeamId}/lineups";

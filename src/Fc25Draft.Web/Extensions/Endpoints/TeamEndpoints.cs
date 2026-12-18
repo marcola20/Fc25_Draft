@@ -210,6 +210,18 @@ namespace Fc25Draft.Web.Extensions.Endpoints
 
                 if (roster is null) return Results.NotFound();
 
+                // Time da Liga de Base de uma academia: o elenco são os vínculos abertos da academia.
+                if (await db.AcademiaDoTimeAsync(id, ct) is Guid academiaId)
+                    roster = roster with
+                    {
+                        Jogadores = await db.ElencoDaAcademia(academiaId)
+                            .AsNoTracking()
+                            .OrderBy(p => p.Name)
+                            .Select(p => new TeamRosterPlayerDto(p.PlayerGuid, p.PlayerId, p.PositionId, p.Name, p.Position.Name,
+                                p.Overall, p.Age, null, null, null, null, null))
+                            .ToListAsync(ct)
+                    };
+
                 // Overall em cada posição (a escalação mostra o do lugar onde o jogador foi posto).
                 var ids = roster.Jogadores.Select(j => j.PlayerId).ToList();
                 var atributos = await db.PlayerAtributos
@@ -621,7 +633,8 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             return Results.Json(new { message = "Time não encontrado." }, statusCode: StatusCodes.Status404NotFound);
         }
 
-        if (!await db.TokenComandaAsync(token, teamId, ct))
+        // O clube manda na própria escalação; os donos de uma academia mandam também na do time da base dela.
+        if (!await db.TokenComandaAsync(token, teamId, ct) && !await db.TokenComandaTimeBaseAsync(token, teamId, ct))
         {
             return Results.Json(new { message = "Token do time inválido." }, statusCode: StatusCodes.Status403Forbidden);
         }

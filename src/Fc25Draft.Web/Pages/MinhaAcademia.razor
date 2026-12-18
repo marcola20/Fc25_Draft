@@ -1,0 +1,577 @@
+@page "/minha-academia"
+@page "/minha-academia/{AcademiaId:guid}"
+@using Fc25Draft.Core.Utilities
+@implements IDisposable
+@inject IAcademiaService AcademiaSvc
+@inject IAcademiaDesenvolvimentoService DevSvc
+@inject IAcademiaGestaoService GestaoSvc
+@inject AdminAuthService AdminAuth
+@inject IJSRuntime JSRuntime
+@inject LayoutState LayoutState
+@inject LayoutNavigationService NavigationService
+
+<PageTitle>Minha academia</PageTitle>
+
+<div>
+    @if (_erro is not null)
+    {
+        <div class="alert alert-danger alert-dismissible">@_erro<button type="button" class="btn-close" @onclick="() => _erro = null"></button></div>
+    }
+    @if (_ok is not null)
+    {
+        <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+    }
+
+    @if (_carregando)
+    {
+        <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+    }
+    else if (_m is null)
+    {
+        @if (AdminAuth.IsAdmin && _todas is { Count: > 0 })
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-medium">Escolha a academia (admin)</div>
+                <div class="card-body d-flex flex-wrap gap-2">
+                    @foreach (var a in _todas)
+                    {
+                        <a class="btn btn-sm btn-outline-primary" href="/minha-academia/@a.AcademiaId">@a.Nome</a>
+                    }
+                </div>
+            </div>
+        }
+        else
+        {
+            <div class="card">
+                <div class="card-body">
+                    <p class="mb-2">Esta página é só para os clubes que administram uma academia. Entre com o token do seu clube.</p>
+                    <p class="text-muted small mb-0">Para disputar uma academia, veja os leilões de concessão em <a href="/academias">Academias e Leilões</a>.</p>
+                </div>
+            </div>
+        }
+    }
+    else
+    {
+        var ac = _m.Detalhe.Resumo;
+        <div class="card mb-3">
+            <div class="card-body d-flex flex-wrap align-items-center gap-3">
+                <div>
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="h5 mb-0">@ac.Nome</span>
+                        <span class="badge @Fc25Draft.Web.Pages.Admin.Academias.CorCategoria(ac.Categoria)">@AcademiasRegras.Nome(ac.Categoria)</span>
+                        @if (ac.TemporadasInadimplente > 0)
+                        {
+                            <span class="badge bg-danger">@(ac.TemporadasInadimplente >= 2 ? "2 temporadas sem pagar a manutenção" : "advertência: manutenção não paga")</span>
+                        }
+                    </div>
+                    <div class="small text-muted">
+                        Time da Liga de Base: @ac.TimeBase
+                        @if (ac.Concessao is { } conc)
+                        {
+                            <span> · Donos: @conc.Administrador@(conc.Parceiro is null ? "" : $" ({conc.PercentualAdministrador}%) + {conc.Parceiro} ({100 - conc.PercentualAdministrador}%)")</span>
+                        }
+                    </div>
+                </div>
+                <div class="ms-auto d-flex flex-wrap gap-4 small">
+                    <div><div class="text-muted">Atletas</div><div class="fw-semibold">@ac.Atletas/@ac.Vagas@(ac.Complementos > 0 ? $" + {ac.Complementos} compl." : "")</div></div>
+                    @if (ac.Saldo is decimal saldo)
+                    {
+                        <div><div class="text-muted">Caixa da academia</div><div class="fw-semibold">@Dinheiro.Curto(saldo)</div></div>
+                    }
+                    @if (_m.Tabela is { } t)
+                    {
+                        <div><div class="text-muted">@_m.LigaBase</div><div class="fw-semibold">@(t.Posicao)º de @t.Times · @t.Pontos pts</div></div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <ul class="nav nav-tabs mb-3">
+            @foreach (var (aba, nome) in Abas)
+            {
+                <li class="nav-item">
+                    <button class="nav-link @(_aba == aba ? "active" : "")" @onclick="() => _aba = aba">@nome</button>
+                </li>
+            }
+        </ul>
+
+        @switch (_aba)
+        {
+            case Aba.Elenco:
+                <div class="card">
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle mb-0 small">
+                            <thead class="table-light">
+                                <tr>
+                                    <th>Jogador</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th>
+                                    <th class="text-center" title="@_m.LigaBase">Jogos</th><th class="text-center">Gols</th><th class="text-center">Assist.</th><th class="text-center">Média</th>
+                                    <th class="text-center">Desde</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var j in _m.Detalhe.Atletas)
+                                {
+                                    var n = _m.Numeros.GetValueOrDefault(j.PlayerId);
+                                    <tr>
+                                        <td>
+                                            <a href="/players/details/@j.PlayerId">@j.Nome</a>
+                                            @if (j.Complemento) { <span class="badge bg-secondary ms-1">complemento</span> }
+                                        </td>
+                                        <td>@j.Posicao</td>
+                                        <td class="text-center">@j.Idade</td>
+                                        <td class="text-center fw-semibold">@j.Overall</td>
+                                        <td class="text-center">@(n?.Jogos ?? 0)</td>
+                                        <td class="text-center">@(n?.Gols ?? 0)</td>
+                                        <td class="text-center">@(n?.Assistencias ?? 0)</td>
+                                        <td class="text-center">@(n?.Media?.ToString("0.00") ?? "–")</td>
+                                        <td class="text-center text-muted">@j.TemporadaEntrada</td>
+                                    </tr>
+                                }
+                                @if (_m.Detalhe.Atletas.Count == 0)
+                                {
+                                    <tr><td colspan="9" class="text-muted text-center py-3">Ninguém na academia ainda.</td></tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                    @if (_m.Detalhe.Saidas.Count > 0)
+                    {
+                        <div class="card-footer small">
+                            <div class="fw-semibold mb-1">Saíram da academia</div>
+                            @foreach (var j in _m.Detalhe.Saidas.Take(30))
+                            {
+                                <div class="text-muted">@j.Nome · @j.Posicao · @j.Overall — @(j.ClubeAtual ?? j.MotivoSaida) (@j.SaidaEm?.ToLocalTime().ToString("dd/MM/yy"))</div>
+                            }
+                        </div>
+                    }
+                </div>
+                break;
+
+            case Aba.Escalacao:
+                <div class="card">
+                    <div class="card-body small">
+                        <p class="mb-2">
+                            A escalação do <strong>@ac.TimeBase</strong> é feita na mesma tela da escalação do clube: formação, titulares, banco,
+                            funções e instruções. Os dois donos podem mexer. A escalação <strong>ativa</strong> é a que vai para o jogo na Liga de Base;
+                            sem escalação salva, o time entra com o rodízio automático.
+                        </p>
+                        <a class="btn btn-primary btn-sm" href="/times/@ac.TimeBaseId/escalacoes">Abrir a escalação do @ac.TimeBase</a>
+                    </div>
+                </div>
+                break;
+
+            case Aba.Departamentos:
+                <div class="card">
+                    <div class="card-body small">
+                            @if (_deps is { } deps)
+                            {
+                                <div class="mt-2 fw-semibold">Departamentos</div>
+                                <div class="text-muted mb-1">
+                                    CT, Técnico, Físico e Análise dão PD aos atletas na virada (Nível II: só quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas da Liga de Base; Nível III: todos).
+                                    O Scout dá relatórios de potencial.
+                                    Pagos com o caixa da academia; o que faltar sai dos donos pela contribuição.
+                                </div>
+                                @if (deps.Bloqueio is not null) { <div class="text-danger mb-1">@deps.Bloqueio</div> }
+                                <ul class="list-unstyled mb-1">
+                                    @foreach (var dep in deps.Itens)
+                                    {
+                                        <li class="d-flex gap-2 align-items-center border-bottom py-1 flex-wrap">
+                                            <span class="flex-grow-1" title="@dep.Efeito">@dep.Nome <span class="text-muted">· @dep.Efeito</span></span>
+                                            <span class="badge @(dep.Nivel >= 2 ? "bg-success" : "bg-light text-muted")">@(dep.Nivel switch { 3 => "Nível III", 2 => "Nível II", _ => "não tem" })</span>
+                                            @if (deps.PodeComprar && deps.Bloqueio is null && dep.ProximoCusto is decimal custo)
+                                            {
+                                                <button class="btn btn-sm btn-outline-primary py-0" @onclick="() => ComprarDepartamentoAsync(ac, dep)" disabled="@_ocupado">
+                                                    @(dep.Nivel < 2 ? "Nível II" : "Nível III") por @Dinheiro.Curto(custo)
+                                                </button>
+                                            }
+                                        </li>
+                                    }
+                                </ul>
+                            }
+                        @if (_deps is null) { <p class="text-muted mb-0">Departamentos indisponíveis.</p> }
+                    </div>
+                </div>
+                break;
+
+            case Aba.Scout:
+        @if (_gestao is { } g)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-medium d-flex align-items-center gap-2 flex-wrap">
+                    <Icone Nome="search" Tamanho="16" /> @(g.Academia is null ? "Suas academias" : $"Academia {g.Academia}") — scout, indicações e dívidas
+                </div>
+                <div class="card-body small">
+                    @if (g.Dividas.Count > 0)
+                    {
+                        <div class="alert alert-danger py-2">
+                            <div class="fw-semibold mb-1">Manutenção em aberto</div>
+                            @foreach (var grupo in g.Dividas.GroupBy(x => (x.AcademiaId, x.Academia)))
+                            {
+                                <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                    <span>@grupo.Key.Academia: @string.Join(", ", grupo.Select(x => $"{x.Temporada} ({Dinheiro.Curto(x.EmAberto)})")) — total <strong>@Dinheiro.Curto(grupo.Sum(x => x.EmAberto))</strong></span>
+                                    @if (grupo.Any(x => x.SouAdministrador))
+                                    {
+                                        <button class="btn btn-sm btn-danger ms-auto" @onclick="() => QuitarAsync(grupo.Key.AcademiaId, grupo.Key.Academia, grupo.Sum(x => x.EmAberto))" disabled="@_ocupado">Quitar</button>
+                                    }
+                                    else { <span class="ms-auto text-muted">quem quita são os clubes da concessão</span> }
+                                </div>
+                            }
+                            <div class="text-muted">Enquanto houver dívida a academia não compra departamentos. Duas temporadas seguidas sem pagar podem tirar a concessão (Art. 21).
+                                A quitação usa o caixa da academia primeiro; o resto sai dos clubes pela contribuição. Dívida de uma concessão que já acabou sai só dos clubes dela.</div>
+                        </div>
+                    }
+
+                    @if (g.AcademiaId is not null)
+                    {
+                        <div class="row g-3">
+                            <div class="col-lg-6">
+                                <div class="fw-semibold">Scout (potencial dos atletas)</div>
+                                <p class="text-muted mb-1">
+                                    O potencial é secreto: só o relatório mostra. Departamento de Observação e Captação: Nível II = 1 relatório por temporada com a
+                                    <strong>faixa</strong>; Nível III = 2 com o <strong>número exato</strong>. A campeã da Liga de Base ganha 1 relatório extra na temporada seguinte.
+                                    O relatório é só seu e vale para atleta de qualquer academia ou que você indicou.
+                                </p>
+                                <p class="mb-2">
+                                    Relatórios em @g.Temporada: <strong>@Math.Max(0, g.RelatoriosDaTemporada - g.RelatoriosUsados) livre(s)</strong> · @g.RelatoriosUsados usado(s) de @g.RelatoriosDaTemporada
+                                    <span class="text-muted">(departamento: @(g.NivelScout switch { 3 => "Nível III", 2 => "Nível II", _ => "não tem" })@(g.ExtraDeCampea ? " · +1 da campeã" : "") · mostra @(g.ScoutExato ? "o número" : "a faixa"))</span>
+                                </p>
+                                @if (g.RelatoriosDaTemporada > g.RelatoriosUsados)
+                                {
+                                    <div class="d-flex gap-2 mb-2">
+                                        <input class="form-control form-control-sm" style="max-width: 240px;" placeholder="Buscar atleta" @bind="_buscaScout" @bind:event="oninput" @onkeyup="BuscarScoutAoDigitarAsync" />
+                                        <button class="btn btn-sm btn-outline-secondary" @onclick="BuscarScoutAsync">Buscar</button>
+                                    </div>
+                                    @if (_alvos is { Count: > 0 })
+                                    {
+                                        <ul class="list-unstyled mb-2" style="max-height: 220px; overflow:auto;">
+                                            @foreach (var a in _alvos)
+                                            {
+                                                <li class="d-flex align-items-center gap-2 border-bottom py-1">
+                                                    <span class="flex-grow-1">@a.Nome <span class="text-muted">· @a.Posicao · @a.Idade anos · @a.Overall · @(a.Academia ?? "indicado por você")</span>
+                                                        @if (a.JaSei is not null) { <span class="badge bg-light text-dark border">já viu: @a.JaSei</span> }</span>
+                                                    <button class="btn btn-sm btn-outline-primary py-0" @onclick="() => ObservarAsync(a)" disabled="@_ocupado">Observar</button>
+                                                </li>
+                                            }
+                                        </ul>
+                                    }
+                                    else if (_alvos is not null) { <p class="text-muted">Ninguém encontrado.</p> }
+                                }
+                                @if (g.Relatorios.Count > 0)
+                                {
+                                    <table class="table table-sm mb-0 align-middle">
+                                        <thead class="table-light"><tr><th>Atleta</th><th>Academia</th><th class="text-center">Potencial</th><th>Quando</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var r in g.Relatorios)
+                                            {
+                                                <tr>
+                                                    <td>@r.Jogador <span class="text-muted">· @r.Posicao · @r.Idade · @r.Overall</span></td>
+                                                    <td>@(r.AcademiaDoAtleta ?? "—")</td>
+                                                    <td class="text-center fw-semibold" title="@(r.Exato ? "número exato" : "faixa")">@r.Resultado</td>
+                                                    <td class="text-muted">@r.CriadoEm.ToLocalTime().ToString("dd/MM/yy")</td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                    <div class="text-muted">O potencial muda a cada temporada; o relatório mostra o do dia em que foi feito.</div>
+                                }
+                            </div>
+                            <div class="col-lg-6">
+                                <div class="fw-semibold">Indicar atleta</div>
+                                <p class="text-muted mb-1">
+                                    Jogador sem clube de @AcademiasRegras.IdadeMinima a @AcademiasRegras.IdadeMaxima anos, fora das academias. A CBFV confere e escolhe a academia
+                                    (a sua, se tiver vaga). A indicação não dá posse nem preferência no draft. Até @AcademiasDesenvolvimento.MaxIndicacoesPendentes esperando ao mesmo tempo
+                                    (agora: @g.IndicacoesPendentes).
+                                </p>
+                                <div class="d-flex gap-2 mb-2">
+                                    <input class="form-control form-control-sm" style="max-width: 240px;" placeholder="Nome (3 letras ou mais)" @bind="_buscaIndicacao" @bind:event="oninput" @onkeyup="BuscarIndicaveisAoDigitarAsync" />
+                                    <button class="btn btn-sm btn-outline-secondary" @onclick="BuscarIndicaveisAsync">Buscar</button>
+                                </div>
+                                @if (_indicaveis is { Count: > 0 })
+                                {
+                                    <input class="form-control form-control-sm mb-1" placeholder="Observação para a CBFV (opcional)" @bind="_observacao" maxlength="300" />
+                                    <ul class="list-unstyled mb-2" style="max-height: 220px; overflow:auto;">
+                                        @foreach (var j in _indicaveis)
+                                        {
+                                            <li class="d-flex align-items-center gap-2 border-bottom py-1">
+                                                <span class="flex-grow-1">@j.Nome <span class="text-muted">· @j.Posicao · @j.Idade anos · @j.Overall</span></span>
+                                                <button class="btn btn-sm btn-outline-primary py-0" @onclick="() => IndicarAsync(j)" disabled="@(_ocupado || g.IndicacoesPendentes >= AcademiasDesenvolvimento.MaxIndicacoesPendentes)">Indicar</button>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                                else if (_indicaveis is not null) { <p class="text-muted">Ninguém indicável com esse nome.</p> }
+                                @if (g.Indicacoes.Count > 0)
+                                {
+                                    <ul class="list-unstyled mb-0">
+                                        @foreach (var i in g.Indicacoes)
+                                        {
+                                            <li class="d-flex align-items-center gap-2 border-bottom py-1 flex-wrap">
+                                                <span class="flex-grow-1">@i.Jogador <span class="text-muted">· @i.Idade anos · @i.Overall · @i.CriadaEm.ToLocalTime().ToString("dd/MM")</span></span>
+                                                <span class="badge @CorIndicacao(i.Status)">@NomeIndicacao(i)</span>
+                                                @if (i.Status == AcademiasDesenvolvimento.IndicacaoPendente)
+                                                {
+                                                    <button class="btn btn-link btn-sm p-0 text-danger" @onclick="() => CancelarIndicacaoAsync(i)" disabled="@_ocupado">cancelar</button>
+                                                }
+                                                @if (i.Resposta is not null) { <span class="w-100 text-muted">CBFV: @i.Resposta</span> }
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            </div>
+        }
+
+                @if (_gestao is null) { <p class="text-muted small">Scout e indicações aparecem para o clube dono, com o token dele.</p> }
+                break;
+
+            case Aba.LigaBase:
+                <div class="card">
+                    <div class="card-header fw-medium">@(_m.LigaBase ?? "Liga de Base")</div>
+                    <div class="card-body small">
+                        @if (_m.Tabela is { } tb)
+                        {
+                            <p class="mb-2">
+                                <strong>@(tb.Posicao)º</strong> de @tb.Times · @tb.Pontos pontos · @tb.Jogos jogos (@tb.Vitorias V, @tb.Empates E, @tb.Derrotas D) ·
+                                gols @tb.GolsPro–@tb.GolsContra
+                            </p>
+                        }
+                        @if (_m.Jogos.Count == 0)
+                        {
+                            <p class="text-muted mb-0">O time ainda não jogou nenhuma Liga de Base.</p>
+                        }
+                        else
+                        {
+                            <table class="table table-sm align-middle mb-0">
+                                <thead class="table-light"><tr><th class="text-center">Rodada</th><th>Jogo</th><th class="text-center">Placar</th><th class="text-center">Resultado</th></tr></thead>
+                                <tbody>
+                                    @foreach (var j in _m.Jogos)
+                                    {
+                                        <tr>
+                                            <td class="text-center">@j.Rodada</td>
+                                            <td>@(j.Mandante ? $"{ac.TimeBase} x {j.Adversario}" : $"{j.Adversario} x {ac.TimeBase}")</td>
+                                            <td class="text-center">@(j.Encerrada ? (j.Mandante ? $"{j.GolsPro} x {j.GolsContra}" : $"{j.GolsContra} x {j.GolsPro}") : "–")</td>
+                                            <td class="text-center">
+                                                @if (!j.Encerrada) { <span class="text-muted">@(j.DataHora?.ToLocalTime().ToString("dd/MM HH:mm") ?? "a jogar")</span> }
+                                                else if (j.GolsPro > j.GolsContra) { <span class="badge bg-success">V</span> }
+                                                else if (j.GolsPro == j.GolsContra) { <span class="badge bg-secondary">E</span> }
+                                                else { <span class="badge bg-danger">D</span> }
+                                            </td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                    </div>
+                </div>
+                break;
+
+            case Aba.Extrato:
+                <div class="card">
+                    <div class="card-body small">
+                        @if (_m.Detalhe.Cobrancas is { Count: > 0 } cobs)
+                        {
+                            <div class="fw-semibold mb-1">Cobranças</div>
+                            <table class="table table-sm mb-3">
+                                <thead class="table-light"><tr><th>Temporada</th><th>Tipo</th><th class="text-end">Valor</th><th class="text-end">Academia</th><th class="text-end">Clubes</th><th class="text-end">Em aberto</th></tr></thead>
+                                <tbody>
+                                    @foreach (var c in cobs)
+                                    {
+                                        var aberto = c.ValorNaoPago - c.ValorQuitado - c.ValorPerdoado;
+                                        <tr>
+                                            <td>@c.Temporada</td><td>@c.Tipo</td>
+                                            <td class="text-end">@Dinheiro.Curto(c.Valor)</td>
+                                            <td class="text-end">@Dinheiro.Curto(c.PagoPelaAcademia)</td>
+                                            <td class="text-end">@Dinheiro.Curto(c.PagoPelosClubes)</td>
+                                            <td class="text-end @(aberto > 0 ? "text-danger fw-semibold" : "text-muted")">@(aberto > 0 ? Dinheiro.Curto(aberto) : "–")</td>
+                                        </tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        @if (_m.Detalhe.Extrato is { Count: > 0 } ext)
+                        {
+                            <div class="fw-semibold mb-1">Extrato do caixa</div>
+                            <ul class="list-unstyled mb-0">
+                                @foreach (var mv in ext)
+                                {
+                                    <li class="d-flex gap-2 border-bottom py-1">
+                                        <span class="text-muted text-nowrap">@mv.DataUtc.ToLocalTime().ToString("dd/MM/yy")</span>
+                                        <span class="flex-grow-1">@mv.Descricao</span>
+                                        <span class="@(mv.Valor >= 0 ? "text-success" : "text-danger") text-nowrap">@Dinheiro.Curto(mv.Valor)</span>
+                                    </li>
+                                }
+                            </ul>
+                        }
+                        else
+                        {
+                            <p class="text-muted mb-0">Sem movimentos no caixa.</p>
+                        }
+                    </div>
+                </div>
+                break;
+        }
+
+        @if (AdminAuth.IsAdmin && _todas is { Count: > 1 })
+        {
+            <div class="mt-3 small text-muted">
+                Admin, ver outra:
+                @foreach (var x in _todas.Where(x => x.AcademiaId != ac.AcademiaId))
+                {
+                    <a class="ms-2" href="/minha-academia/@x.AcademiaId">@x.Nome</a>
+                }
+            </div>
+        }
+    }
+</div>
+
+@code {
+    [Parameter] public Guid? AcademiaId { get; set; }
+    [CascadingParameter] public AbaAberta? AbaAberta { get; set; }
+
+    private enum Aba { Elenco, Escalacao, Departamentos, Scout, LigaBase, Extrato }
+    private static readonly (Aba, string)[] Abas =
+    {
+        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.Departamentos, "Departamentos"),
+        (Aba.Scout, "Scout e indicações"), (Aba.LigaBase, "Liga de Base"), (Aba.Extrato, "Caixa e extrato")
+    };
+
+    private Aba _aba = Aba.Elenco;
+    private MinhaAcademiaDto? _m;
+    private IReadOnlyList<AcademiaResumoDto>? _todas;
+    private AcademiaDepartamentosDto? _deps;
+    private AcademiaGestaoDoClubeDto? _gestao;
+    private IReadOnlyList<AcademiaScoutAlvoDto>? _alvos;
+    private IReadOnlyList<AcademiaIndicavelDto>? _indicaveis;
+    private string _buscaScout = "", _buscaIndicacao = "", _observacao = "";
+    private bool _ocupado, _carregando = true;
+    private string? _erro, _ok;
+    private Guid? _carregada;
+
+    protected override void OnInitialized()
+    {
+        LayoutState.SetPage(NavigationService.GetPageDefinition("/minha-academia"));
+        AdminAuth.AuthenticationChanged += AoTrocarDeToken;
+    }
+
+    public void Dispose() => AdminAuth.AuthenticationChanged -= AoTrocarDeToken;
+
+    private void AoTrocarDeToken() => _ = InvokeAsync(async () => { await CarregarAsync(); StateHasChanged(); });
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AbaAberta?.Escondida == true) return;
+        if (_m is not null && _carregada == AcademiaId) return;
+        await CarregarAsync();
+    }
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            await AdminAuth.EnsureInitializedAsync();
+            var token = await AdminAuth.GetTokenAsync();
+            var admin = AdminAuth.IsAdmin;
+            _m = await AcademiaSvc.MinhaAcademiaAsync(token, AcademiaId, admin, AdminAuth.IsPrincipal, CancellationToken.None);
+            // Admin sem academia escolhida e sem clube dono: lista para escolher.
+            _todas = admin ? await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None) : null;
+            _deps = _m is null ? null
+                : await DevSvc.DepartamentosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None);
+            _gestao = _m?.Detalhe.Resumo.SouDono == true ? await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None) : null;
+            _carregada = AcademiaId;
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _carregando = false; }
+    }
+
+    private static string Pct(decimal v) => $"{v:P0}".Replace(" %", "%");
+
+    private async Task ComprarDepartamentoAsync(AcademiaResumoDto a, AcademiaDepartamentoDto dep)
+    {
+        var nivel = dep.Nivel < 2 ? 2 : 3;
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"{dep.Nome} Nível {(nivel == 3 ? "III" : "II")} na academia {a.Nome} por {Dinheiro.Curto(dep.ProximoCusto ?? 0)}? Sai do caixa da academia; o que faltar sai do caixa dos donos.")) return;
+        await Rodar(async () =>
+            _ok = await DevSvc.ComprarDepartamentoAsync(a.AcademiaId, dep.Tipo, nivel, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None));
+    }
+
+    private static string CorIndicacao(string status) => Academias.CorIndicacao(status);
+    private static string NomeIndicacao(AcademiaIndicacaoDto i) => Academias.NomeIndicacao(i);
+
+    private async Task BuscarScoutAsync()
+    {
+        try { _alvos = await GestaoSvc.AlvosDoScoutAsync(await AdminAuth.GetTokenAsync(), _buscaScout, CancellationToken.None); }
+        catch (Exception ex) { _erro = ex.Message; }
+    }
+
+    private async Task BuscarScoutAoDigitarAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await BuscarScoutAsync();
+    }
+
+    private async Task BuscarIndicaveisAsync()
+    {
+        try { _indicaveis = await GestaoSvc.IndicaveisAsync(_buscaIndicacao, CancellationToken.None); }
+        catch (Exception ex) { _erro = ex.Message; }
+    }
+
+    private async Task BuscarIndicaveisAoDigitarAsync(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await BuscarIndicaveisAsync();
+    }
+
+    private async Task ObservarAsync(AcademiaScoutAlvoDto a)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Usar 1 relatório de scout em {a.Nome}?")) return;
+        await Rodar(async () =>
+        {
+            var r = await GestaoSvc.UsarScoutAsync(await AdminAuth.GetTokenAsync(), a.PlayerId, CancellationToken.None);
+            _ok = $"Relatório de {r.Jogador}: potencial {(r.Exato ? r.Resultado : $"na faixa {r.Resultado}")}.";
+            _alvos = null;
+        });
+    }
+
+    private async Task IndicarAsync(AcademiaIndicavelDto j)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Indicar {j.Nome} à CBFV?")) return;
+        await Rodar(async () =>
+        {
+            await GestaoSvc.IndicarAsync(await AdminAuth.GetTokenAsync(), j.PlayerId, _observacao, CancellationToken.None);
+            _ok = $"{j.Nome} indicado. A CBFV vai conferir.";
+            _indicaveis = null;
+            _observacao = "";
+        });
+    }
+
+    private async Task CancelarIndicacaoAsync(AcademiaIndicacaoDto i)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Cancelar a indicação de {i.Jogador}?")) return;
+        await Rodar(async () =>
+        {
+            await GestaoSvc.CancelarIndicacaoAsync(await AdminAuth.GetTokenAsync(), i.Id, CancellationToken.None);
+            _ok = "Indicação cancelada.";
+        });
+    }
+
+    private async Task QuitarAsync(Guid academiaId, string academia, decimal total)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Quitar {Dinheiro.Curto(total)} de manutenção da academia {academia}? Sai do caixa da academia primeiro (dívida de concessão que já acabou, só dos clubes dela); o resto, do caixa dos clubes.")) return;
+        await Rodar(async () => _ok = await GestaoSvc.QuitarDividaAsync(academiaId, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None));
+    }
+
+    private async Task Rodar(Func<Task> acao)
+    {
+        _ocupado = true;
+        _erro = null;
+        try
+        {
+            await acao();
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; _ok = null; }
+        finally { _ocupado = false; }
+    }
+}

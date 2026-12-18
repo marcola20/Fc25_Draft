@@ -141,3 +141,18 @@ public record AcademiaCobrancaPreviaDto(
     bool JaCobrada);
 
 public record AcademiaSaidaPorIdadeDto(Guid VinculoId, string Academia, string Nome, int? Idade, bool Complemento);
+
+/// <summary>Página "Minha academia" (só os donos; o admin escolhe qualquer uma).</summary>
+public record MinhaAcademiaDto(
+    AcademiaDetalheDto Detalhe,
+    string? LigaBase,
+    MinhaAcademiaTabelaDto? Tabela,
+    IReadOnlyList<MinhaAcademiaJogoDto> Jogos,
+    IReadOnlyDictionary<int, MinhaAcademiaNumerosDto> Numeros);
+
+public record MinhaAcademiaTabelaDto(int Posicao, int Times, int Pontos, int Jogos, int Vitorias, int Empates, int Derrotas, int GolsPro, int GolsContra);
+
+public record MinhaAcademiaJogoDto(int Rodada, DateTime? DataHora, bool Mandante, string Adversario, int GolsPro, int GolsContra, bool Encerrada);
+
+/// <summary>Números do atleta na Liga de Base mais recente.</summary>
+public record MinhaAcademiaNumerosDto(int Jogos, int Gols, int Assistencias, decimal? Media);

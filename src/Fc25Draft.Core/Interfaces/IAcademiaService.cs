@@ -63,6 +63,12 @@ public interface IAcademiaService
 
     // ── Clubes ─────────────────────────────────────────────────────────────────
     Task<AcademiaPainelDoClubeDto?> PainelDoClubeAsync(string? token, CancellationToken ct);
+
+    /// <summary>
+    /// A academia que o clube do token administra (página "Minha academia"), ou, para o admin, a escolhida em
+    /// <paramref name="academiaId"/>. Nulo para quem não é dono.
+    /// </summary>
+    Task<MinhaAcademiaDto?> MinhaAcademiaAsync(string? token, Guid? academiaId, bool admin, bool principal, CancellationToken ct);
     Task DarLanceAsync(string? token, Guid leilaoId, decimal valor, Guid? parceiroId, int percentualAdministrador, CancellationToken ct);
     Task RetirarLanceAsync(string? token, Guid leilaoId, CancellationToken ct);
     Task ResponderParceriaAsync(string? token, Guid lanceId, bool aceita, CancellationToken ct);
