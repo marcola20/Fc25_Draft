@@ -1648,11 +1648,22 @@
         var confrontos = LigaDesempate.ConfrontosDasRodadas(rodadas);
         if (_liga?.Divisao == Divisao.Base)
         {
-            // Liga de base: não tem jogo extra; vale a ordem da tabela pelos critérios completos (o mesmo do
-            // encerramento). Sem marca de empate, e a posição sai dessa ordem (a gravada fica 0 até o 1º jogo).
-            _classif = LigaDesempate.Ordenar(_classif, TipoCompetition.Liga, c => c.TimeId, CopaStats, confrontos, _decisivos);
+            // Liga de base: ordem da tabela pelos critérios completos; a posição sai dessa ordem (a gravada
+            // fica 0 até o 1º jogo). Empate em pontos no topo vai à final, como na Série A: fica marcado até
+            // ela acabar, e aí o campeão sobe para o 1º.
+            var ordem = LigaDesempate.Ordenar(_classif, TipoCompetition.Liga, c => c.TimeId, CopaStats, confrontos, _decisivos);
+            if (_liga.Status == LigaStatus.Encerrada && _liga.CampeaoTimeId is Guid campeao
+                && ordem.FindIndex(c => c.TimeId == campeao) is > 0 and var idx)
+            {
+                var doCampeao = ordem[idx];
+                ordem.RemoveAt(idx);
+                ordem.Insert(0, doCampeao);
+            }
+            _classif = ordem;
             _posicoes = _classif.Select((c, i) => (c.TimeId, Posicao: i + 1)).ToDictionary(x => x.TimeId, x => x.Posicao);
-            _empatados = new();
+            _empatados = _liga.Status == LigaStatus.Encerrada
+                ? new()
+                : LigaDesempate.EmpatadosNoTopo(_classif, false, c => c.TimeId, CopaStats, confrontos, _decisivos);
         }
         else if (_regra.DesempateSerieB)
         {

@@ -342,13 +342,9 @@ public partial class LigaAdminService : ILigaAdminService
 
             var (classif, empatados) = await EmpatadosNoTopoAsync(liga, ct);
 
-            if (liga.Divisao == Divisao.Base)
-            {
-                // Liga de base (vitrine do draft): sem jogo extra; vale a ordem da tabela.
-                liga.Status = LigaStatus.Encerrada;
-                liga.CampeaoTimeId = classif.FirstOrDefault()?.TimeId;
-            }
-            else if (classif.Count >= 2)
+            // Liga de base segue a regra da Série A: empate em pontos no topo vai à final
+            // (jogo decisivo) ou à mini liga; o saldo não dá o título.
+            if (classif.Count >= 2)
             {
                 var lider = classif[0];
 
