@@ -440,12 +440,10 @@ public class AcademiaService : IAcademiaService
     {
         if (lance.ParceiroId is not null && lance.ParceiroConfirmadoEm is null)
             return "o parceiro não confirmou";
-        if (await _db.AcademiaConcessoes.AnyAsync(c => c.AdministradorId == lance.AdministradorId && c.EncerradaEm == null
-                && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada, ct))
-            return "o administrador já administra outra academia";
-        if (lance.ParceiroId is Guid parceiro && await _db.AcademiaConcessoes.AnyAsync(c => c.ParceiroId == parceiro && c.EncerradaEm == null
-                && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada, ct))
-            return "o parceiro já é parceiro de outra academia";
+        if (await JaTemAcademiaAsync(lance.AdministradorId, temporada, ct))
+            return "o clube já administra outra academia";
+        if (lance.ParceiroId is Guid parceiro && await JaTemAcademiaAsync(parceiro, temporada, ct))
+            return "o parceiro já administra outra academia";
 
         var exigido = AcademiasRegras.SaldoExigido(categoria, lance.Valor, lance.Influencia);
         var (doAdmin, doParceiro) = AcademiasRegras.Dividir(exigido, lance.PercentualAdministrador, lance.ParceiroId is not null);
@@ -455,6 +453,15 @@ public class AcademiaService : IAcademiaService
             return $"o parceiro não tem {Mi(doParceiro)} no caixa";
         return null;
     }
+
+    /// <summary>Os dois clubes da dupla administram juntos; cada clube está em uma academia só por vez.</summary>
+    private Task<bool> JaTemAcademiaAsync(Guid teamId, int temporada, CancellationToken ct) =>
+        _db.AcademiaConcessoes.AnyAsync(c => (c.AdministradorId == teamId || c.ParceiroId == teamId) && c.EncerradaEm == null
+            && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada, ct);
+
+    /// <summary>Influência de um clube na temporada (nula se ainda não calculada).</summary>
+    private Task<int?> InfluenciaDoClubeAsync(Guid teamId, int temporada, CancellationToken ct) =>
+        _db.AcademiaInfluencias.Where(i => i.Temporada == temporada && i.TeamId == teamId).Select(i => (int?)i.Influencia).FirstOrDefaultAsync(ct);
 
     private async Task<decimal> DisponivelAsync(Guid teamId, CancellationToken ct) =>
         await _db.Teams.Where(t => t.TeamId == teamId).Select(t => t.Budget - t.BudgetBlocked).FirstOrDefaultAsync(ct);
@@ -613,15 +620,17 @@ public class AcademiaService : IAcademiaService
             if (valor < regras.ValorBase || valor > regras.TetoLance)
                 throw new InvalidOperationException($"O lance vai de {Mi(regras.ValorBase)} a {Mi(regras.TetoLance)}.");
             if (parceiroId == eu) throw new InvalidOperationException("O parceiro tem que ser outro clube.");
-            if (parceiroId is not null && percentualAdministrador is < 1 or > 99)
-                throw new InvalidOperationException("Com parceiro, a parte do administrador vai de 1% a 99%.");
+            if (parceiroId is not null && percentualAdministrador is < 0 or > 100)
+                throw new InvalidOperationException("A parte de cada clube vai de 0% a 100%.");
             if (parceiroId is Guid p && !await _db.Teams.SemBase().AnyAsync(x => x.TeamId == p, ct))
                 throw new InvalidOperationException("Parceiro não encontrado.");
             var pct = parceiroId is null ? 100 : percentualAdministrador;
 
-            var influencia = await _db.AcademiaInfluencias
-                .Where(i => i.Temporada == leilao.Temporada && i.TeamId == eu).Select(i => (int?)i.Influencia).FirstOrDefaultAsync(ct)
+            var influencia = await InfluenciaDoClubeAsync(eu, leilao.Temporada, ct)
                 ?? throw new InvalidOperationException("A influência desta temporada ainda não foi calculada: aguarde a organização.");
+            // Na dupla vale a maior influência dos dois (desconto e desempate).
+            if (parceiroId is Guid comQuem && await InfluenciaDoClubeAsync(comQuem, leilao.Temporada, ct) is int doParceiro)
+                influencia = Math.Max(influencia, doParceiro);
 
             var lance = await _db.AcademiaLances.FirstOrDefaultAsync(l => l.LeilaoId == leilaoId && l.AdministradorId == eu, ct);
             var agora = AgoraUtc;
@@ -676,9 +685,8 @@ public class AcademiaService : IAcademiaService
             var agora = AgoraUtc;
             if (aceita)
             {
-                if (await _db.AcademiaConcessoes.AnyAsync(c => c.ParceiroId == eu && c.EncerradaEm == null
-                        && c.TemporadaInicio <= lance.Leilao.Temporada && c.TemporadaFim >= lance.Leilao.Temporada, ct))
-                    throw new InvalidOperationException("Você já é parceiro de outra academia.");
+                if (await JaTemAcademiaAsync(eu, lance.Leilao.Temporada, ct))
+                    throw new InvalidOperationException("Você já administra outra academia.");
                 var exigido = AcademiasRegras.SaldoExigido(lance.Leilao.Academia.Categoria, lance.Valor, lance.Influencia);
                 var (_, minhaParte) = AcademiasRegras.Dividir(exigido, lance.PercentualAdministrador, true);
                 if (await DisponivelAsync(eu, ct) < minhaParte)
@@ -691,11 +699,13 @@ public class AcademiaService : IAcademiaService
                 lance.ParceiroConfirmadoEm = null;
                 lance.PercentualAdministrador = 100;
                 lance.AtualizadoEm = agora;
+                // Sem o parceiro, volta a valer só a influência de quem deu o lance.
+                lance.Influencia = await InfluenciaDoClubeAsync(lance.AdministradorId, lance.Leilao.Temporada, ct) ?? lance.Influencia;
             }
             AvisosDoTime.Criar(_db, lance.AdministradorId, AvisosDoTime.Academia,
                 aceita
                     ? $"O {meuNome} confirmou a parceria no lance pela academia {lance.Leilao.Academia.Nome}."
-                    : $"O {meuNome} recusou a parceria pela academia {lance.Leilao.Academia.Nome}: seu lance ficou solo (o caixa exigido é todo seu).",
+                    : $"O {meuNome} recusou a parceria pela academia {lance.Leilao.Academia.Nome}: seu lance ficou solo (o caixa exigido é todo seu e vale só a sua influência).",
                 "/academias", agora);
         }, ct);
 

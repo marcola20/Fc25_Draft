@@ -206,9 +206,10 @@ public class AcademiaReputacaoConfiguration : IEntityTypeConfiguration<AcademiaR
         b.Property(x => x.Tipo).IsRequired().HasMaxLength(20);
         b.Property(x => x.Descricao).IsRequired().HasMaxLength(200);
         b.HasIndex(x => new { x.Temporada, x.TeamId });
-        // Marco de atleta: uma vez por atleta e tipo; a seleção da temporada, uma vez por atleta e temporada.
-        b.HasIndex(x => new { x.Tipo, x.PlayerId }).IsUnique().HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" <> 'SELECAO'");
-        b.HasIndex(x => new { x.Tipo, x.PlayerId, x.Temporada }).IsUnique().HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" = 'SELECAO'");
+        // Marco de atleta: uma vez por atleta e tipo (a seleção da temporada, uma vez por atleta e temporada) para cada clube
+        // da dupla que administra a academia: os dois ganham o PR.
+        b.HasIndex(x => new { x.Tipo, x.PlayerId, x.TeamId }).IsUnique().HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" <> 'SELECAO'");
+        b.HasIndex(x => new { x.Tipo, x.PlayerId, x.Temporada, x.TeamId }).IsUnique().HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" = 'SELECAO'");
         b.HasOne(x => x.Team).WithMany().HasForeignKey(x => x.TeamId).OnDelete(DeleteBehavior.Cascade);
     }
 }

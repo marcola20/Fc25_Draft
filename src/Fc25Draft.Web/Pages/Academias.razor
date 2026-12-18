@@ -75,10 +75,12 @@
                             {
                                 <div class="alert alert-info py-2 small d-flex align-items-center gap-2 flex-wrap mb-2">
                                     <span>
-                                        O <strong>@convite.Administrador</strong> chamou você de parceiro: lance de @Dinheiro.Curto(convite.Valor),
-                                        sua parte é @(100 - convite.PercentualAdministrador)% — no fim você paga
-                                        @Dinheiro.Curto(AcademiasRegras.Dividir(convite.SaldoExigido, convite.PercentualAdministrador, true).Parceiro)
-                                        (valor com desconto + 1ª manutenção), se ganhar.
+                                        O <strong>@convite.Administrador</strong> chamou você para administrar junto: lance de @Dinheiro.Curto(convite.Valor),
+                                        você entra com <strong>@(100 - convite.PercentualAdministrador)%</strong>
+                                        (@Dinheiro.Curto(AcademiasRegras.Dividir(convite.Valor, convite.PercentualAdministrador, true).Parceiro) do lance)
+                                        e ele com @convite.PercentualAdministrador%. Vale a influência @convite.Influencia (@Pct(AcademiasRegras.Desconto(convite.Influencia)) de desconto).
+                                        Se ganharem, você paga <strong>@Dinheiro.Curto(AcademiasRegras.Dividir(convite.SaldoExigido, convite.PercentualAdministrador, true).Parceiro)</strong>
+                                        (sua parte do valor com desconto + 1ª manutenção).
                                     </span>
                                     @if (convite.ParceiroConfirmou)
                                     {
@@ -99,7 +101,7 @@
                                     Seu lance: <strong>@Dinheiro.Curto(meu.Valor)</strong>
                                     @if (meu.Parceiro is not null)
                                     {
-                                        <span>com @meu.Parceiro (@(100 - meu.PercentualAdministrador)%) — @(meu.ParceiroConfirmou ? "parceiro confirmou" : "esperando o parceiro confirmar")</span>
+                                        <span>com @meu.Parceiro (você @meu.PercentualAdministrador%, ele @(100 - meu.PercentualAdministrador)%; influência @meu.Influencia) — @(meu.ParceiroConfirmou ? "parceiro confirmou" : "esperando o parceiro confirmar")</span>
                                     }
                                     · se ganhar, paga @Dinheiro.Curto(meu.ValorComDesconto) + @Dinheiro.Curto(l.Manutencao) de manutenção.
                                     <button class="btn btn-link btn-sm p-0 ms-1 text-danger" @onclick="() => RetirarAsync(l)" disabled="@_ocupado">retirar</button>
@@ -114,7 +116,7 @@
                                         <input type="number" step="0.5" class="form-control form-control-sm" @bind="form.ValorMi" @bind:event="oninput" />
                                     </div>
                                     <div class="col-sm-4">
-                                        <label class="form-label small mb-0">Parceiro investidor (opcional)</label>
+                                        <label class="form-label small mb-0">Parceiro (opcional): administra junto</label>
                                         <select class="form-select form-select-sm" @bind="form.Parceiro">
                                             <option value="">— sozinho —</option>
                                             @foreach (var c in p.Clubes) { <option value="@c.TeamId">@c.Nome</option> }
@@ -123,8 +125,8 @@
                                     @if (!string.IsNullOrEmpty(form.Parceiro))
                                     {
                                         <div class="col-sm-2">
-                                            <label class="form-label small mb-0">Sua parte (%)</label>
-                                            <input type="number" min="1" max="99" class="form-control form-control-sm" @bind="form.Percentual" @bind:event="oninput" />
+                                            <label class="form-label small mb-0">Você põe (R$ mi)</label>
+                                            <input type="number" step="0.5" min="0" class="form-control form-control-sm" @bind="form.MinhaParteMi" @bind:event="oninput" />
                                         </div>
                                     }
                                     <div class="col-sm-3">
@@ -134,16 +136,27 @@
                                     </div>
                                 </div>
                                     var valor = form.ValorMi * 1_000_000m;
-                                    var comDesconto = AcademiasRegras.ValorComDesconto(valor, infl);
-                                    var exigido = comDesconto + l.Manutencao;
                                     var temParceiro = !string.IsNullOrEmpty(form.Parceiro);
-                                    var minhaParte = AcademiasRegras.Dividir(exigido, temParceiro ? form.Percentual : 100, temParceiro).Administrador;
+                                    var doParceiro = temParceiro ? _influencias?.FirstOrDefault(i => i.TeamId.ToString() == form.Parceiro)?.Influencia : null;
+                                    var daDupla = Math.Max(infl, doParceiro ?? 0);
+                                    var pct = temParceiro ? form.Percentual() : 100;
+                                    var comDesconto = AcademiasRegras.ValorComDesconto(valor, daDupla);
+                                    var exigido = comDesconto + l.Manutencao;
+                                    var (minhaParte, parteDele) = AcademiasRegras.Dividir(exigido, pct, temParceiro);
                                 <p class="small text-muted mt-1 mb-0">
-                                    Com sua influência (@infl → @Pct(AcademiasRegras.Desconto(infl)) de desconto), um lance de @Dinheiro.Curto(valor)
-                                    custa <strong>@Dinheiro.Curto(comDesconto)</strong>; com a 1ª manutenção, o caixa exigido é
-                                    <strong>@Dinheiro.Curto(exigido)</strong>@(temParceiro ? $", dos quais {Dinheiro.Curto(minhaParte)} seus" : "").
+                                    @if (temParceiro)
+                                    {
+                                        <span>Você entra com <strong>@pct%</strong> e o parceiro com <strong>@(100 - pct)%</strong>.
+                                            Vale a maior influência da dupla (@daDupla → @Pct(AcademiasRegras.Desconto(daDupla)) de desconto):</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Com sua influência (@infl → @Pct(AcademiasRegras.Desconto(infl)) de desconto):</span>
+                                    }
+                                    um lance de @Dinheiro.Curto(valor) custa <strong>@Dinheiro.Curto(comDesconto)</strong>; com a 1ª manutenção, o caixa exigido é
+                                    <strong>@Dinheiro.Curto(exigido)</strong>@(temParceiro ? $": {Dinheiro.Curto(minhaParte)} seus e {Dinheiro.Curto(parteDele)} do parceiro" : "").
                                     @if (minhaParte > p.CaixaDisponivel) { <span class="text-danger"> Seu caixa não cobre.</span> }
-                                    O desconto da candidatura em dupla é sempre o do administrador. Vence o maior lance; empate → maior influência; ainda empatado → rodada final e, se preciso, sorteio.
+                                    Vence o maior lance; empate → maior influência; ainda empatado → rodada final e, se preciso, sorteio.
                                 </p>
                             }
                             else
@@ -165,8 +178,8 @@
                 </div>
                 <div class="card-body small">
                     <p class="text-muted mb-2">
-                        A influência dá desconto no pagamento da concessão e desempata lances iguais. Na candidatura em dupla vale o desconto do
-                        <strong>administrador</strong>: para usar o desconto de outro clube, ele é quem dá o lance e você entra como parceiro.
+                        A influência dá desconto no pagamento da concessão e desempata lances iguais. Na dupla vale a <strong>maior influência
+                        dos dois</strong>, não importa quem dá o lance; os dois administram a academia juntos e cada um põe a parte que combinarem (pode ser 0).
                         Desconto: @AcademiasRegras.TabelaDesconto.
                     </p>
                     <div class="table-responsive">
@@ -202,7 +215,7 @@
                 <div class="card-body small">
                     <p class="text-muted mb-2">
                         Média das notas de quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas, pela mesma regra da seleção da rodada.
-                        Cada atleta de academia na seleção dá +5 PR ao administrador.
+                        Cada atleta de academia na seleção dá +5 PR a cada clube que administra a academia dele.
                     </p>
                     <SelecaoDaBaseTabela Selecao="sel" />
                 </div>
@@ -229,7 +242,7 @@
                                     {
                                         <button class="btn btn-sm btn-danger ms-auto" @onclick="() => QuitarAsync(grupo.Key.AcademiaId, grupo.Key.Academia, grupo.Sum(x => x.EmAberto))" disabled="@_ocupado">Quitar</button>
                                     }
-                                    else { <span class="ms-auto text-muted">quem quita é o administrador</span> }
+                                    else { <span class="ms-auto text-muted">quem quita são os clubes da concessão</span> }
                                 </div>
                             }
                             <div class="text-muted">Enquanto houver dívida a academia não compra departamentos nem renova a concessão. Duas temporadas seguidas sem pagar podem tirar a concessão (Art. 21).
@@ -435,7 +448,12 @@
     {
         public decimal ValorMi { get; set; }
         public string? Parceiro { get; set; }
-        public int Percentual { get; set; } = 50;
+        /// <summary>Quanto do lance sai do meu clube; o resto é do parceiro.</summary>
+        public decimal MinhaParteMi { get; set; }
+
+        /// <summary>Minha parte em % do lance (0 a 100), que também divide a manutenção e as receitas.</summary>
+        public int Percentual() => ValorMi <= 0 ? 100
+            : (int)Math.Clamp(decimal.Round(MinhaParteMi / ValorMi * 100m, 0, MidpointRounding.AwayFromZero), 0m, 100m);
     }
 
     private IReadOnlyList<AcademiaResumoDto>? _academias;
@@ -460,7 +478,8 @@
             {
                 ValorMi = (l.MeuLance?.Valor ?? l.ValorBase) / 1_000_000m,
                 Parceiro = l.MeuLance?.ParceiroId?.ToString(),
-                Percentual = l.MeuLance is { ParceiroId: not null } m ? m.PercentualAdministrador : 50
+                MinhaParteMi = (l.MeuLance?.Valor ?? l.ValorBase) / 1_000_000m
+                               * (l.MeuLance is { ParceiroId: not null } m ? m.PercentualAdministrador : 100) / 100m
             };
             _forms[l.LeilaoId] = f;
         }
@@ -518,11 +537,13 @@
         var f = Form(l);
         Guid? parceiro = Guid.TryParse(f.Parceiro, out var g) ? g : null;
         var valor = f.ValorMi * 1_000_000m;
+        var pct = parceiro is null ? 100 : f.Percentual();
+        var divisao = parceiro is null ? "" : $" Você entra com {pct}% e o parceiro com {100 - pct}%.";
         if (!await JSRuntime.InvokeAsync<bool>("confirm",
-                $"Lance de {Dinheiro.Curto(valor)} pela academia {l.Academia}? Se ganhar, o pagamento sai do caixa na hora em que o leilão fechar.")) return;
+                $"Lance de {Dinheiro.Curto(valor)} pela academia {l.Academia}?{divisao} Se ganhar, o pagamento sai do caixa na hora em que o leilão fechar.")) return;
         await Rodar(async () =>
         {
-            await AcademiaSvc.DarLanceAsync(await AdminAuth.GetTokenAsync(), l.LeilaoId, valor, parceiro, f.Percentual, CancellationToken.None);
+            await AcademiaSvc.DarLanceAsync(await AdminAuth.GetTokenAsync(), l.LeilaoId, valor, parceiro, pct, CancellationToken.None);
             _ok = parceiro is null ? "Lance registrado." : "Lance registrado. O parceiro precisa confirmar em Academias para ele valer.";
         });
     }

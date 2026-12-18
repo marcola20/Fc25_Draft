@@ -888,11 +888,11 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.HasIndex("Temporada", "TeamId");
 
-                    b.HasIndex("Tipo", "PlayerId")
+                    b.HasIndex("Tipo", "PlayerId", "TeamId")
                         .IsUnique()
                         .HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" <> 'SELECAO'");
 
-                    b.HasIndex("Tipo", "PlayerId", "Temporada")
+                    b.HasIndex("Tipo", "PlayerId", "Temporada", "TeamId")
                         .IsUnique()
                         .HasFilter("\"PlayerId\" IS NOT NULL AND \"Tipo\" = 'SELECAO'");
 

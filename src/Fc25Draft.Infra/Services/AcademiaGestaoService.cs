@@ -66,10 +66,10 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         return texto.Length > max ? texto[..(max - 3)] + "..." : texto;
     }
 
-    /// <summary>Concessão ativa em que o clube é o administrador (no máximo uma, Art. 11).</summary>
+    /// <summary>Concessão ativa que o clube administra, sozinho ou em dupla (uma por clube).</summary>
     private Task<AcademiaConcessao?> ConcessaoQueAdministroAsync(Guid eu, int temporada, CancellationToken ct) =>
         _db.AcademiaConcessoes.Include(c => c.Academia)
-            .Where(c => c.AdministradorId == eu && c.EncerradaEm == null && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada)
+            .Where(c => (c.AdministradorId == eu || c.ParceiroId == eu) && c.EncerradaEm == null && c.TemporadaInicio <= temporada && c.TemporadaFim >= temporada)
             .OrderByDescending(c => c.TemporadaInicio)
             .FirstOrDefaultAsync(ct);
 
@@ -119,8 +119,12 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         if (await TemporadaAtualAsync(ct) is not int t) return null;
 
         var concessao = await ConcessaoQueAdministroAsync(eu, t, ct);
-        var relatorios = await RelatoriosDtoAsync(_db.AcademiaScoutRelatorios.AsNoTracking().Where(r => r.TeamId == eu), ct);
-        var indicacoes = await IndicacoesDtoAsync(_db.AcademiaIndicacoes.AsNoTracking().Where(i => i.TeamId == eu)
+        // A dupla vê o que os dois fizeram pela academia de agora.
+        var academiaAtual = concessao?.AcademiaId;
+        var relatorios = await RelatoriosDtoAsync(_db.AcademiaScoutRelatorios.AsNoTracking()
+            .Where(r => r.TeamId == eu || (academiaAtual != null && r.AcademiaId == academiaAtual && r.Temporada == t)), ct);
+        var indicacoes = await IndicacoesDtoAsync(_db.AcademiaIndicacoes.AsNoTracking()
+            .Where(i => i.TeamId == eu || (academiaAtual != null && i.AcademiaId == academiaAtual))
             .OrderByDescending(i => i.Status == AcademiasDesenvolvimento.IndicacaoPendente).ThenByDescending(i => i.CriadaEm).Take(30), ct);
 
         // Dívidas de concessões em que sou administrador ou parceiro (a de agora ou de antes).
@@ -129,7 +133,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
                         && _db.AcademiaConcessoes.Any(x => x.ConcessaoId == c.ConcessaoId && (x.AdministradorId == eu || x.ParceiroId == eu)))
             .OrderBy(c => c.Temporada)
             .Select(c => new AcademiaDividaDto(c.CobrancaId, c.AcademiaId, c.Academia.Nome, c.Temporada, c.Valor, c.ValorNaoPago,
-                _db.AcademiaConcessoes.Any(x => x.ConcessaoId == c.ConcessaoId && x.AdministradorId == eu)))
+                true))
             .ToListAsync(ct);
 
         if (concessao is null && relatorios.Count == 0 && indicacoes.Count == 0 && dividas.Count == 0) return null;
@@ -176,7 +180,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
             var t = await TemporadaObrigatoriaAsync(ct);
             var concessao = await ConcessaoQueAdministroAsync(eu, t, ct)
-                ?? throw new UnauthorizedAccessException("Só o clube administrador de uma academia usa o scout dela.");
+                ?? throw new UnauthorizedAccessException("Só os clubes que administram uma academia usam o scout dela.");
             var academiaId = concessao.AcademiaId;
             var (nivel, total, usados, _) = await CotaAsync(academiaId, t, ct);
             if (total == 0)
@@ -251,7 +255,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
             var t = await TemporadaObrigatoriaAsync(ct);
             var concessao = await ConcessaoQueAdministroAsync(eu, t, ct)
-                ?? throw new UnauthorizedAccessException("Só o clube administrador de uma academia indica atletas (Art. 58).");
+                ?? throw new UnauthorizedAccessException("Só os clubes que administram uma academia indicam atletas (Art. 58).");
             var pendentes = await _db.AcademiaIndicacoes.CountAsync(i => i.AcademiaId == concessao.AcademiaId
                 && i.Status == AcademiasDesenvolvimento.IndicacaoPendente, ct);
             if (pendentes >= AcademiasDesenvolvimento.MaxIndicacoesPendentes)
@@ -426,7 +430,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             return resumo;
         }, ct);
 
-    /// <summary>PR de campeã/vice ao administrador da concessão na temporada; não repete o que o admin já deu à mão.</summary>
+    /// <summary>PR de campeã/vice aos clubes da concessão na temporada; não repete o que o admin já deu à mão.</summary>
     private async Task<string> PrDaBaseAsync(Academia academia, string tipo, int temporada, DateTime agora, CancellationToken ct)
     {
         var regra = AcademiasDesenvolvimento.RegraReputacao(tipo);
@@ -434,13 +438,10 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             return $"PR de {regra.Nome.ToLowerInvariant()} já tinha sido dado";
         var c = await AcademiaReceitas.ConcessaoAtivaAsync(_db, academia.AcademiaId, temporada, ct);
         if (c is null) return $"{academia.Nome} sem concessão: PR para ninguém";
-        _db.AcademiaReputacoes.Add(new AcademiaReputacao
-        {
-            Id = Guid.NewGuid(), Temporada = temporada, TeamId = c.AdministradorId, AcademiaId = academia.AcademiaId,
-            Tipo = tipo, Pontos = regra.Pontos, Descricao = $"{regra.Nome} {temporada}: {academia.Nome}", CriadaEm = agora
-        });
-        var admin = await _db.Teams.Where(t => t.TeamId == c.AdministradorId).Select(t => t.TeamName).FirstAsync(ct);
-        return $"+{regra.Pontos} PR ao {admin}";
+        AcademiaReputacoes.Dar(_db, c, academia.AcademiaId, temporada, null, tipo, regra.Pontos, $"{regra.Nome} {temporada}: {academia.Nome}", agora);
+        var donos = AcademiaReputacoes.Donos(c).ToList();
+        var nomes = await _db.Teams.Where(t => donos.Contains(t.TeamId)).Select(t => t.TeamName).ToListAsync(ct);
+        return $"+{regra.Pontos} PR para {string.Join(" e ", nomes)}";
     }
 
     // ── Seleção da temporada da Liga de Base (PR +5, Art. 16) ─────────────────────
@@ -549,12 +550,12 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         var (problema, formacao, lista) = await MontarSelecaoAsync(liga, ct);
         if (problema is not null) return "sem seleção da temporada (" + problema.TrimEnd('.') + ")";
         var academias = await AcademiasDosSelecionadosAsync(lista, ct);
-        var antes = _db.AcademiaReputacoes.Local.Count;
+        var antes = _db.AcademiaReputacoes.Local.ToHashSet();
         foreach (var s in lista)
             if (academias.TryGetValue(s.PlayerId, out var a))
                 await AcademiaReputacoes.MarcoAsync(_db, AcademiasDesenvolvimento.ReputacaoSelecao, s.PlayerId, a.AcademiaId, temporada,
                     $"{s.Nome} na seleção da Liga de Base {temporada} ({a.Nome})", agora, ct);
-        var dados = _db.AcademiaReputacoes.Local.Count - antes;
+        var dados = AcademiaReputacoes.NovosEventos(_db, antes);
         return $"seleção da temporada ({formacao}): {academias.Count} de {lista.Count} são de academia, {dados} PR de +5 dado(s) agora";
     }
 
@@ -574,8 +575,9 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             if (!admin)
             {
                 var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
-                cobrancas = cobrancas.Where(c => c.ConcessaoId is Guid id && concessoes.TryGetValue(id, out var x) && x.AdministradorId == eu).ToList();
-                if (cobrancas.Count == 0) throw new UnauthorizedAccessException("Só o administrador da concessão que deve quita a dívida.");
+                cobrancas = cobrancas.Where(c => c.ConcessaoId is Guid id && concessoes.TryGetValue(id, out var x)
+                    && (x.AdministradorId == eu || x.ParceiroId == eu)).ToList();
+                if (cobrancas.Count == 0) throw new UnauthorizedAccessException("Só os clubes da concessão que deve quitam a dívida.");
             }
 
             // Plano: caixa da academia primeiro; o resto, os clubes da concessão que deve, pela contribuição. Tudo ou nada.
@@ -675,8 +677,8 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             preco = decimal.Round(preco, 0, MidpointRounding.AwayFromZero);
             if (preco < 0) throw new InvalidOperationException("O preço não pode ser negativo.");
             if (novoParceiroId == novoAdministradorId) throw new InvalidOperationException("O parceiro tem que ser outro clube.");
-            if (novoParceiroId is not null && percentualAdministrador is < 1 or > 99)
-                throw new InvalidOperationException("Com parceiro, a parte do administrador vai de 1% a 99%.");
+            if (novoParceiroId is not null && percentualAdministrador is < 0 or > 100)
+                throw new InvalidOperationException("A parte de cada clube vai de 0% a 100%.");
             var pct = novoParceiroId is null ? 100 : percentualAdministrador;
             if (antiga.AdministradorId == novoAdministradorId && antiga.ParceiroId == novoParceiroId && antiga.PercentualAdministrador == pct)
                 throw new InvalidOperationException("Os donos novos são os mesmos de agora.");
@@ -685,14 +687,14 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             if (!novos.ContainsKey(novoAdministradorId) || (novoParceiroId is Guid np && !novos.ContainsKey(np)))
                 throw new InvalidOperationException("Clube não encontrado.");
 
-            // Art. 11: um clube administra uma academia e é parceiro de, no máximo, outra.
+            // Os dois clubes da dupla administram: cada clube está em uma academia só por vez.
             bool Ativa(AcademiaConcessao c) => c.EncerradaEm == null && c.TemporadaInicio <= t && c.TemporadaFim >= t && c.ConcessaoId != antiga.ConcessaoId;
             var outras = (await _db.AcademiaConcessoes.AsNoTracking()
                 .Where(c => c.EncerradaEm == null && c.TemporadaFim >= t && c.ConcessaoId != antiga.ConcessaoId).ToListAsync(ct)).Where(Ativa).ToList();
-            if (outras.Any(c => c.AdministradorId == novoAdministradorId))
+            if (outras.Any(c => c.AdministradorId == novoAdministradorId || c.ParceiroId == novoAdministradorId))
                 throw new InvalidOperationException($"O {novos[novoAdministradorId].TeamName} já administra outra academia.");
-            if (novoParceiroId is Guid parc && outras.Any(c => c.ParceiroId == parc))
-                throw new InvalidOperationException($"O {novos[parc].TeamName} já é parceiro de outra academia.");
+            if (novoParceiroId is Guid parc && outras.Any(c => c.AdministradorId == parc || c.ParceiroId == parc))
+                throw new InvalidOperationException($"O {novos[parc].TeamName} já administra outra academia.");
 
             // Capacidade financeira (Art. 65): o preço + uma manutenção da categoria, cada um na sua parte.
             var manutencao = AcademiasRegras.Da(antiga.Academia.Categoria).Manutencao;

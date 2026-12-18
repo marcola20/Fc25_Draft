@@ -8,7 +8,8 @@ namespace Fc25Draft.Infra.Services;
 
 /// <summary>
 /// Pontos de Reputação (Art. 16) dados automaticamente. Usa o DbContext de quem chama e não salva.
-/// O PR vai ao administrador da concessão ativa da academia formadora; sem concessão, ninguém ganha.
+/// O PR vai aos dois clubes da concessão ativa da academia formadora (administrador e parceiro, cada um com os pontos
+/// inteiros); sem concessão, ninguém ganha.
 /// </summary>
 public static class AcademiaReputacoes
 {
@@ -23,13 +24,28 @@ public static class AcademiaReputacoes
         if (concessao is null) return;
 
         var regra = AcademiasDesenvolvimento.RegraReputacao(tipo);
-        db.AcademiaReputacoes.Add(new AcademiaReputacao
-        {
-            Id = Guid.NewGuid(), Temporada = temporada, TeamId = concessao.AdministradorId, AcademiaId = academiaId,
-            PlayerId = playerId, Tipo = tipo, Pontos = regra.Pontos,
-            Descricao = descricao.Length > 200 ? descricao[..197] + "..." : descricao, CriadaEm = agoraUtc
-        });
+        Dar(db, concessao, academiaId, temporada, playerId, tipo, regra.Pontos, descricao, agoraUtc);
     }
+
+    /// <summary>Lança o PR para cada clube da concessão (administrador e parceiro). Não salva.</summary>
+    internal static void Dar(DraftDbContext db, AcademiaConcessao concessao, Guid academiaId, int temporada, int? playerId, string tipo,
+        int pontos, string descricao, DateTime agoraUtc)
+    {
+        var texto = descricao.Length > 200 ? descricao[..197] + "..." : descricao;
+        foreach (var teamId in Donos(concessao))
+            db.AcademiaReputacoes.Add(new AcademiaReputacao
+            {
+                Id = Guid.NewGuid(), Temporada = temporada, TeamId = teamId, AcademiaId = academiaId,
+                PlayerId = playerId, Tipo = tipo, Pontos = pontos, Descricao = texto, CriadaEm = agoraUtc
+            });
+    }
+
+    internal static IEnumerable<Guid> Donos(AcademiaConcessao c) =>
+        c.ParceiroId is Guid p ? new[] { c.AdministradorId, p } : new[] { c.AdministradorId };
+
+    /// <summary>Quantos PR (eventos, não linhas: a dupla ganha uma linha cada) entraram no contexto desde <paramref name="antes"/>.</summary>
+    internal static int NovosEventos(DraftDbContext db, IReadOnlySet<AcademiaReputacao> antes) =>
+        db.AcademiaReputacoes.Local.Where(r => !antes.Contains(r)).Select(r => (r.Tipo, r.PlayerId, r.AcademiaId, r.Temporada)).Distinct().Count();
 
     /// <summary>Academia que formou o jogador por último (sem complemento); nula se nunca passou por academia.</summary>
     internal static async Task<Guid?> AcademiaFormadoraAsync(DraftDbContext db, int playerId, CancellationToken ct) =>

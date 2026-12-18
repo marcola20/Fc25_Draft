@@ -101,14 +101,13 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         var temporada = await TemporadaAtualAsync(ct);
         var concessao = temporada is int t ? await AcademiaReceitas.ConcessaoAtivaAsync(_db, academiaId, t, ct) : null;
         var meuTime = await _db.TimeIdPorTokenAsync(token, ct);
-        var souAdministrador = meuTime is Guid eu && concessao?.AdministradorId == eu;
-        var souDono = souAdministrador || (meuTime is Guid eu2 && concessao?.ParceiroId == eu2);
+        // Os dois clubes da dupla administram a academia.
+        var souDono = meuTime is Guid eu && (concessao?.AdministradorId == eu || concessao?.ParceiroId == eu);
         if (!admin && !souDono) return null;
 
         string? bloqueio = null;
         if (await InadimplenteAsync(academiaId, concessao, ct)) bloqueio = "Manutenção em aberto: novos investimentos suspensos até quitar.";
         else if (concessao is null && !admin) bloqueio = "Sem concessão ativa.";
-        else if (!admin && !souAdministrador) bloqueio = "Só o clube administrador compra departamentos.";
 
         var itens = AcademiasDesenvolvimento.Departamentos.Select(r =>
         {
@@ -119,7 +118,7 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         }).ToList();
 
         return new AcademiaDepartamentosDto(academia.AcademiaId, academia.Nome, principal || souDono ? academia.Saldo : null,
-            admin || souAdministrador, bloqueio, itens);
+            admin || souDono, bloqueio, itens);
     }
 
     public Task<string> ComprarDepartamentoAsync(Guid academiaId, DepartamentoAcademia tipo, int nivel, string? token, bool admin, CancellationToken ct) =>
@@ -133,8 +132,8 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
             if (!admin)
             {
                 var meuTime = await _db.TimeIdPorTokenAsync(token, ct);
-                if (meuTime is null || concessao?.AdministradorId != meuTime)
-                    throw new UnauthorizedAccessException("Só o clube administrador da academia compra departamentos.");
+                if (meuTime is null || (concessao?.AdministradorId != meuTime && concessao?.ParceiroId != meuTime))
+                    throw new UnauthorizedAccessException("Só os clubes que administram a academia compram departamentos.");
             }
             if (await InadimplenteAsync(academiaId, concessao, ct))
                 throw new InvalidOperationException("A academia tem manutenção em aberto: novos investimentos estão suspensos.");
@@ -672,16 +671,17 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 ? pontos ?? throw new InvalidOperationException("Diga quantos PR (pode ser negativo).")
                 : regra.Pontos;
             var texto = string.IsNullOrWhiteSpace(descricao) ? $"{regra.Nome}: {academia.Nome}" : descricao.Trim();
-            _db.AcademiaReputacoes.Add(new AcademiaReputacao
-            {
-                Id = Guid.NewGuid(), Temporada = temporada, TeamId = concessao.AdministradorId, AcademiaId = academiaId,
-                Tipo = tipo, Pontos = valor, Descricao = texto.Length > 200 ? texto[..197] + "..." : texto, CriadaEm = agora
-            });
+            AcademiaReputacoes.Dar(_db, concessao, academiaId, temporada, null, tipo, valor, texto, agora);
         }, ct);
 
     public async Task RemoverReputacaoAsync(Guid id, CancellationToken ct)
     {
-        await _db.AcademiaReputacoes.Where(r => r.Id == id).ExecuteDeleteAsync(ct);
+        // A dupla ganha uma linha cada: tirar uma tira o mesmo PR do outro clube também.
+        var r = await _db.AcademiaReputacoes.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (r is null) return;
+        await _db.AcademiaReputacoes.Where(x => x.Id == id || (x.Temporada == r.Temporada && x.AcademiaId == r.AcademiaId && x.Tipo == r.Tipo
+                && x.PlayerId == r.PlayerId && x.CriadaEm == r.CriadaEm && x.Pontos == r.Pontos && x.Descricao == r.Descricao))
+            .ExecuteDeleteAsync(ct);
     }
 
     public Task<int> ApurarMarcosDeOverallAsync(CancellationToken ct) =>
@@ -689,7 +689,7 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
 
     /// <summary>
     /// Overall 80 (+5) e 85 (+10) pela 1ª vez (Art. 16): atletas que passaram por academia e entraram nela abaixo da marca.
-    /// O PR vai ao administrador da academia formadora na temporada.
+    /// O PR vai aos dois clubes da academia formadora na temporada.
     /// </summary>
     private async Task<int> MarcosDeOverallAsync(int temporada, CancellationToken ct)
     {
@@ -697,7 +697,7 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
             .Where(p => p.Jogador.Overall >= 80 && p.OverallInicial < 85)
             .Select(p => new { p.PlayerId, p.Jogador.Name, p.Jogador.Overall, p.OverallInicial })
             .ToListAsync(ct);
-        var antes = _db.AcademiaReputacoes.Local.Count;
+        var antes = _db.AcademiaReputacoes.Local.ToHashSet();
         var agora = AgoraUtc;
         foreach (var c in candidatos)
         {
@@ -709,6 +709,6 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 await AcademiaReputacoes.MarcoAsync(_db, AcademiasDesenvolvimento.ReputacaoOverall85, c.PlayerId, academiaId, temporada,
                     $"{c.Name} chegou a overall 85", agora, ct);
         }
-        return _db.AcademiaReputacoes.Local.Count - antes;
+        return AcademiaReputacoes.NovosEventos(_db, antes);
     }
 }

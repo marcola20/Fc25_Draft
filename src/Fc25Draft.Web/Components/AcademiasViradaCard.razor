@@ -26,7 +26,7 @@
             @* 1. Premiação e seleção da Liga de Base *@
             <h3 class="h6">1. Premiação e seleção da Liga de Base @Temporada</h3>
             <p class="small text-muted mb-1">
-                Campeã: @Dinheiro.Curto(_premiacao!.Premio) no caixa da academia, +10 PR ao administrador e 1 relatório de scout extra em @(Temporada + 1).
+                Campeã: @Dinheiro.Curto(_premiacao!.Premio) no caixa da academia, +10 PR a cada clube da concessão e 1 relatório de scout extra em @(Temporada + 1).
                 Vice: +5 PR. Seleção da temporada: +5 PR por atleta de academia. Rode antes do imposto (o prêmio entra no saldo da virada). Uma vez por temporada.
             </p>
             @if (_premiacao.PagaEm is not null)
@@ -108,7 +108,7 @@
             <p class="small text-muted mb-1">
                 Sai do caixa da academia; o que faltar, os donos completam (pela contribuição de cada um). O que nem os donos cobrirem fica
                 registrado como inadimplência: 1 temporada = advertência; 2 seguidas = a concessão pode ser encerrada (à mão, em Admin → Academias).
-                Enquanto houver dívida, a academia não compra departamentos nem renova; o administrador quita em Academias (ou você perdoa).
+                Enquanto houver dívida, a academia não compra departamentos nem renova; os clubes da concessão quitam em Academias (ou você perdoa).
                 A 1ª manutenção de uma concessão nova é cobrada quando o leilão fecha.
             </p>
             @if (_manutencao!.Count == 0)
