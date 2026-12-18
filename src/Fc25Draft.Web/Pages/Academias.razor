@@ -34,7 +34,7 @@
     <p class="text-muted small mb-3">
         As 10 academias da CBFV são os times da Liga de Base. Os atletas (@AcademiasRegras.IdadeMinima a @AcademiasRegras.IdadeMaxima anos) pertencem à CBFV
         e continuam indo ao draft de graça. Cada academia é administrada por um clube (com um parceiro investidor, se quiser) que leva a
-        <strong>concessão por @AcademiasRegras.TemporadasDaConcessao temporadas</strong> num leilão. A academia tem caixa próprio, que paga a manutenção
+        <strong>concessão sem prazo</strong> num leilão: ela fica com os donos até alguém comprar deles. A academia tem caixa próprio, que paga a manutenção
         (o que faltar sai do caixa dos donos). Ela recebe: <strong>15%</strong> do valor no site de cada atleta escolhido no draft (pago pela liga);
         <strong>50%</strong> do valor do atleta vendido em leilão (os outros 50% vão aos clubes donos); e <strong>10%</strong> da 1ª transferência
         entre clubes de quem saiu dela. Na virada, o saldo parado paga imposto (Elite 20%, Nacional 15%, Regional 10%).
@@ -245,7 +245,7 @@
                                     else { <span class="ms-auto text-muted">quem quita são os clubes da concessão</span> }
                                 </div>
                             }
-                            <div class="text-muted">Enquanto houver dívida a academia não compra departamentos nem renova a concessão. Duas temporadas seguidas sem pagar podem tirar a concessão (Art. 21).
+                            <div class="text-muted">Enquanto houver dívida a academia não compra departamentos. Duas temporadas seguidas sem pagar podem tirar a concessão (Art. 21).
                                 A quitação usa o caixa da academia primeiro; o resto sai dos clubes pela contribuição. Dívida de uma concessão que já acabou sai só dos clubes dela.</div>
                         </div>
                     }
@@ -369,7 +369,7 @@
                                 @if (a.Concessao is { } c)
                                 {
                                     <span>@c.Administrador@(c.Parceiro is null ? "" : $" + {c.Parceiro}")</span>
-                                    <span class="text-muted">(até @c.TemporadaFim)</span>
+                                    <span class="text-muted">(@AcademiasRegras.Periodo(c.TemporadaInicio, c.TemporadaFim))</span>
                                 }
                                 else { <span class="text-muted">sem dono</span> }
                             </div>

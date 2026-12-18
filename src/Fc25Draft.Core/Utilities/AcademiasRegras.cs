@@ -21,7 +21,17 @@ public static class AcademiasRegras
     public const int IdadeMaximaComplemento = 25;
     public const int MaxComplementos = 4;
     public const int ElencoMinimoBase = 12;
-    public const int TemporadasDaConcessao = 3;
+    /// <summary>
+    /// A concessão não tem prazo: fica com os donos até alguém comprar (revenda) ou a CBFV tirar (encerrar).
+    /// Gravada com esta temporada final para as consultas de "concessão ativa" continuarem iguais.
+    /// </summary>
+    public const int ConcessaoSemFim = 9999;
+
+    /// <summary>"desde 2011" (sem prazo) ou "2011–2013" (concessões antigas, com fim).</summary>
+    public static string Periodo(int inicio, int fim) => fim >= ConcessaoSemFim ? $"desde {inicio}" : $"{inicio}–{fim}";
+
+    /// <summary>"sem prazo" ou "até 2013".</summary>
+    public static string Ate(int fim) => fim >= ConcessaoSemFim ? "sem prazo" : $"até {fim}";
 
     /// <summary>Draft: a liga paga ao caixa da academia este percentual do valor do jogador no site.</summary>
     public const decimal PercentualDraft = 0.15m;

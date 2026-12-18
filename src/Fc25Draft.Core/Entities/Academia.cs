@@ -40,7 +40,8 @@ public class Academia
 }
 
 /// <summary>
-/// Concessão da academia a um clube administrador (e um parceiro investidor, opcional) por 3 temporadas, renovável.
+/// Concessão da academia a um clube (e um parceiro, opcional, que administra junto). Sem prazo: vale até ser revendida
+/// ou encerrada pela CBFV (<see cref="TemporadaFim"/> = <c>AcademiasRegras.ConcessaoSemFim</c>).
 /// A contribuição de cada um (em %) divide o que os clubes pagam e recebem.
 /// </summary>
 public class AcademiaConcessao

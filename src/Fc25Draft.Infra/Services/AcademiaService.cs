@@ -396,7 +396,7 @@ public class AcademiaService : IAcademiaService
             if (await _db.AcademiaLeiloes.AnyAsync(l => l.AcademiaId == academiaId && l.Status == StatusLeilaoAcademia.Aberto, ct))
                 throw new InvalidOperationException("Já há um leilão aberto para esta academia.");
             if (await AcademiaReceitas.ConcessaoAtivaAsync(_db, academiaId, temporada, ct) is { } c)
-                throw new InvalidOperationException($"A academia {academia.Nome} já tem concessão até {c.TemporadaFim}.");
+                throw new InvalidOperationException($"A academia {academia.Nome} já tem dono ({AcademiasRegras.Ate(c.TemporadaFim)}): ela só muda de mãos numa revenda.");
             _db.AcademiaLeiloes.Add(new AcademiaLeilao
             {
                 LeilaoId = Guid.NewGuid(), AcademiaId = academiaId, Temporada = temporada,
@@ -544,13 +544,13 @@ public class AcademiaService : IAcademiaService
             {
                 ConcessaoId = Guid.NewGuid(), AcademiaId = academia.AcademiaId, AdministradorId = vencedor.AdministradorId,
                 ParceiroId = vencedor.ParceiroId, PercentualAdministrador = vencedor.ParceiroId is null ? 100 : vencedor.PercentualAdministrador,
-                TemporadaInicio = leilao.Temporada, TemporadaFim = leilao.Temporada + AcademiasRegras.TemporadasDaConcessao - 1,
+                TemporadaInicio = leilao.Temporada, TemporadaFim = AcademiasRegras.ConcessaoSemFim,
                 ValorLance = vencedor.Valor, ValorPago = preco, DescontoPercentual = desconto, LeilaoId = leilao.LeilaoId, CriadaEm = agora
             };
             _db.AcademiaConcessoes.Add(concessao);
             leilao.ConcessaoId = concessao.ConcessaoId;
 
-            var texto = $"Concessão da academia {academia.Nome} ({concessao.TemporadaInicio}–{concessao.TemporadaFim}): lance de {Mi(vencedor.Valor)} com {desconto:P0} de desconto pela influência".Replace(" %", "%");
+            var texto = $"Concessão da academia {academia.Nome} ({AcademiasRegras.Periodo(concessao.TemporadaInicio, concessao.TemporadaFim)}): lance de {Mi(vencedor.Valor)} com {desconto:P0} de desconto pela influência".Replace(" %", "%");
             foreach (var (teamId, parte) in new[] { (vencedor.AdministradorId, doAdmin), (vencedor.ParceiroId ?? Guid.Empty, doParceiro) })
             {
                 if (teamId == Guid.Empty || parte <= 0) continue;
@@ -579,22 +579,6 @@ public class AcademiaService : IAcademiaService
 
     async Task<IReadOnlyList<(Guid TeamId, string Nome)>> IAcademiaService.ClubesAsync(CancellationToken ct) =>
         (await ClubesAsync(ct)).Select(c => (c.TeamId, c.Nome)).ToList();
-
-    public async Task RenovarConcessaoAsync(Guid concessaoId, CancellationToken ct)
-    {
-        var c = await _db.AcademiaConcessoes.FirstOrDefaultAsync(x => x.ConcessaoId == concessaoId && x.EncerradaEm == null, ct)
-            ?? throw new KeyNotFoundException("Concessão ativa não encontrada.");
-        // Art. 8: renovação exige regularidade financeira.
-        var divida = await _db.AcademiaCobrancas.Where(x => x.ConcessaoId == concessaoId && x.ValorNaoPago > 0).SumAsync(x => x.ValorNaoPago, ct);
-        if (divida > 0)
-            throw new InvalidOperationException($"A concessão tem {Mi(divida)} de manutenção em aberto: só renova depois de quitar (ou a CBFV perdoar).");
-        // Renova uma vez, perto do fim: na última temporada da concessão (ou depois dela, antes do leilão seguinte).
-        var temporada = await TemporadaObrigatoriaAsync(ct);
-        if (c.TemporadaFim > temporada)
-            throw new InvalidOperationException($"A concessão vai até {c.TemporadaFim}: a renovação só abre na última temporada dela.");
-        c.TemporadaFim += AcademiasRegras.TemporadasDaConcessao;
-        await _db.SaveChangesAsync(ct);
-    }
 
     public async Task EncerrarConcessaoAsync(Guid concessaoId, string motivo, CancellationToken ct)
     {

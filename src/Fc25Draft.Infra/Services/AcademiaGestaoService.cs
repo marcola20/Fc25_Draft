@@ -742,8 +742,8 @@ public class AcademiaGestaoService : IAcademiaGestaoService
             _db.AcademiaConcessoes.Add(nova);
 
             Avisar(antiga, $"A concessão da academia {antiga.Academia.Nome} foi revendida a {nomesNovos}" + (preco > 0 ? $" por {Mi(preco)}." : "."), agora);
-            Avisar(nova, $"Você assumiu a academia {antiga.Academia.Nome} até {nova.TemporadaFim}" + (preco > 0 ? $" ({Mi(preco)} pagos a {nomesAntigos})." : "."), agora);
-            return $"Concessão da academia {antiga.Academia.Nome} passou para {nomesNovos} até {nova.TemporadaFim}"
+            Avisar(nova, $"Você assumiu a academia {antiga.Academia.Nome} ({AcademiasRegras.Ate(nova.TemporadaFim)})" + (preco > 0 ? $" ({Mi(preco)} pagos a {nomesAntigos})." : "."), agora);
+            return $"Concessão da academia {antiga.Academia.Nome} passou para {nomesNovos} ({AcademiasRegras.Ate(nova.TemporadaFim)})"
                    + (preco > 0 ? $"; {Mi(preco)} foram de {nomesNovos} para {nomesAntigos}." : ".");
         }, ct);
 }

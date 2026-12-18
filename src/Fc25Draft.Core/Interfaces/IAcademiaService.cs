@@ -52,7 +52,6 @@ public interface IAcademiaService
     /// <summary>Clubes que podem ter concessão (os do Power Ranking, sem os da base), por nome.</summary>
     Task<IReadOnlyList<(Guid TeamId, string Nome)>> ClubesAsync(CancellationToken ct);
 
-    Task RenovarConcessaoAsync(Guid concessaoId, CancellationToken ct);
     Task EncerrarConcessaoAsync(Guid concessaoId, string motivo, CancellationToken ct);
 
     // ── Clubes ─────────────────────────────────────────────────────────────────

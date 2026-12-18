@@ -69,7 +69,7 @@
                                     @if (a.Concessao is { } c)
                                     {
                                         <span>@c.Administrador@(c.Parceiro is null ? "" : $" ({c.PercentualAdministrador}%) + {c.Parceiro} ({100 - c.PercentualAdministrador}%)")</span>
-                                        <span class="text-muted"> · @c.TemporadaInicio–@c.TemporadaFim</span>
+                                        <span class="text-muted"> · @AcademiasRegras.Periodo(c.TemporadaInicio, c.TemporadaFim)</span>
                                     }
                                     else { <span class="text-muted">sem dono</span> }
                                     @if (a.TemporadasInadimplente > 0)
@@ -97,7 +97,7 @@
                 </table>
             </div>
             <div class="card-footer small text-muted">
-                Leilão da concessão (3 temporadas): @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)}: base {Dinheiro.Curto(r.ValorBase)}, teto {Dinheiro.Curto(r.TetoLance)}, manutenção {Dinheiro.Curto(r.Manutencao)}/temporada")).
+                Leilão da concessão (sem prazo, até ser revendida): @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)}: base {Dinheiro.Curto(r.ValorBase)}, teto {Dinheiro.Curto(r.TetoLance)}, manutenção {Dinheiro.Curto(r.Manutencao)}/temporada")).
                 Vence o maior lance; empate → maior influência → rodada final → sorteio. Lances fechados: cada clube vê só o seu.
                 <button class="btn btn-sm btn-outline-danger ms-2" @onclick="ApagarLancesAsync" disabled="@_ocupado">Apagar todos os lances</button>
             </div>
@@ -390,7 +390,7 @@
                             @foreach (var c in d.Concessoes)
                             {
                                 <li class="mb-1">
-                                    <strong>@c.TemporadaInicio–@c.TemporadaFim</strong>: @c.Administrador@(c.Parceiro is null ? "" : $" ({c.PercentualAdministrador}%) + {c.Parceiro}")
+                                    <strong>@AcademiasRegras.Periodo(c.TemporadaInicio, c.TemporadaFim)</strong>: @c.Administrador@(c.Parceiro is null ? "" : $" ({c.PercentualAdministrador}%) + {c.Parceiro}")
                                     — lance @Dinheiro.Curto(c.ValorLance), pago @Dinheiro.Curto(c.ValorPago)
                                     @if (c.EncerradaEm is not null)
                                     {
@@ -398,10 +398,6 @@
                                     }
                                     else
                                     {
-                                        @if (_temporada is int tr && c.TemporadaFim <= tr)
-                                        {
-                                            <button class="btn btn-link btn-sm p-0 ms-2" @onclick="() => RenovarAsync(c)" disabled="@_ocupado">renovar +@AcademiasRegras.TemporadasDaConcessao</button>
-                                        }
                                         <button class="btn btn-link btn-sm p-0 ms-2 text-danger" @onclick="() => EncerrarConcessaoAsync(c)" disabled="@_ocupado">encerrar</button>
                                     }
                                 </li>
@@ -413,7 +409,7 @@
                         <div class="border rounded p-2 mb-3 small">
                             <div class="fw-semibold">Revenda da concessão (Art. 65)</div>
                             <p class="text-muted mb-2">
-                                Depois que os clubes combinarem: a concessão de @atual.Administrador passa aos novos donos até @atual.TemporadaFim. O preço sai do caixa dos novos
+                                Depois que os clubes combinarem: a concessão de @atual.Administrador passa aos novos donos (@AcademiasRegras.Ate(atual.TemporadaFim)). O preço sai do caixa dos novos
                                 (pela parte de cada um) e vai aos atuais (pela contribuição deles). Os novos precisam ter a parte do preço + a parte de uma manutenção.
                                 Dívida antiga fica com quem devia; departamentos ficam com a academia.
                             </p>
@@ -810,16 +806,6 @@
         _ok = $"Influência de {_temporada} calculada e congelada ({_influencias.Count} clubes).";
     });
 
-    private async Task RenovarAsync(AcademiaConcessaoDto c)
-    {
-        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Renovar a concessão de {c.Administrador} por mais {AcademiasRegras.TemporadasDaConcessao} temporadas (até {c.TemporadaFim + AcademiasRegras.TemporadasDaConcessao})?")) return;
-        await Rodar(async () =>
-        {
-            await AcademiaSvc.RenovarConcessaoAsync(c.ConcessaoId, CancellationToken.None);
-            _ok = "Concessão renovada.";
-        });
-    }
-
     private async Task EncerrarConcessaoAsync(AcademiaConcessaoDto c)
     {
         var motivo = await JSRuntime.InvokeAsync<string?>("prompt", $"Encerrar a concessão de {c.Administrador}? Diga o motivo (ex.: intervenção por inadimplência, Art. 21/64). Nada é devolvido; os atletas ficam na academia e a dívida, com quem devia.");
@@ -955,7 +941,7 @@
         var preco = _revPrecoMi * 1_000_000m;
         var nomes = _clubes.First(c => c.TeamId == admin).Nome + (parceiro is Guid pp ? " + " + _clubes.First(c => c.TeamId == pp).Nome : "");
         if (!await JSRuntime.InvokeAsync<bool>("confirm",
-                $"Passar a concessão de {atual.Administrador} para {nomes} até {atual.TemporadaFim}, por {Dinheiro.Curto(preco)}? Não dá para desfazer.")) return;
+                $"Passar a concessão de {atual.Administrador} para {nomes} ({AcademiasRegras.Ate(atual.TemporadaFim)}), por {Dinheiro.Curto(preco)}? Não dá para desfazer.")) return;
         await Rodar(async () =>
         {
             _ok = await GestaoSvc.TransferirConcessaoAsync(atual.ConcessaoId, admin, parceiro, _revPercentual, preco, CancellationToken.None);
