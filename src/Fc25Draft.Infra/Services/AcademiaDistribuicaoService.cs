@@ -464,10 +464,11 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
                     .Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.AposentadoNaTemporada == null
                                 && p.Age >= AcademiasRegras.IdadeMinimaComplemento && p.Age <= AcademiasRegras.IdadeMaximaComplemento
                                 && !_db.AcademiaVinculos.Any(v => v.PlayerId == p.PlayerId && v.SaidaEm == null))
-                    .Select(p => new { p.PlayerId, p.PositionId })
+                    .Select(p => new { p.PlayerId, p.PositionId, p.Age })
                     .ToListAsync(ct))
                 .GroupBy(p => SelecaoDaRodada.SetorDa(p.PositionId))
-                .ToDictionary(g => g.Key, g => (IReadOnlyList<int>)g.Select(p => p.PlayerId).ToList());
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<(int PlayerId, int Faixa)>)g
+                    .Select(p => (p.PlayerId, Math.Max(0, (p.Age ?? 0) - AcademiasRegras.IdadePreferidaComplemento))).ToList());
 
             var escolhidos = AcademiasDistribuicao.SortearComplementos(noSorteio, candidatos, Random.Shared);
             var agora = AgoraUtc;
@@ -497,7 +498,7 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
             var msg = escolhidos.Count == 0 ? "Nenhum complemento sorteado" : $"{escolhidos.Count} complemento(s) sorteado(s)";
             if (semCobrir.Count == 0) return msg + ": todos os times completos.";
             return msg + $". Ainda falta: {string.Join("; ", semCobrir)}" +
-                   (faltaNaLista.Count > 0 ? $" — acabaram os sem clube de 24–25 anos em {string.Join(", ", faltaNaLista)}." : ".");
+                   (faltaNaLista.Count > 0 ? $" — acabaram os sem clube de {AcademiasRegras.IdadeMinimaComplemento}–{AcademiasRegras.IdadeMaximaComplemento} anos em {string.Join(", ", faltaNaLista)}." : ".");
         }, ct);
 
     public Task<int> TirarComplementosAsync(int temporada, CancellationToken ct) =>

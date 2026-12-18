@@ -486,7 +486,7 @@
     private async Task SortearComplementosAsync()
     {
         if (!await JSRuntime.InvokeAsync<bool>("confirm",
-                "Sortear complementos (24–25 anos, sem clube) para o que falta em cada time? Até 4 por time; só preenche o que ainda falta.")) return;
+                "Sortear complementos (sem clube; 24–25 anos primeiro, 26 e 27 só se faltar) para o que falta em cada time? Até 4 por time; só preenche o que ainda falta.")) return;
         await Rodar(async () => _ok = await DistSvc.SortearComplementosAsync(_temporada!.Value, CancellationToken.None));
     }
 
@@ -592,7 +592,7 @@
                             <th>GOL</th><th>DEF</th><th>MEI</th><th>ATA</th>
                             <th>Sorteados</th>
                             <th title="já estavam e ficaram fora do sorteio">Mantidos</th>
-                            <th title="complementos 24–25 anos (até 4)">Compl.</th>
+                            <th title="complementos 24–27 anos (até 4)">Compl.</th>
                             <th class="text-start" title="para o mínimo de 2 GOL, 5 DEF, 5 MEI e 3 ATA (contando os mantidos); a CBFV cobre com até 4 complementos">Faltam p/ jogar</th>
                             <th>Vagas</th>
                         </tr>
@@ -635,7 +635,7 @@
             <div class="card-footer small text-muted">
                 O sorteio troca atletas do mesmo nível entre as academias até cada elenco chegar perto de 2 GOL, 5 DEF, 5 MEI e 3 ATA
                 (contando os que já estavam). O que ainda faltar, a CBFV cobre com os complementos (até 4 por time): depois de aplicar,
-                <strong>Sortear complementos</strong> escolhe ao acaso sem clube de 24–25 anos da posição que falta.
+                <strong>Sortear complementos</strong> escolhe ao acaso sem clube da posição que falta: 24–25 anos primeiro, 26 e 27 só se acabarem.
             </div>
             @{ var semVaga = d.Atletas.Count(a => !a.Excluido && a.OrdemSorteio is not null && a.AcademiaSorteadaId is null); }
             @if (semVaga > 0)

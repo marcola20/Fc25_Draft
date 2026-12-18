@@ -220,13 +220,15 @@ public static class AcademiasDistribuicao
     /// <summary>
     /// Sorteia complementos para cobrir o que falta de cada setor (<see cref="MinimoPorSetor"/>), até o limite de cada academia.
     /// Vai em rodadas: um por academia (em ordem aleatória) por vez, para que, se faltar goleiro na lista, a falta se espalhe.
+    /// Candidatos por faixa (0 = preferidos, 1, 2…): a faixa seguinte só entra quando a anterior acaba; dentro dela, ao acaso.
     /// </summary>
     public static List<(Guid AcademiaId, int PlayerId, SelecaoDaRodada.Setor Setor)> SortearComplementos(
         IReadOnlyList<AcademiaNosComplementos> academias,
-        IReadOnlyDictionary<SelecaoDaRodada.Setor, IReadOnlyList<int>> candidatos,
+        IReadOnlyDictionary<SelecaoDaRodada.Setor, IReadOnlyList<(int PlayerId, int Faixa)>> candidatos,
         Random rnd)
     {
-        var fila = Setores.ToDictionary(s => s, s => new Queue<int>((candidatos.GetValueOrDefault(s) ?? Array.Empty<int>()).OrderBy(_ => rnd.Next())));
+        var fila = Setores.ToDictionary(s => s, s => new Queue<int>((candidatos.GetValueOrDefault(s) ?? Array.Empty<(int, int)>())
+            .OrderBy(c => c.Faixa).ThenBy(_ => rnd.Next()).Select(c => c.PlayerId)));
         var falta = academias.ToDictionary(a => a.AcademiaId, a => Faltam(s => a.Tem.GetValueOrDefault(s)));
         var livres = academias.ToDictionary(a => a.AcademiaId, a => a.ComplementosLivres);
         var escolhidos = new List<(Guid, int, SelecaoDaRodada.Setor)>();

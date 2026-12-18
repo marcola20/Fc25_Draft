@@ -18,7 +18,9 @@ public static class AcademiasRegras
     public const int IdadeMinima = 15;
     public const int IdadeMaxima = 23;
     public const int IdadeMinimaComplemento = 24;
-    public const int IdadeMaximaComplemento = 25;
+    public const int IdadeMaximaComplemento = 27;
+    /// <summary>No sorteio dos complementos, os de 24–25 vêm antes; 26 e 27 só se faltar gente (pedido de 18/12/2026).</summary>
+    public const int IdadePreferidaComplemento = 25;
     public const int MaxComplementos = 4;
     public const int ElencoMinimoBase = 12;
     /// <summary>

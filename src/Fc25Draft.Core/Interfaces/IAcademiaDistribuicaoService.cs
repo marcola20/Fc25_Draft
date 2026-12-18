@@ -33,7 +33,7 @@ public interface IAcademiaDistribuicaoService
     Task<string> AplicarAsync(int temporada, CancellationToken ct);
 
     /// <summary>
-    /// Depois de aplicar: sorteia complementos (24–25, sem clube, sem academia) para cobrir o que falta de cada setor,
+    /// Depois de aplicar: sorteia complementos (24–27, 24–25 primeiro; sem clube, sem academia) para cobrir o que falta de cada setor,
     /// até 4 por time. Só preenche o que ainda falta, então pode rodar de novo. Retorna o resumo.
     /// </summary>
     Task<string> SortearComplementosAsync(int temporada, CancellationToken ct);
