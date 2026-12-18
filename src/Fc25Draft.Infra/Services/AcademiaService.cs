@@ -670,6 +670,13 @@ public class AcademiaService : IAcademiaService
     private static IEnumerable<AcademiaLanceDto> OrdemDosLances(IEnumerable<AcademiaLanceDto> lances) =>
         lances.OrderByDescending(x => x.Valor).ThenByDescending(x => x.Influencia).ThenBy(x => x.AtualizadoEm);
 
+    /// <summary>Academia de outro leilão aberto em que o clube tem lance (como quem deu ou como parceiro confirmado).</summary>
+    private Task<string?> OutroLeilaoAsync(Guid clube, Guid leilaoAtual, CancellationToken ct) =>
+        _db.AcademiaLances.AsNoTracking()
+            .Where(l => l.LeilaoId != leilaoAtual && l.Leilao.Status == StatusLeilaoAcademia.Aberto
+                        && (l.AdministradorId == clube || (l.ParceiroId == clube && l.ParceiroConfirmadoEm != null)))
+            .Select(l => l.Leilao.Academia.Nome).FirstOrDefaultAsync(ct);
+
     public Task DarLanceAsync(string? token, Guid leilaoId, decimal valor, Guid? parceiroId, int percentualAdministrador, CancellationToken ct) =>
         EmTransacaoAsync(async () =>
         {
@@ -688,6 +695,12 @@ public class AcademiaService : IAcademiaService
             if (parceiroId is Guid p && !await _db.Teams.SemBase().AnyAsync(x => x.TeamId == p, ct))
                 throw new InvalidOperationException("Parceiro não encontrado.");
             var pct = parceiroId is null ? 100 : percentualAdministrador;
+
+            // Um leilão por vez: quem já tem lance (ou parceria confirmada) em outra academia aberta não entra em mais uma.
+            if (await OutroLeilaoAsync(eu, leilaoId, ct) is string outra)
+                throw new InvalidOperationException($"Você já está no leilão da academia {outra}: só dá para disputar uma por vez. Para trocar, retire aquele lance (quem está na frente não pode retirar).");
+            if (parceiroId is Guid par && await OutroLeilaoAsync(par, leilaoId, ct) is string outraDoParceiro)
+                throw new InvalidOperationException($"O parceiro escolhido já está no leilão da academia {outraDoParceiro}.");
 
             var influencia = await InfluenciaDoClubeAsync(eu, leilao.Temporada, ct)
                 ?? throw new InvalidOperationException("A influência desta temporada ainda não foi calculada: aguarde a organização.");
@@ -792,6 +805,8 @@ public class AcademiaService : IAcademiaService
             {
                 if (await JaTemAcademiaAsync(eu, lance.Leilao.Temporada, ct))
                     throw new InvalidOperationException("Você já administra outra academia.");
+                if (await OutroLeilaoAsync(eu, lance.LeilaoId, ct) is string outra)
+                    throw new InvalidOperationException($"Você já está no leilão da academia {outra}: só dá para disputar uma por vez.");
                 var exigido = AcademiasRegras.SaldoExigido(lance.Leilao.Academia.Categoria, lance.Valor, lance.Influencia);
                 var (_, minhaParte) = AcademiasRegras.Dividir(exigido, lance.PercentualAdministrador, true);
                 if (await DisponivelAsync(eu, ct) < minhaParte)
