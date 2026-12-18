@@ -414,6 +414,23 @@ public class AcademiaService : IAcademiaService
         await _db.SaveChangesAsync(ct);
     }
 
+    public Task<int> ApagarLancesAbertosAsync(CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var lances = await _db.AcademiaLances.Include(l => l.Leilao).ThenInclude(l => l.Academia)
+                .Where(l => l.Leilao.Status == StatusLeilaoAcademia.Aberto).ToListAsync(ct);
+            var agora = AgoraUtc;
+            foreach (var grupo in lances
+                         .SelectMany(l => new[] { (l.AdministradorId, l.Leilao.Academia.Nome), (l.ParceiroId ?? Guid.Empty, l.Leilao.Academia.Nome) })
+                         .Where(x => x.Item1 != Guid.Empty)
+                         .GroupBy(x => x.Item1, x => x.Item2))
+                AvisosDoTime.Criar(_db, grupo.Key, AvisosDoTime.Academia,
+                    $"A organização apagou os lances dos leilões de concessão ({string.Join(", ", grupo.Distinct())}) por causa da mudança nas regras da dupla. Os leilões continuam abertos: dê o lance de novo.",
+                    "/academias", agora);
+            _db.AcademiaLances.RemoveRange(lances);
+            return lances.Count;
+        }, ct);
+
     private async Task<List<AcademiaLanceDto>> LancesDtoAsync(Func<IQueryable<AcademiaLance>, IQueryable<AcademiaLance>> filtro, CancellationToken ct)
     {
         var lances = await filtro(_db.AcademiaLances.AsNoTracking())

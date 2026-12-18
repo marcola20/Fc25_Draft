@@ -99,6 +99,7 @@
             <div class="card-footer small text-muted">
                 Leilão da concessão (3 temporadas): @string.Join(" · ", AcademiasRegras.Categorias.Select(r => $"{AcademiasRegras.Nome(r.Categoria)}: base {Dinheiro.Curto(r.ValorBase)}, teto {Dinheiro.Curto(r.TetoLance)}, manutenção {Dinheiro.Curto(r.Manutencao)}/temporada")).
                 Vence o maior lance; empate → maior influência → rodada final → sorteio. Lances fechados: cada clube vê só o seu.
+                <button class="btn btn-sm btn-outline-danger ms-2" @onclick="ApagarLancesAsync" disabled="@_ocupado">Apagar todos os lances</button>
             </div>
         </div>
 
@@ -747,6 +748,18 @@
         {
             await AcademiaSvc.AbrirLeilaoAsync(a.AcademiaId, CancellationToken.None);
             _ok = $"Leilão da academia {a.Nome} aberto. Os clubes dão lance em /academias.";
+        });
+    }
+
+    private async Task ApagarLancesAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                "Apagar TODOS os lances e convites de parceria dos leilões abertos? Os leilões continuam abertos e cada clube recebe um aviso para dar o lance de novo. Não dá para desfazer.")) return;
+        await Rodar(async () =>
+        {
+            var n = await AcademiaSvc.ApagarLancesAbertosAsync(CancellationToken.None);
+            _lances = null;
+            _ok = n == 0 ? "Não havia lances nos leilões abertos." : $"{n} lance(s) apagado(s). Os clubes foram avisados.";
         });
     }
 

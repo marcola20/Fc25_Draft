@@ -40,6 +40,8 @@ public interface IAcademiaService
     // ── Leilão da concessão (admin) ─────────────────────────────────────────────
     Task AbrirLeilaoAsync(Guid academiaId, CancellationToken ct);
     Task CancelarLeilaoAsync(Guid leilaoId, CancellationToken ct);
+    /// <summary>Apaga todos os lances (e convites de parceria) dos leilões abertos, que seguem abertos; avisa os clubes. Devolve quantos.</summary>
+    Task<int> ApagarLancesAbertosAsync(CancellationToken ct);
     Task<IReadOnlyList<AcademiaLanceDto>> LancesAsync(Guid leilaoId, CancellationToken ct);
 
     /// <summary>Fecha: maior lance válido vence (empate → maior influência → rodada final → sorteio), cobra e cria a concessão. Retorna o resumo.</summary>
