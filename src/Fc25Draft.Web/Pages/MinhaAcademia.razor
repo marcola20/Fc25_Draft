@@ -1,6 +1,7 @@
 @page "/minha-academia"
 @page "/minha-academia/{AcademiaId:guid}"
 @using Fc25Draft.Core.Utilities
+@using Fc25Draft.Core.Enums
 @implements IDisposable
 @inject IAcademiaService AcademiaSvc
 @inject IAcademiaDesenvolvimentoService DevSvc
@@ -216,6 +217,138 @@
                         <a class="btn btn-primary btn-sm" href="/times/@ac.TimeBaseId/escalacoes">Abrir a escalação do @ac.TimeBase</a>
                     </div>
                 </div>
+                break;
+
+            case Aba.SobeDesce:
+                <div class="card mb-3">
+                    <div class="card-body small">
+                        <p class="mb-2">
+                            Cada sócio pode <strong>descer até @AcademiasRegras.DescidasPorSocio jogadores</strong> do clube dele
+                            (até @AcademiasRegras.IdadeMaximaDescida anos e overall até @AcademiasRegras.OverallMaximoDescida) para jogar a Liga de Base pelo
+                            <strong>@ac.TimeBase</strong>, e <strong>subir até @AcademiasRegras.SubidasPorSocio atleta</strong> da academia para jogar pelo clube
+                            em qualquer competição. Quem desce continua do clube; quem sobe continua da academia (vaga, PD e venda) — e os jogos pelo clube
+                            contam para o PD. Volta quando o sócio quiser; na virada, todos voltam sozinhos. Com rodada em andamento, espere o jogo acabar.
+                            No jogo, muda na próxima gravação do Editor PES.
+                        </p>
+                        @if (_sd?.Travado is { } trava)
+                        {
+                            <div class="alert alert-warning py-2 mb-0">@trava</div>
+                        }
+                    </div>
+                </div>
+                @if (_sd is null)
+                {
+                    <Esqueleto Formato="EsqueletoFormato.Tabela" Linhas="4" />
+                }
+                else
+                {
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">Valendo agora</div>
+                        <div class="card-body p-0">
+                            @if (_sd.Valendo.Count == 0)
+                            {
+                                <p class="text-muted small m-3">Ninguém subiu nem desceu.</p>
+                            }
+                            else
+                            {
+                                <table class="table table-sm align-middle mb-0">
+                                    <thead><tr><th>Jogador</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th><th></th><th>Clube</th><th>Desde</th><th></th></tr></thead>
+                                    <tbody>
+                                        @foreach (var c in _sd.Valendo)
+                                        {
+                                            <tr>
+                                                <td>
+                                                    <div class="d-flex align-items-center gap-2">
+                                                        <FotoJogador PlayerId="@c.PlayerId" Tamanho="28" Alt="@c.Jogador" />
+                                                        <a href="/players/details/@c.PlayerId">@c.Jogador</a>
+                                                    </div>
+                                                </td>
+                                                <td>@c.Posicao</td>
+                                                <td class="text-center">@c.Idade</td>
+                                                <td class="text-center fw-semibold">@c.Overall</td>
+                                                <td>
+                                                    @if (c.Tipo == TipoCessaoAcademia.Descida)
+                                                    {
+                                                        <span class="badge bg-info text-dark">desceu para a base</span>
+                                                    }
+                                                    else
+                                                    {
+                                                        <span class="badge bg-success">subiu para o clube</span>
+                                                    }
+                                                </td>
+                                                <td>@c.Time</td>
+                                                <td class="text-muted">@c.InicioEm.ToLocalTime().ToString("dd/MM HH:mm")</td>
+                                                <td class="text-end">
+                                                    @if (c.PossoDevolver || (AdminAuth.IsAdmin && !_sd.SouDono))
+                                                    {
+                                                        <button class="btn btn-sm btn-outline-secondary" disabled="@_ocupado"
+                                                                @onclick="() => DevolverAsync(c)">Devolver</button>
+                                                    }
+                                                </td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+                    </div>
+
+                    @if (_sd.SouDono)
+                    {
+                        <div class="row g-3">
+                            <div class="col-lg-6">
+                                <div class="card h-100">
+                                    <div class="card-header fw-semibold">Descer para a base <span class="text-muted fw-normal">(@_sd.DescidasLivres de @AcademiasRegras.DescidasPorSocio livres)</span></div>
+                                    <div class="card-body">
+                                        @if (_sd.PodeDescer.Count == 0)
+                                        {
+                                            <p class="text-muted small mb-0">Nenhum jogador do seu clube com até @AcademiasRegras.IdadeMaximaDescida anos e overall até @AcademiasRegras.OverallMaximoDescida.</p>
+                                        }
+                                        else
+                                        {
+                                            <div class="d-flex gap-2">
+                                                <select class="form-select form-select-sm" @bind="_descer">
+                                                    <option value="0">Escolha o jogador…</option>
+                                                    @foreach (var o in _sd.PodeDescer)
+                                                    {
+                                                        <option value="@o.PlayerId">@o.Nome · @o.Posicao · @o.Idade anos · @o.Overall</option>
+                                                    }
+                                                </select>
+                                                <button class="btn btn-sm btn-primary" disabled="@(_ocupado || _descer == 0 || _sd.DescidasLivres == 0 || _sd.Travado is not null)"
+                                                        @onclick="() => DescerAsync(ac.AcademiaId)">Descer</button>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-lg-6">
+                                <div class="card h-100">
+                                    <div class="card-header fw-semibold">Subir para o clube <span class="text-muted fw-normal">(@_sd.SubidasLivres de @AcademiasRegras.SubidasPorSocio livre)</span></div>
+                                    <div class="card-body">
+                                        @if (_sd.PodeSubir.Count == 0)
+                                        {
+                                            <p class="text-muted small mb-0">Nenhum atleta disponível (complemento não sobe).</p>
+                                        }
+                                        else
+                                        {
+                                            <div class="d-flex gap-2">
+                                                <select class="form-select form-select-sm" @bind="_subir">
+                                                    <option value="0">Escolha o atleta…</option>
+                                                    @foreach (var o in _sd.PodeSubir)
+                                                    {
+                                                        <option value="@o.PlayerId">@o.Nome · @o.Posicao · @o.Idade anos · @o.Overall</option>
+                                                    }
+                                                </select>
+                                                <button class="btn btn-sm btn-primary" disabled="@(_ocupado || _subir == 0 || _sd.SubidasLivres == 0 || _sd.Travado is not null)"
+                                                        @onclick="() => SubirAsync(ac.AcademiaId)">Subir</button>
+                                            </div>
+                                        }
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    }
+                }
                 break;
 
             case Aba.Departamentos:
@@ -489,10 +622,10 @@
     [Parameter] public Guid? AcademiaId { get; set; }
     [CascadingParameter] public AbaAberta? AbaAberta { get; set; }
 
-    private enum Aba { Elenco, Escalacao, Departamentos, Scout, LigaBase, Extrato }
+    private enum Aba { Elenco, Escalacao, SobeDesce, Departamentos, Scout, LigaBase, Extrato }
     private static readonly (Aba, string)[] Abas =
     {
-        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.Departamentos, "Departamentos"),
+        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.SobeDesce, "Sobe e desce"), (Aba.Departamentos, "Departamentos"),
         (Aba.Scout, "Scout e indicações"), (Aba.LigaBase, "Liga de Base"), (Aba.Extrato, "Caixa e extrato")
     };
 
@@ -578,6 +711,8 @@
                 : await DevSvc.DepartamentosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None);
             _gestao = _m?.Detalhe.Resumo.SouDono == true ? await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None) : null;
             _novaDivisao = _m?.Detalhe.Resumo.Concessao?.PercentualAdministrador ?? 50;
+            _sd = _m is null ? null : await GestaoSvc.SobeDesceAsync(_m.Detalhe.Resumo.AcademiaId, token, CancellationToken.None);
+            _descer = _subir = 0;
             _carregada = AcademiaId;
         }
         catch (Exception ex) { _erro = ex.Message; }
@@ -661,6 +796,30 @@
     }
 
     private int _novaDivisao = 50;
+
+    private AcademiaSobeDesceDto? _sd;
+    private int _descer, _subir;
+
+    private async Task DescerAsync(Guid academiaId)
+    {
+        var o = _sd?.PodeDescer.FirstOrDefault(x => x.PlayerId == _descer);
+        if (o is null || !await JSRuntime.InvokeAsync<bool>("confirm", $"Descer {o.Nome} para a base? Ele sai das escalações do seu clube até voltar.")) return;
+        await Rodar(async () => _ok = await GestaoSvc.DescerAsync(academiaId, await AdminAuth.GetTokenAsync(), o.PlayerId, CancellationToken.None));
+    }
+
+    private async Task SubirAsync(Guid academiaId)
+    {
+        var o = _sd?.PodeSubir.FirstOrDefault(x => x.PlayerId == _subir);
+        if (o is null || !await JSRuntime.InvokeAsync<bool>("confirm", $"Subir {o.Nome} para o seu clube? Ele sai do time da base até voltar.")) return;
+        await Rodar(async () => _ok = await GestaoSvc.SubirAsync(academiaId, await AdminAuth.GetTokenAsync(), o.PlayerId, CancellationToken.None));
+    }
+
+    private async Task DevolverAsync(AcademiaCessaoDto c)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Devolver {c.Jogador}?")) return;
+        await Rodar(async () => _ok = await GestaoSvc.DevolverAsync(c.CessaoId, await AdminAuth.GetTokenAsync(),
+            admin: !c.PossoDevolver && AdminAuth.IsAdmin, CancellationToken.None));
+    }
 
     private async Task MudarDivisaoAsync(Guid academiaId, bool comoAdmin) =>
         await Rodar(async () => _ok = await GestaoSvc.MudarDivisaoAsync(academiaId, await AdminAuth.GetTokenAsync(), comoAdmin,

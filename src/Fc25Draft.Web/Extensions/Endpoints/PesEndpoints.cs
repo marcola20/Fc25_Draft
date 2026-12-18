@@ -1,4 +1,5 @@
 using Fc25Draft.Core.DTOs;
+using Fc25Draft.Core.Enums;
 using Fc25Draft.Core.Interfaces;
 using Fc25Draft.Core.Utilities;
 using Fc25Draft.Infra.Data;
@@ -19,7 +20,17 @@ namespace Fc25Draft.Web.Extensions.Endpoints
 
             // Todos os jogadores com o ID do PES ligado, numa chamada só.
             pes.MapGet("/ligacoes", async (DraftDbContext db, CancellationToken ct) =>
-                Results.Ok(await db.Players
+            {
+                // Sobe e desce das academias: onde cada cedido joga agora (o time da base ou o clube do sócio).
+                var cedidos = await db.CessoesValendo().AsNoTracking()
+                    .Select(c => new
+                    {
+                        c.PlayerId,
+                        Base = c.Tipo == TipoCessaoAcademia.Descida,
+                        Time = c.Tipo == TipoCessaoAcademia.Descida ? c.Academia.TimeBase.TeamName : c.Time.TeamName
+                    })
+                    .ToDictionaryAsync(c => c.PlayerId, ct);
+                var lista = await db.Players
                     .AsNoTracking()
                     .OrderBy(p => p.PlayerId)
                     .Select(p => new LigacaoPesDto(
@@ -30,8 +41,14 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         p.Overall,
                         p.TeamRosters.Select(r => r.Team.TeamName).FirstOrDefault(),
                         p.Atributos == null ? null : p.Atributos.PesId,
-                        p.TeamRosters.Select(r => r.NumeroCamisa).FirstOrDefault()))
-                    .ToListAsync(ct)));
+                        p.TeamRosters.Select(r => r.NumeroCamisa).FirstOrDefault(),
+                        null,
+                        false))
+                    .ToListAsync(ct);
+                return Results.Ok(cedidos.Count == 0 ? lista : lista
+                    .Select(l => cedidos.TryGetValue(l.PlayerId, out var c) ? l with { CedidoPara = c.Time, CedidoBase = c.Base } : l)
+                    .ToList());
+            });
 
             // Escalação ATIVA de cada time (só ela; as outras salvas ficam de fora), para o editor pôr no save:
             // a posição do catálogo em cada lugar (é ela que diz o papel no jogo), o ID do PES, onde o lugar
@@ -235,7 +252,10 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                     .OrderBy(a => a.Nome)
                     .Select(a => new { a.AcademiaId, a.Nome, a.TimeBaseId, Time = a.TimeBase.TeamName })
                     .ToListAsync(ct);
-                var vinculos = await db.AcademiaVinculos.AsNoTracking()
+                // Sobe e desce: quem subiu sai do time da base; quem desceu do clube de um sócio entra nele.
+                var subidos = (await db.CessoesValendo().Where(c => c.Tipo == TipoCessaoAcademia.Subida)
+                    .Select(c => c.PlayerId).ToListAsync(ct)).ToHashSet();
+                var vinculos = (await db.AcademiaVinculos.AsNoTracking()
                     .Where(v => v.SaidaEm == null)
                     .Select(v => new
                     {
@@ -248,7 +268,23 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                         v.Jogador.Overall,
                         PesId = v.Jogador.Atributos == null ? null : v.Jogador.Atributos.PesId
                     })
-                    .ToListAsync(ct);
+                    .ToListAsync(ct))
+                    .Where(v => !subidos.Contains(v.PlayerId))
+                    .Concat(await db.CessoesValendo().AsNoTracking()
+                        .Where(c => c.Tipo == TipoCessaoAcademia.Descida)
+                        .Select(c => new
+                        {
+                            c.AcademiaId,
+                            Complemento = false,
+                            c.PlayerId,
+                            c.Jogador.Name,
+                            c.Jogador.PositionId,
+                            c.Jogador.Age,
+                            c.Jogador.Overall,
+                            PesId = c.Jogador.Atributos == null ? null : c.Jogador.Atributos.PesId
+                        })
+                        .ToListAsync(ct))
+                    .ToList();
                 var comEscalacao = (await db.TeamLineups.AsNoTracking().Where(l => l.IsActive).Select(l => l.TeamId).ToListAsync(ct)).ToHashSet();
                 return Results.Ok(academias.Select(a => new
                 {

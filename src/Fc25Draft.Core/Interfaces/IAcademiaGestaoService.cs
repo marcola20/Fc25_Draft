@@ -33,6 +33,18 @@ public interface IAcademiaGestaoService
     /// <summary>O outro sócio aceita ou recusa a divisão proposta.</summary>
     Task<string> ResponderDivisaoAsync(Guid academiaId, string? token, bool aceita, CancellationToken ct);
 
+    /// <summary>Sobe e desce: o que vale na academia e, para o sócio, quem ele pode descer/subir e quantas vagas tem.</summary>
+    Task<AcademiaSobeDesceDto> SobeDesceAsync(Guid academiaId, string? token, CancellationToken ct);
+
+    /// <summary>O sócio desce um jogador do clube dele (até 23 anos, overall até 84) para a base. Até 2 por sócio.</summary>
+    Task<string> DescerAsync(Guid academiaId, string? token, int playerId, CancellationToken ct);
+
+    /// <summary>O sócio sobe um atleta da academia (não complemento) para o clube dele. Até 1 por sócio.</summary>
+    Task<string> SubirAsync(Guid academiaId, string? token, int playerId, CancellationToken ct);
+
+    /// <summary>Encerra uma cessão: o clube dela (ou o admin) devolve o jogador.</summary>
+    Task<string> DevolverAsync(Guid cessaoId, string? token, bool admin, CancellationToken ct);
+
     Task<string> QuitarDividaAsync(Guid academiaId, string? token, bool admin, CancellationToken ct);
 
     // ── Admin ──────────────────────────────────────────────────────────────────

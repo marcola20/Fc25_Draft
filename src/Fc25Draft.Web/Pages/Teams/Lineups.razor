@@ -1078,7 +1078,7 @@ else
                 hasAccess = true;
                 currentTeamToken = null;
 
-                var adminRosterTask = TeamsApiClient.GetRosterByIdAsync(TeamId, loadCts.Token);
+                var adminRosterTask = TeamsApiClient.GetRosterByIdAsync(TeamId, loadCts.Token, paraEscalacao: true);
                 var adminLineupsTask = LineupsApiClient.GetLineupsAsync(TeamId, null, loadCts.Token);
 
                 TeamRosterDto? adminRoster;
@@ -1195,7 +1195,7 @@ else
 
             hasAccess = true;
 
-            var rosterTask = TeamsApiClient.GetRosterByIdAsync(TeamId, loadCts.Token);
+            var rosterTask = TeamsApiClient.GetRosterByIdAsync(TeamId, loadCts.Token, paraEscalacao: true);
             var lineupsTask = LineupsApiClient.GetLineupsAsync(TeamId, currentTeamToken, loadCts.Token);
 
             TeamRosterDto? roster;

@@ -561,6 +561,157 @@ public class AcademiaGestaoService : IAcademiaGestaoService
 
     // ── Dívidas (Art. 21 e 63) ─────────────────────────────────────────────────
 
+    // ── Sobe e desce ───────────────────────────────────────────────────────────────────────────
+
+    /// <summary>Fecha as cessões abertas que deixaram de valer (vendido/emprestado, saiu da academia, deixou de ser dono).</summary>
+    private async Task FecharCessoesVencidasAsync(CancellationToken ct)
+    {
+        var valendo = _db.CessoesValendo().Select(c => c.CessaoId);
+        var vencidas = await _db.AcademiaCessoes.Where(c => c.FimEm == null && !valendo.Contains(c.CessaoId)).ToListAsync(ct);
+        foreach (var c in vencidas) { c.FimEm = AgoraUtc; c.MotivoFim = "SAIU"; }
+        if (vencidas.Count > 0) await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>Rodada em andamento com o clube ou o time da base travado: ninguém sobe nem desce até o jogo acabar.</summary>
+    private async Task<string?> TravadoAsync(Guid clube, Guid timeBase, CancellationToken ct)
+    {
+        var travados = await EscalacoesTravadas.ValendoAsync(_db, new[] { clube, timeBase }, null, ct);
+        return travados.Count == 0 ? null
+            : "Rodada em andamento: a escalação do clube ou do time da base está travada. Sobe e desce só depois do jogo.";
+    }
+
+    private async Task<(Academia Academia, Guid Eu, AcademiaConcessao Concessao)> SocioAsync(Guid academiaId, string? token, CancellationToken ct)
+    {
+        var academia = await _db.Academias.FirstOrDefaultAsync(a => a.AcademiaId == academiaId, ct)
+            ?? throw new KeyNotFoundException("Academia não encontrada.");
+        var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+        var conc = await _db.AcademiaConcessoes.FirstOrDefaultAsync(c => c.AcademiaId == academiaId && c.EncerradaEm == null
+            && (c.AdministradorId == eu || c.ParceiroId == eu), ct)
+            ?? throw new UnauthorizedAccessException("Só os donos da academia sobem e descem jogadores.");
+        return (academia, eu, conc);
+    }
+
+    private void AvisarOutroSocio(AcademiaConcessao conc, Guid eu, string texto, DateTime agora)
+    {
+        var outro = conc.AdministradorId == eu ? conc.ParceiroId : conc.AdministradorId;
+        if (outro is Guid o) AvisosDoTime.Criar(_db, o, AvisosDoTime.Academia, texto, "/minha-academia", agora);
+    }
+
+    public async Task<AcademiaSobeDesceDto> SobeDesceAsync(Guid academiaId, string? token, CancellationToken ct)
+    {
+        var academia = await _db.Academias.AsNoTracking().FirstOrDefaultAsync(a => a.AcademiaId == academiaId, ct)
+            ?? throw new KeyNotFoundException("Academia não encontrada.");
+        var eu = await _db.TimeIdPorTokenAsync(token, ct);
+        var souDono = eu is Guid e && await _db.AcademiaConcessoes.AnyAsync(c => c.AcademiaId == academiaId && c.EncerradaEm == null
+            && (c.AdministradorId == e || c.ParceiroId == e), ct);
+
+        var valendo = await _db.CessoesValendo().AsNoTracking()
+            .Where(c => c.AcademiaId == academiaId)
+            .OrderBy(c => c.Tipo).ThenBy(c => c.Jogador.Name)
+            .Select(c => new AcademiaCessaoDto(c.CessaoId, c.PlayerId, c.Jogador.Name, c.Jogador.Position.Name, c.Jogador.Age,
+                c.Jogador.Overall, c.Tipo, c.TimeId, c.Time.TeamName, c.InicioEm, souDono && c.TimeId == eu))
+            .ToListAsync(ct);
+        if (!souDono)
+            return new AcademiaSobeDesceDto(valendo, Array.Empty<AcademiaCessaoOpcaoDto>(), Array.Empty<AcademiaCessaoOpcaoDto>(), 0, 0, false, null);
+
+        var meu = eu!.Value;
+        var cedidos = _db.CessoesValendo().Select(c => c.PlayerId);
+        var emprestados = _db.Emprestimos.Where(x => x.Status == EmprestimoStatus.Ativo).Select(x => x.PlayerId);
+        var podeDescer = await _db.TeamRosters.AsNoTracking()
+            .Where(r => r.TeamId == meu && r.Player.Age != null && r.Player.Age <= AcademiasRegras.IdadeMaximaDescida
+                && r.Player.Overall <= AcademiasRegras.OverallMaximoDescida
+                && !cedidos.Contains(r.PlayerId) && !emprestados.Contains(r.PlayerId))
+            .OrderByDescending(r => r.Player.Overall).ThenBy(r => r.Player.Name)
+            .Select(r => new AcademiaCessaoOpcaoDto(r.PlayerId, r.Player.Name, r.Player.Position.Name, r.Player.Age, r.Player.Overall))
+            .ToListAsync(ct);
+        var podeSubir = await _db.AcademiaVinculos.AsNoTracking()
+            .Where(v => v.AcademiaId == academiaId && v.SaidaEm == null && !v.Complemento && !cedidos.Contains(v.PlayerId))
+            .OrderByDescending(v => v.Jogador.Overall).ThenBy(v => v.Jogador.Name)
+            .Select(v => new AcademiaCessaoOpcaoDto(v.PlayerId, v.Jogador.Name, v.Jogador.Position.Name, v.Jogador.Age, v.Jogador.Overall))
+            .ToListAsync(ct);
+        var descidas = valendo.Count(c => c.TimeId == meu && c.Tipo == TipoCessaoAcademia.Descida);
+        var subidas = valendo.Count(c => c.TimeId == meu && c.Tipo == TipoCessaoAcademia.Subida);
+        return new AcademiaSobeDesceDto(valendo, podeDescer, podeSubir,
+            Math.Max(0, AcademiasRegras.DescidasPorSocio - descidas), Math.Max(0, AcademiasRegras.SubidasPorSocio - subidas),
+            true, await TravadoAsync(meu, academia.TimeBaseId, ct));
+    }
+
+    public Task<string> DescerAsync(Guid academiaId, string? token, int playerId, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            await FecharCessoesVencidasAsync(ct);
+            var (academia, eu, conc) = await SocioAsync(academiaId, token, ct);
+            if (await TravadoAsync(eu, academia.TimeBaseId, ct) is { } trava) throw new InvalidOperationException(trava);
+            var j = await _db.TeamRosters.AsNoTracking().Where(r => r.TeamId == eu && r.PlayerId == playerId)
+                .Select(r => new { r.Player.Name, r.Player.Age, r.Player.Overall }).FirstOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException("Só desce jogador do elenco do seu clube.");
+            if (j.Age is not int idade || idade > AcademiasRegras.IdadeMaximaDescida)
+                throw new InvalidOperationException($"{j.Name}: só desce quem tem até {AcademiasRegras.IdadeMaximaDescida} anos.");
+            if (j.Overall > AcademiasRegras.OverallMaximoDescida)
+                throw new InvalidOperationException($"{j.Name}: só desce quem tem overall até {AcademiasRegras.OverallMaximoDescida}.");
+            if (await _db.Emprestimos.AnyAsync(x => x.PlayerId == playerId && x.Status == EmprestimoStatus.Ativo, ct))
+                throw new InvalidOperationException($"{j.Name} está emprestado: não desce.");
+            if (await _db.AcademiaCessoes.AnyAsync(c => c.PlayerId == playerId && c.FimEm == null, ct))
+                throw new InvalidOperationException($"{j.Name} já está no sobe e desce.");
+            var minhas = await _db.CessoesValendo().CountAsync(c => c.TimeId == eu && c.Tipo == TipoCessaoAcademia.Descida, ct);
+            if (minhas >= AcademiasRegras.DescidasPorSocio)
+                throw new InvalidOperationException($"Cada sócio desce até {AcademiasRegras.DescidasPorSocio} jogadores: devolva um antes.");
+            var agora = AgoraUtc;
+            _db.AcademiaCessoes.Add(new AcademiaCessao
+            {
+                CessaoId = Guid.NewGuid(), AcademiaId = academiaId, PlayerId = playerId, TimeId = eu,
+                Tipo = TipoCessaoAcademia.Descida, Temporada = await TemporadaAtualAsync(ct) ?? 0, InicioEm = agora
+            });
+            var clube = await _db.Teams.AsNoTracking().Where(t => t.TeamId == eu).Select(t => t.TeamName).FirstAsync(ct);
+            AvisarOutroSocio(conc, eu, $"O {clube} desceu {j.Name} para a base da academia {academia.Nome}.", agora);
+            return $"{j.Name} desceu para a base. Continua do {clube}; volta quando você quiser e, na virada, sozinho.";
+        }, ct);
+
+    public Task<string> SubirAsync(Guid academiaId, string? token, int playerId, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            await FecharCessoesVencidasAsync(ct);
+            var (academia, eu, conc) = await SocioAsync(academiaId, token, ct);
+            if (await TravadoAsync(eu, academia.TimeBaseId, ct) is { } trava) throw new InvalidOperationException(trava);
+            var v = await _db.AcademiaVinculos.AsNoTracking().Where(x => x.AcademiaId == academiaId && x.PlayerId == playerId && x.SaidaEm == null)
+                .Select(x => new { x.Complemento, x.Jogador.Name }).FirstOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException("Só sobe atleta desta academia.");
+            if (v.Complemento) throw new InvalidOperationException($"{v.Name} é complemento: não sobe.");
+            if (await _db.AcademiaCessoes.AnyAsync(c => c.PlayerId == playerId && c.FimEm == null, ct))
+                throw new InvalidOperationException($"{v.Name} já está no sobe e desce.");
+            var minhas = await _db.CessoesValendo().CountAsync(c => c.TimeId == eu && c.Tipo == TipoCessaoAcademia.Subida, ct);
+            if (minhas >= AcademiasRegras.SubidasPorSocio)
+                throw new InvalidOperationException($"Cada sócio sobe até {AcademiasRegras.SubidasPorSocio} atleta: devolva o que subiu antes.");
+            var agora = AgoraUtc;
+            _db.AcademiaCessoes.Add(new AcademiaCessao
+            {
+                CessaoId = Guid.NewGuid(), AcademiaId = academiaId, PlayerId = playerId, TimeId = eu,
+                Tipo = TipoCessaoAcademia.Subida, Temporada = await TemporadaAtualAsync(ct) ?? 0, InicioEm = agora
+            });
+            var clube = await _db.Teams.AsNoTracking().Where(t => t.TeamId == eu).Select(t => t.TeamName).FirstAsync(ct);
+            AvisarOutroSocio(conc, eu, $"O {clube} subiu {v.Name} da academia {academia.Nome} para o clube.", agora);
+            return $"{v.Name} subiu para o {clube}: pode ser escalado em qualquer competição. Continua da academia; volta quando você quiser e, na virada, sozinho.";
+        }, ct);
+
+    public Task<string> DevolverAsync(Guid cessaoId, string? token, bool admin, CancellationToken ct) =>
+        EmTransacaoAsync(async () =>
+        {
+            var c = await _db.AcademiaCessoes.Include(x => x.Jogador).Include(x => x.Academia)
+                .FirstOrDefaultAsync(x => x.CessaoId == cessaoId && x.FimEm == null, ct)
+                ?? throw new InvalidOperationException("Esse jogador já voltou.");
+            if (!admin)
+            {
+                var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
+                if (eu != c.TimeId) throw new UnauthorizedAccessException("Só o clube que subiu/desceu o jogador devolve.");
+                if (await TravadoAsync(c.TimeId, c.Academia.TimeBaseId, ct) is { } trava) throw new InvalidOperationException(trava);
+            }
+            c.FimEm = AgoraUtc;
+            c.MotivoFim = admin ? "ADMIN" : "VOLTOU";
+            return c.Tipo == TipoCessaoAcademia.Descida
+                ? $"{c.Jogador.Name} voltou da base para o clube."
+                : $"{c.Jogador.Name} voltou para a academia {c.Academia.Nome}.";
+        }, ct);
+
     // ── Divisão dos custos da dupla ─────────────────────────────────────────────────────────────
 
     private async Task<(Academia Academia, AcademiaConcessao Concessao)> DuplaAsync(Guid academiaId, CancellationToken ct)

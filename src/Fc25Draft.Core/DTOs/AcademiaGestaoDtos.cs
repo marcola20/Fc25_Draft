@@ -104,3 +104,20 @@ public record AcademiaSelecaoBaseDto(
     string? Problema,
     string? Formacao,
     IReadOnlyList<AcademiaSelecionadoDto> Jogadores);
+
+/// <summary>Uma cessão do sobe e desce valendo: quem desceu do clube para a base ou subiu da academia para o clube.</summary>
+public record AcademiaCessaoDto(Guid CessaoId, int PlayerId, string Jogador, string Posicao, int? Idade, int Overall,
+    Enums.TipoCessaoAcademia Tipo, Guid TimeId, string Time, DateTime InicioEm, bool PossoDevolver);
+
+/// <summary>Jogador que o sócio pode descer (do clube dele) ou subir (da academia).</summary>
+public record AcademiaCessaoOpcaoDto(int PlayerId, string Nome, string Posicao, int? Idade, int Overall);
+
+/// <summary>Aba "Sobe e desce" da Minha Academia. Opções e vagas são do clube de quem vê (vazias para quem não é dono).</summary>
+public record AcademiaSobeDesceDto(
+    IReadOnlyList<AcademiaCessaoDto> Valendo,
+    IReadOnlyList<AcademiaCessaoOpcaoDto> PodeDescer,
+    IReadOnlyList<AcademiaCessaoOpcaoDto> PodeSubir,
+    int DescidasLivres,
+    int SubidasLivres,
+    bool SouDono,
+    string? Travado);

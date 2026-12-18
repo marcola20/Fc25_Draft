@@ -986,6 +986,9 @@ public partial class ResultadoPesService : IResultadoPesService
     {
         var ids = new HashSet<int>(await _db.TeamRosters.AsNoTracking()
             .Where(x => x.TeamId == timeId).Select(x => x.PlayerId).ToListAsync(ct));
+        // Atletas de academia que subiram para este clube (sobe e desce), mesmo que já tenham voltado.
+        ids.UnionWith(await _db.AcademiaCessoes.AsNoTracking()
+            .Where(c => c.TimeId == timeId && c.Tipo == TipoCessaoAcademia.Subida).Select(c => c.PlayerId).ToListAsync(ct));
         ids.UnionWith(await _db.LigaBaseJogadores.AsNoTracking()
             .Where(x => x.TimeId == timeId && x.LigaId == ligaId).Select(x => x.PlayerId).ToListAsync(ct));
 

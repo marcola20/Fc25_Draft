@@ -176,7 +176,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 return Results.Ok(roster);
             });
 
-            teamsApi.MapGet("/{id:guid}/roster", async (DraftDbContext db, Guid id, CancellationToken ct) =>
+            teamsApi.MapGet("/{id:guid}/roster", async (DraftDbContext db, Guid id, bool? escalacao, CancellationToken ct) =>
             {
                 var roster = await db.Teams
                     .AsNoTracking()
@@ -221,6 +221,27 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                                 p.Overall, p.Age, null, null, null, null, null))
                             .ToListAsync(ct)
                     };
+
+                // Para escalar (clube): sai quem desceu para a base da academia, entra quem subiu da academia.
+                else if (escalacao == true)
+                {
+                    var descidos = await db.DescidosDoClube(id).ToListAsync(ct);
+                    var subidos = await db.SubidosParaOClube(id).ToListAsync(ct);
+                    if (descidos.Count > 0 || subidos.Count > 0)
+                    {
+                        var deAcademia = await db.Players.AsNoTracking()
+                            .Where(p => subidos.Contains(p.PlayerId))
+                            .Select(p => new TeamRosterPlayerDto(p.PlayerGuid, p.PlayerId, p.PositionId, p.Name, p.Position.Name,
+                                p.Overall, p.Age, null, null, null, null,
+                                db.AcademiaVinculos.Where(v => v.PlayerId == p.PlayerId && v.SaidaEm == null)
+                                    .Select(v => "Academia " + v.Academia.Nome).FirstOrDefault()))
+                            .ToListAsync(ct);
+                        roster = roster with
+                        {
+                            Jogadores = roster.Jogadores.Where(j => !descidos.Contains(j.PlayerId)).Concat(deAcademia).ToList()
+                        };
+                    }
+                }
 
                 // Overall em cada posição (a escalação mostra o do lugar onde o jogador foi posto).
                 var ids = roster.Jogadores.Select(j => j.PlayerId).ToList();

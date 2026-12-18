@@ -142,10 +142,11 @@ public class TeamsApiClient
         return await response.Content.ReadFromJsonAsync<TeamIdentityDto>(cancellationToken: ct);
     }
 
-    public async Task<TeamRosterDto?> GetRosterByIdAsync(Guid id, CancellationToken ct = default)
+    /// <param name="paraEscalacao">Elenco para escalar: no clube, sai quem desceu para a base e entra quem subiu da academia.</param>
+    public async Task<TeamRosterDto?> GetRosterByIdAsync(Guid id, CancellationToken ct = default, bool paraEscalacao = false)
     {
         var client = await _clientFactory.CreateAsync();
-        var response = await client.GetAsync($"api/teams/{id}/roster", ct);
+        var response = await client.GetAsync($"api/teams/{id}/roster" + (paraEscalacao ? "?escalacao=true" : ""), ct);
 
         if (response.StatusCode == HttpStatusCode.NotFound)
         {

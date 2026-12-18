@@ -1,4 +1,5 @@
 using Fc25Draft.Core.Entities;
+using Fc25Draft.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fc25Draft.Infra.Data;
@@ -47,7 +48,34 @@ public static class AcademiaDoTimeBase
         return (await db.DonosDaAcademiaAsync(academia.Value, ct)).Contains(clube.Value);
     }
 
-    /// <summary>Elenco do time da base: jogadores com vínculo aberto na academia.</summary>
+    /// <summary>
+    /// Sobe e desce que vale agora: aberta, o clube ainda é dono da academia e o jogador continua onde estava (quem
+    /// desceu, no clube; quem subiu, na academia). Vendeu/emprestou ou deixou de ser dono: para de valer sozinha.
+    /// </summary>
+    public static IQueryable<AcademiaCessao> CessoesValendo(this DraftDbContext db) =>
+        db.AcademiaCessoes.Where(c => c.FimEm == null
+            && db.AcademiaConcessoes.Any(k => k.AcademiaId == c.AcademiaId && k.EncerradaEm == null
+                && (k.AdministradorId == c.TimeId || k.ParceiroId == c.TimeId))
+            && ((c.Tipo == TipoCessaoAcademia.Subida
+                    && db.AcademiaVinculos.Any(v => v.PlayerId == c.PlayerId && v.AcademiaId == c.AcademiaId && v.SaidaEm == null))
+                || (c.Tipo == TipoCessaoAcademia.Descida
+                    && db.TeamRosters.Any(r => r.PlayerId == c.PlayerId && r.TeamId == c.TimeId))));
+
+    /// <summary>
+    /// Elenco do time da base: jogadores com vínculo aberto na academia, menos quem subiu para o clube de um sócio,
+    /// mais quem desceu do clube de um sócio.
+    /// </summary>
     public static IQueryable<Player> ElencoDaAcademia(this DraftDbContext db, Guid academiaId) =>
-        db.Players.Where(p => db.AcademiaVinculos.Any(v => v.PlayerId == p.PlayerId && v.AcademiaId == academiaId && v.SaidaEm == null));
+        db.Players.Where(p =>
+            (db.AcademiaVinculos.Any(v => v.PlayerId == p.PlayerId && v.AcademiaId == academiaId && v.SaidaEm == null)
+                && !db.CessoesValendo().Any(c => c.PlayerId == p.PlayerId && c.Tipo == TipoCessaoAcademia.Subida))
+            || db.CessoesValendo().Any(c => c.PlayerId == p.PlayerId && c.AcademiaId == academiaId && c.Tipo == TipoCessaoAcademia.Descida));
+
+    /// <summary>Atletas da academia que subiram para este clube (jogam por ele em qualquer competição).</summary>
+    public static IQueryable<int> SubidosParaOClube(this DraftDbContext db, Guid teamId) =>
+        db.CessoesValendo().Where(c => c.TimeId == teamId && c.Tipo == TipoCessaoAcademia.Subida).Select(c => c.PlayerId);
+
+    /// <summary>Jogadores deste clube que desceram para a base (não jogam pelo clube enquanto isso).</summary>
+    public static IQueryable<int> DescidosDoClube(this DraftDbContext db, Guid teamId) =>
+        db.CessoesValendo().Where(c => c.TimeId == teamId && c.Tipo == TipoCessaoAcademia.Descida).Select(c => c.PlayerId);
 }

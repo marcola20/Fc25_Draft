@@ -986,10 +986,14 @@ public class TeamLineupService : ITeamLineupService
                 .Where(p => uniquePlayerIds.Contains(p.PlayerId))
                 .Select(p => new { p.PlayerId, p.Name, p.PositionId })
                 .ToListAsync(ct)
-            : await _dbContext.TeamRosters
+            // Clube: o elenco, menos quem desceu para a base, mais os atletas de academia que subiram para ele.
+            : await _dbContext.Players
                 .AsNoTracking()
-                .Where(r => r.TeamId == teamId && uniquePlayerIds.Contains(r.PlayerId))
-                .Select(r => new { r.PlayerId, r.Player.Name, r.Player.PositionId })
+                .Where(p => uniquePlayerIds.Contains(p.PlayerId)
+                    && ((_dbContext.TeamRosters.Any(r => r.TeamId == teamId && r.PlayerId == p.PlayerId)
+                            && !_dbContext.DescidosDoClube(teamId).Contains(p.PlayerId))
+                        || _dbContext.SubidosParaOClube(teamId).Contains(p.PlayerId)))
+                .Select(p => new { p.PlayerId, p.Name, p.PositionId })
                 .ToListAsync(ct);
 
         if (rosterPlayers.Count != uniquePlayerIds.Count)

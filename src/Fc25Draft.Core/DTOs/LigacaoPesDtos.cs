@@ -1,6 +1,10 @@
 namespace Fc25Draft.Core.DTOs;
 
-/// <summary>Jogador do site com o ID do PES ligado a ele (nulo = sem ligação). Usado pelo Editor PES.</summary>
+/// <summary>
+/// Jogador do site com o ID do PES ligado a ele (nulo = sem ligação). Usado pelo Editor PES. <see cref="CedidoPara"/>:
+/// time onde ele joga agora pelo sobe e desce das academias (o time da base, com <see cref="CedidoBase"/>, ou o clube
+/// do sócio); <see cref="TeamName"/> continua sendo o dono.
+/// </summary>
 public record LigacaoPesDto(
     int PlayerId,
     string Name,
@@ -9,7 +13,9 @@ public record LigacaoPesDto(
     int Overall,
     string? TeamName,
     int? PesId,
-    short? NumeroCamisa = null);
+    short? NumeroCamisa = null,
+    string? CedidoPara = null,
+    bool CedidoBase = false);
 
 /// <summary>Ligação conferida no Editor PES. PesId nulo = desligar (os atributos ficam, só perdem o ID).</summary>
 public record DefinirLigacaoPesDto(int PlayerId, int? PesId);

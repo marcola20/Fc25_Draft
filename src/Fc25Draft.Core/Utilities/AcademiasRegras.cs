@@ -128,6 +128,12 @@ public static class AcademiasRegras
         return (valor - parceiro, parceiro);
     }
 
+    /// <summary>Sobe e desce: por sócio, até 2 jogadores do clube descem (até 23 anos e 84 de overall) e 1 atleta sobe.</summary>
+    public const int DescidasPorSocio = 2;
+    public const int SubidasPorSocio = 1;
+    public const int IdadeMaximaDescida = 23;
+    public const int OverallMaximoDescida = 84;
+
     /// <summary>Divisão dos custos de uma concessão nova com parceiro (pedido de 18/12/2026): metade para cada.</summary>
     public const int PercentualInicialDaDupla = 50;
 

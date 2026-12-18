@@ -77,6 +77,23 @@ public class AcademiaVinculoConfiguration : IEntityTypeConfiguration<AcademiaVin
     }
 }
 
+public class AcademiaCessaoConfiguration : IEntityTypeConfiguration<AcademiaCessao>
+{
+    public void Configure(EntityTypeBuilder<AcademiaCessao> b)
+    {
+        b.ToTable("AcademiaCessoes");
+        b.HasKey(x => x.CessaoId);
+        b.Property(x => x.MotivoFim).HasMaxLength(20);
+        b.HasIndex(x => new { x.AcademiaId, x.FimEm });
+        b.HasIndex(x => new { x.TimeId, x.FimEm });
+        // Um jogador só tem uma cessão aberta.
+        b.HasIndex(x => x.PlayerId).IsUnique().HasFilter("\"FimEm\" IS NULL");
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Time).WithMany().HasForeignKey(x => x.TimeId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class AcademiaEgressoConfiguration : IEntityTypeConfiguration<AcademiaEgresso>
 {
     public void Configure(EntityTypeBuilder<AcademiaEgresso> b)

@@ -167,6 +167,33 @@ public class AcademiaVinculo
 }
 
 /// <summary>
+/// Sobe e desce (pedido de 18/12/2026): cada sócio desce até 2 jogadores do clube dele para a base e sobe até 1 atleta da
+/// academia para o clube. Quem desce continua do clube; quem sobe continua da academia. Volta quando o sócio quiser e,
+/// na virada, todos voltam. Só vale enquanto o clube é dono e o jogador continua onde estava (do clube / da academia).
+/// </summary>
+public class AcademiaCessao
+{
+    public Guid CessaoId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int PlayerId { get; set; }
+
+    /// <summary>Clube do sócio: de onde o jogador desceu, ou para onde o atleta subiu.</summary>
+    public Guid TimeId { get; set; }
+
+    public Enums.TipoCessaoAcademia Tipo { get; set; }
+    public int Temporada { get; set; }
+    public DateTime InicioEm { get; set; }
+    public DateTime? FimEm { get; set; }
+
+    /// <summary>"VOLTOU" (o sócio devolveu), "VIRADA", "ADMIN", "SAIU" (deixou o clube/a academia), "DONO" (deixou de ser dono).</summary>
+    public string? MotivoFim { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public Player Jogador { get; set; } = null!;
+    public Team Time { get; set; } = null!;
+}
+
+/// <summary>
 /// Atleta que saiu de academia para um clube (draft ou leilão). Guarda a 1ª transferência entre clubes, que paga 10%
 /// às academias de formação; depois dela, nada mais.
 /// </summary>

@@ -224,11 +224,15 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
     private sealed record Atleta(int PlayerId, string Nome, string? Posicao, Guid AcademiaId, string Academia, CategoriaAcademia Categoria,
         int PdBase, int Idade, int Overall, PlayerAtributos? Atributos);
 
-    /// <summary>Jogos e média de cada jogador na Liga de Base da temporada (partidas encerradas).</summary>
+    /// <summary>
+    /// Jogos e média de cada atleta na temporada (partidas encerradas): a Liga de Base e, para quem subiu para o clube
+    /// de um sócio (sobe e desce), os jogos por ele em qualquer competição — atleta de academia não joga por clube de
+    /// outro jeito.
+    /// </summary>
     private async Task<Dictionary<int, (int Jogos, double? Media)>> JogosNaBaseAsync(int temporada, IReadOnlyCollection<int> ids, CancellationToken ct)
     {
         var partidas = _db.LigaPartidas
-            .Where(p => p.Rodada.Liga.Divisao == Divisao.Base && p.Rodada.Liga.Temporada == temporada && p.Status == PartidaStatus.Encerrada)
+            .Where(p => p.Rodada.Liga.Temporada == temporada && p.Status == PartidaStatus.Encerrada)
             .Select(p => p.PartidaId);
         var notas = await _db.LigaNotasJogadores.AsNoTracking()
             .Where(n => partidas.Contains(n.PartidaId) && ids.Contains(n.JogadorId))

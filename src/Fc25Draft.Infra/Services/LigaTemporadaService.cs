@@ -289,6 +289,9 @@ public class LigaTemporadaService : ILigaTemporadaService
             // Temporada nova: os emprestados voltam para os donos. Os serviços de empréstimo e de
             // configuração são registrados com conexão própria; aqui usam a desta transação.
             await new EmprestimoService(_db).DevolverTodosAsync("fim-de-temporada", ct);
+            // Sobe e desce das academias: todos voltam (quem desceu, ao clube; quem subiu, à academia).
+            await _db.AcademiaCessoes.Where(c => c.FimEm == null)
+                .ExecuteUpdateAsync(s => s.SetProperty(c => c.FimEm, DateTime.UtcNow).SetProperty(c => c.MotivoFim, "VIRADA"), ct);
             await LimparMercadoAsync(request, ct);
 
             // Papel no elenco da temporada nova, pelo que cada um jogou na que acabou (a primeira virada liga a regra).
