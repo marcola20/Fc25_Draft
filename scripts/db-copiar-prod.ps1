@@ -45,6 +45,13 @@ Write-Host 'Baixando dados de produção (pode levar alguns minutos)...'
 docker exec $container pg_dump --no-owner --no-acl --file=$arquivoDump "--dbname=$env:PROD_DATABASE_URL"
 if ($LASTEXITCODE -ne 0) { Falhar 'Não foi possível baixar o banco de produção (veja a mensagem acima). O banco local não foi alterado.' }
 
+# O Postgres do Render grava uma opção própria nas colunas (pg_attver), que o Postgres comum não conhece:
+# "ALTER TABLE ONLY ... ALTER COLUMN ... SET (pg_attver=123);". Essas linhas saem do arquivo antes de restaurar.
+docker exec $container sed -i '/^ALTER.TABLE.ONLY.*SET.(pg_attver=[0-9]*);$/d' $arquivoDump
+if ($LASTEXITCODE -ne 0) { Falhar 'Falha ao limpar as opções do Render (pg_attver) do arquivo baixado. O banco local não foi alterado.' }
+docker exec $container grep -q pg_attver= $arquivoDump
+if ($LASTEXITCODE -eq 0) { Falhar 'Sobrou pg_attver no arquivo baixado num formato que o script não conhece. O banco local não foi alterado.' }
+
 # 2) Recria o banco local.
 Write-Host "Recriando banco local $banco..."
 docker exec $container dropdb -U postgres --if-exists --force $banco
