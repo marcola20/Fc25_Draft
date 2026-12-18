@@ -95,6 +95,32 @@
                                 </div>
                             }
 
+                            @* Leilão aberto: todo mundo vê os lances; o primeiro está na frente. *@
+                            @if (l.Lances.Count > 0)
+                            {
+                                <table class="table table-sm small align-middle mb-2">
+                                    <thead><tr><th></th><th>Clube</th><th class="text-end">Lance</th><th class="text-center">Influência</th><th></th></tr></thead>
+                                    <tbody>
+                                        @for (var i = 0; i < l.Lances.Count; i++)
+                                        {
+                                            var x = l.Lances[i];
+                                            var meuOuDaDupla = _painel?.TeamId is Guid eu && (x.AdministradorId == eu || x.ParceiroId == eu);
+                                            <tr class="@(i == 0 ? "table-success fw-semibold" : "") @(meuOuDaDupla ? "border-start border-3 border-primary" : "")">
+                                                <td class="text-muted">@(i == 0 ? "na frente" : $"{i + 1}º")</td>
+                                                <td>@x.Administrador@(x.Parceiro is null ? "" : $" + {x.Parceiro}")</td>
+                                                <td class="text-end">@Dinheiro.Curto(x.Valor)</td>
+                                                <td class="text-center">@x.Influencia</td>
+                                                <td class="text-muted">@(x.Parceiro is not null && !x.ParceiroConfirmou ? "parceiro ainda não confirmou" : "")</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                            else
+                            {
+                                <p class="small text-muted mb-2">Nenhum lance ainda: o primeiro começa em @Dinheiro.Curto(l.ValorBase).</p>
+                            }
+
                             @if (l.MeuLance is { } meu)
                             {
                                 <p class="small mb-2">
@@ -112,7 +138,7 @@
                             {
                                 <div class="row g-2 align-items-end">
                                     <div class="col-sm-3">
-                                        <label class="form-label small mb-0">Lance (R$ mi)</label>
+                                        <label class="form-label small mb-0">Lance (R$ mi) · mínimo @Dinheiro.Curto(l.LanceMinimo)</label>
                                         <input type="number" step="0.5" class="form-control form-control-sm" @bind="form.ValorMi" @bind:event="oninput" />
                                     </div>
                                     <div class="col-sm-4">
@@ -156,7 +182,7 @@
                                     um lance de @Dinheiro.Curto(valor) custa <strong>@Dinheiro.Curto(comDesconto)</strong>; com a 1ª manutenção, o caixa exigido é
                                     <strong>@Dinheiro.Curto(exigido)</strong>@(temParceiro ? $": {Dinheiro.Curto(minhaParte)} seus e {Dinheiro.Curto(parteDele)} do parceiro" : "").
                                     @if (minhaParte > p.CaixaDisponivel) { <span class="text-danger"> Seu caixa não cobre.</span> }
-                                    Vence o maior lance; empate → maior influência; ainda empatado → rodada final e, se preciso, sorteio.
+                                    Leilão aberto: o lance novo supera o maior em pelo menos @Dinheiro.Curto(AcademiasRegras.IncrementoLanceConcessao); no teto dá para igualar e a maior influência desempata.
                                 </p>
                             }
                             else
@@ -476,9 +502,9 @@
         {
             f = new LanceForm
             {
-                ValorMi = (l.MeuLance?.Valor ?? l.ValorBase) / 1_000_000m,
+                ValorMi = Math.Max(l.MeuLance?.Valor ?? 0m, l.LanceMinimo) / 1_000_000m,
                 Parceiro = l.MeuLance?.ParceiroId?.ToString(),
-                MinhaParteMi = (l.MeuLance?.Valor ?? l.ValorBase) / 1_000_000m
+                MinhaParteMi = Math.Max(l.MeuLance?.Valor ?? 0m, l.LanceMinimo) / 1_000_000m
                                * (l.MeuLance is { ParceiroId: not null } m ? m.PercentualAdministrador : 100) / 100m
             };
             _forms[l.LeilaoId] = f;

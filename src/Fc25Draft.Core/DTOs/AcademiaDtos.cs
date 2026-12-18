@@ -110,7 +110,10 @@ public record AcademiaLeilaoDoClubeDto(
     decimal TetoLance,
     decimal Manutencao,
     AcademiaLanceDto? MeuLance,
-    IReadOnlyList<AcademiaLanceDto> ConvitesDeParceria);
+    IReadOnlyList<AcademiaLanceDto> ConvitesDeParceria,
+    /// <summary>Leilão aberto: todos os lances, do maior para o menor (o primeiro é quem está na frente).</summary>
+    IReadOnlyList<AcademiaLanceDto> Lances,
+    decimal LanceMinimo);
 
 public record AcademiaPainelDoClubeDto(
     Guid TeamId,

@@ -27,6 +27,13 @@ public static class AcademiasRegras
     /// </summary>
     public const int ConcessaoSemFim = 9999;
 
+    /// <summary>Leilão aberto da concessão: um lance novo supera o maior em pelo menos isto (no teto, dá para igualar).</summary>
+    public const decimal IncrementoLanceConcessao = 500_000m;
+
+    /// <summary>Lance mínimo para quem não lidera: o maior + o incremento, sem passar do teto; sem lances, o valor base.</summary>
+    public static decimal LanceMinimo(decimal valorBase, decimal teto, decimal? maior) =>
+        maior is decimal m ? Math.Min(m + IncrementoLanceConcessao, teto) : valorBase;
+
     /// <summary>"desde 2011" (sem prazo) ou "2011–2013" (concessões antigas, com fim).</summary>
     public static string Periodo(int inicio, int fim) => fim >= ConcessaoSemFim ? $"desde {inicio}" : $"{inicio}–{fim}";
 
