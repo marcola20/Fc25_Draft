@@ -11,7 +11,6 @@
 @inject ILogger<AppLayout> Logger
 @inject AuthenticationStateProvider AuthenticationStateProvider
 @inject CopaSorteioAoVivoService SorteioDaCopa
-@inject AcademiaSorteioAoVivoService SorteioDasAcademias
 @inject AbasService Abas
 @inject AbasEscondidas AbasEscondidas
 @inject IJSRuntime JS
@@ -145,7 +144,6 @@
 
     private IReadOnlyList<MenuGroup> menuGroups = Array.Empty<MenuGroup>();
     private bool _sorteioNoMenu;
-    private bool _sorteioAcademiasNoMenu;
     private bool isSidebarCollapsed;
     private bool showAdminModal;
     private string adminTokenInput = string.Empty;
@@ -165,7 +163,6 @@
         AdminAuth.AuthenticationChanged += OnAuthenticationChanged;
         LayoutState.StateChanged += OnLayoutStateChanged;
         SorteioDaCopa.OnChange += OnSorteioDaCopaChanged;
-        SorteioDasAcademias.OnChange += OnSorteioDaCopaChanged;
         Abas.Mudou += OnAbasMudou;
         AbasEscondidas.Mudou += OnAbasEscondidasMudou;
         homeRoute = NavigationService.HasRoute("/home") ? Navigation.ToAbsoluteUri("/home").ToString() : null;
@@ -248,8 +245,7 @@
         try
         {
             _sorteioNoMenu = SorteioDaCopa.Estado is not null;
-            _sorteioAcademiasNoMenu = SorteioDasAcademias.Estado is not null;
-            menuGroups = NavigationService.BuildMenu(AdminAuth.IsAdmin, AdminAuth.IsPrincipal, _sorteioNoMenu, _sorteioAcademiasNoMenu);
+            menuGroups = NavigationService.BuildMenu(AdminAuth.IsAdmin, AdminAuth.IsPrincipal, _sorteioNoMenu);
             await LogMenuBuiltAsync();
         }
         catch (Exception ex)
@@ -550,7 +546,7 @@
     private void OnSorteioDaCopaChanged()
     {
         if (!authReady
-            || ((SorteioDaCopa.Estado is not null) == _sorteioNoMenu && (SorteioDasAcademias.Estado is not null) == _sorteioAcademiasNoMenu)) return;
+            || (SorteioDaCopa.Estado is not null) == _sorteioNoMenu) return;
         _ = InvokeAsync(async () =>
         {
             await RebuildMenuAsync();
@@ -566,7 +562,6 @@
         AdminAuth.AuthenticationChanged -= OnAuthenticationChanged;
         LayoutState.StateChanged -= OnLayoutStateChanged;
         SorteioDaCopa.OnChange -= OnSorteioDaCopaChanged;
-        SorteioDasAcademias.OnChange -= OnSorteioDaCopaChanged;
         Abas.Mudou -= OnAbasMudou;
         AbasEscondidas.Mudou -= OnAbasEscondidasMudou;
     }

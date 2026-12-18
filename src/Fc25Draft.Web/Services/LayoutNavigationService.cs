@@ -53,11 +53,14 @@ public class LayoutNavigationService
             new("Clássicos", "/classicos", "flame"),
             new("Ídolos dos Clubes", "/idolos", "crown"),
             new("Associação de Treinadores", "/associacao", "landmark"),
-            new("Academias", "/academias", "sprout"),
-            new("Sorteio das Academias", "/academias/sorteio", "shuffle"),
             new("Valor de Elenco", "/times/caixa", "banknote"),
             new("Virada de Temporada", "/virada", "refresh-cw"),
             new("Como o overall é calculado", "/overall", "calculator")
+        }),
+        new("Academias", new List<MenuItem>
+        {
+            new("Academias e Leilões", "/academias", "sprout"),
+            new("Sorteio dos Atletas", "/academias/sorteio", "shuffle")
         }),
         new("Mercado", new List<MenuItem>
         {
@@ -821,8 +824,8 @@ public class LayoutNavigationService
             Breadcrumbs = new List<BreadcrumbSegment>
             {
                 new("Início", "/home"),
-                new("Clubes e Jogadores"),
-                new("Academias")
+                new("Academias"),
+                new("Academias e Leilões")
             }
         },
         ["/admin/academias"] = new PageDefinition
@@ -980,8 +983,7 @@ public class LayoutNavigationService
     };
 
     /// <param name="sorteioDaCopaNoAr">A tela do sorteio da Copa só entra no menu enquanto há um sorteio no ar.</param>
-    /// <param name="sorteioDasAcademiasNoAr">Idem para o sorteio das academias.</param>
-    public IReadOnlyList<MenuGroup> BuildMenu(bool isAdmin, bool isPrincipal = false, bool sorteioDaCopaNoAr = false, bool sorteioDasAcademiasNoAr = false)
+    public IReadOnlyList<MenuGroup> BuildMenu(bool isAdmin, bool isPrincipal = false, bool sorteioDaCopaNoAr = false)
     {
         var groups = new List<MenuGroup>();
 
@@ -996,7 +998,6 @@ public class LayoutNavigationService
             var filteredItems = group.Items
                 .Where(item => IsRoleAllowed(item.RequiredRole, isAdmin, isPrincipal))
                 .Where(item => sorteioDaCopaNoAr || item.Href != "/copa/sorteio")
-                .Where(item => sorteioDasAcademiasNoAr || item.Href != "/academias/sorteio")
                 .Where(item => isAdmin || !EstaEscondida(item.Href))
                 .Select(item => EstaEscondida(item.Href) ? item with { Escondida = true } : item)
                 .ToList();
