@@ -103,13 +103,20 @@
                         <table class="table table-sm table-hover align-middle mb-0 small">
                             <thead class="table-light">
                                 <tr>
-                                    <th>Jogador</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th>
-                                    <th class="text-center" title="@_m.LigaBase">Jogos</th><th class="text-center">Gols</th><th class="text-center">Assist.</th><th class="text-center">Média</th>
-                                    <th class="text-center">Desde</th>
+                                    @foreach (var (col, nome, centro) in Colunas)
+                                    {
+                                        <th class="@(centro ? "text-center" : "")">
+                                            <button type="button" class="ordenar @(_col == col ? "ativo" : "")" @onclick="() => Ordenar(col)"
+                                                    title="@(col is Col.Jogos or Col.Gols or Col.Assist or Col.Media ? _m.LigaBase : "Clique para ordenar")">
+                                                @nome
+                                                @if (_col == col) { <Icone Nome="@(_desc ? "arrow-down" : "arrow-up")" Tamanho="12" /> }
+                                            </button>
+                                        </th>
+                                    }
                                 </tr>
                             </thead>
                             <tbody>
-                                @foreach (var j in _m.Detalhe.Atletas)
+                                @foreach (var j in ElencoOrdenado())
                                 {
                                     var n = _m.Numeros.GetValueOrDefault(j.PlayerId);
                                     <tr>
@@ -439,6 +446,45 @@
     };
 
     private Aba _aba = Aba.Elenco;
+
+    // Ordenação do Elenco: clique na coluna; de novo, inverte. Números começam do maior, texto do A ao Z.
+    private enum Col { Jogador, Posicao, Idade, Over, Jogos, Gols, Assist, Media, Desde }
+    private static readonly (Col, string, bool)[] Colunas =
+    {
+        (Col.Jogador, "Jogador", false), (Col.Posicao, "Posição", false), (Col.Idade, "Idade", true), (Col.Over, "Over", true),
+        (Col.Jogos, "Jogos", true), (Col.Gols, "Gols", true), (Col.Assist, "Assist.", true), (Col.Media, "Média", true), (Col.Desde, "Desde", true)
+    };
+    private Col? _col;
+    private bool _desc;
+
+    private void Ordenar(Col col)
+    {
+        if (_col == col) _desc = !_desc;
+        else { _col = col; _desc = col is not (Col.Jogador or Col.Posicao); }
+    }
+
+    private IEnumerable<AcademiaAtletaDto> ElencoOrdenado()
+    {
+        var lista = _m!.Detalhe.Atletas;
+        if (_col is not Col col) return lista;
+        MinhaAcademiaNumerosDto? N(AcademiaAtletaDto j) => _m.Numeros.GetValueOrDefault(j.PlayerId);
+        IComparable? Chave(AcademiaAtletaDto j) => col switch
+        {
+            Col.Jogador => j.Nome,
+            Col.Posicao => j.Posicao,
+            Col.Idade => j.Idade,
+            Col.Over => j.Overall,
+            Col.Jogos => N(j)?.Jogos ?? 0,
+            Col.Gols => N(j)?.Gols ?? 0,
+            Col.Assist => N(j)?.Assistencias ?? 0,
+            Col.Media => N(j)?.Media,
+            _ => j.TemporadaEntrada
+        };
+        // Sem valor (média de quem não jogou) fica sempre no fim; empate desempata pelo overall.
+        var comValor = lista.Where(j => Chave(j) is not null);
+        var ordenada = _desc ? comValor.OrderByDescending(Chave) : comValor.OrderBy(Chave);
+        return ordenada.ThenByDescending(j => j.Overall).Concat(lista.Where(j => Chave(j) is null));
+    }
     private MinhaAcademiaDto? _m;
     private IReadOnlyList<AcademiaResumoDto>? _todas;
     private AcademiaDepartamentosDto? _deps;
