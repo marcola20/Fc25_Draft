@@ -156,6 +156,42 @@
             </div>
         }
 
+        @* Influência de todos os clubes (sem o caixa): para escolher parceiro e saber quem leva o empate *@
+        @if (_influencias is { Count: > 0 } infls)
+        {
+            <div class="card mb-3">
+                <div class="card-header fw-medium d-flex align-items-center gap-2 flex-wrap">
+                    <Icone Nome="trending-up" Tamanho="16" /> Influência dos clubes @_temporadaInfluencia
+                </div>
+                <div class="card-body small">
+                    <p class="text-muted mb-2">
+                        A influência dá desconto no pagamento da concessão e desempata lances iguais. Na candidatura em dupla vale o desconto do
+                        <strong>administrador</strong>: para usar o desconto de outro clube, ele é quem dá o lance e você entra como parceiro.
+                        Desconto: @AcademiasRegras.TabelaDesconto.
+                    </p>
+                    <div class="table-responsive">
+                        <table class="table table-sm align-middle mb-0">
+                            <thead><tr><th class="text-center">#</th><th>Clube</th><th class="text-center">Influência</th><th class="text-center">Desconto</th><th class="text-center">PR</th></tr></thead>
+                            <tbody>
+                                @{ var pos = 0; }
+                                @foreach (var i in infls)
+                                {
+                                    pos++;
+                                    <tr class="@(_painel?.Time == i.Time ? "table-active fw-semibold" : "")">
+                                        <td class="text-center text-muted">@pos</td>
+                                        <td>@i.Time</td>
+                                        <td class="text-center">@i.Influencia</td>
+                                        <td class="text-center">@Pct(i.Desconto)</td>
+                                        <td class="text-center">@i.Reputacao</td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        }
+
         @* Seleção da temporada da Liga de Base (a última que acabou) *@
         @if (_selecao is { Jogadores.Count: > 0 } sel)
         {
@@ -432,6 +468,8 @@
     }
 
     private AcademiaSelecaoBaseDto? _selecao;
+    private IReadOnlyList<AcademiaInfluenciaDto>? _influencias;
+    private int? _temporadaInfluencia;
 
     protected override void OnInitialized()
     {
@@ -455,6 +493,9 @@
             _painel = await AcademiaSvc.PainelDoClubeAsync(token, CancellationToken.None);
             _gestao = await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None);
             _selecao = await GestaoSvc.UltimaSelecaoDaBaseAsync(CancellationToken.None);
+            // Sem o caixa (principal: false): só influência, desconto e PR, que são públicos.
+            _temporadaInfluencia = await AcademiaSvc.TemporadaAtualAsync(CancellationToken.None);
+            _influencias = _temporadaInfluencia is int ti ? await AcademiaSvc.InfluenciasAsync(ti, principal: false, CancellationToken.None) : null;
             _departamentos.Clear();
             foreach (var a in _academias.Where(a => a.SouDono))
                 if (await DevSvc.DepartamentosAsync(a.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None) is { } deps)
