@@ -3,7 +3,7 @@ namespace Fc25Draft.Core.Utilities;
 /// <summary>Números que fazem um jogador virar ídolo de um clube.</summary>
 public static class IdolosCriterios
 {
-    public const int Jogos = 50;
+    public const int Jogos = 75;
     public const int Gols = 30;
     public const int Assistencias = 15;
     public const int ParticipacoesEmGol = 40;
