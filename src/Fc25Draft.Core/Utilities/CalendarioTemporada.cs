@@ -6,6 +6,7 @@ namespace Fc25Draft.Core.Utilities;
 /// <param name="Numero">Posição no calendário (1 = abertura).</param>
 /// <param name="Rodada">Número da rodada da competição, quando for rodada de liga ou de grupos.</param>
 /// <param name="EhJogo">Falso nas datas de janela de transferências.</param>
+/// <param name="Edicao">Só na Liga de Base: 1 = a da temporada; 2 = a 2ª edição (2011 teve duas).</param>
 public record DataDaTemporada(
     int Numero,
     DateTime Quando,
@@ -15,7 +16,8 @@ public record DataDaTemporada(
     string Titulo,
     string Detalhe,
     bool EhJogo,
-    DateTime? Abre = null);
+    DateTime? Abre = null,
+    int? Edicao = null);
 
 /// <summary>
 /// Calendário real da temporada, montado a partir da data da Supercopa (a abertura).
@@ -55,12 +57,13 @@ public static class CalendarioTemporada
         int rodadasBase = 0,
         DateTime? janelaDoMeioAbre = null,
         DateTime? janelaDoMeioFecha = null,
-        DateTime? playoffAcesso = null)
+        DateTime? playoffAcesso = null,
+        IReadOnlyList<(int Rodadas, DateTime? Inicio)>? outrasEdicoesDaBase = null)
     {
         var datas = new List<DataDaTemporada>();
         void Add(DateTime dia, TipoCompetition? tipo, Divisao? divisao, int? rodada, string titulo, string detalhe,
-                 bool ehJogo = true, DateTime? abre = null) =>
-            datas.Add(new DataDaTemporada(datas.Count + 1, dia.Date + Horario, tipo, divisao, rodada, titulo, detalhe, ehJogo, abre));
+                 bool ehJogo = true, DateTime? abre = null, int? edicao = null) =>
+            datas.Add(new DataDaTemporada(datas.Count + 1, dia.Date + Horario, tipo, divisao, rodada, titulo, detalhe, ehJogo, abre, edicao));
 
         // A janela fecha na véspera da Supercopa, que abre a temporada; a Série A estreia no sábado
         // seguinte, antes de o ritmo da semana começar.
@@ -112,13 +115,27 @@ public static class CalendarioTemporada
             .Select((d, i) => d with { Numero = i + 1 }).ToList();
 
         // Liga de base: segunda, quarta e sexta, rodada a rodada (não mexe no playoff, que é da Série A e B).
-        if (rodadasBase > 0)
+        var edicoesDaBase = new List<(int Rodadas, DateTime? Inicio)> { (rodadasBase, null) };
+        edicoesDaBase.AddRange(outrasEdicoesDaBase ?? []);
+        if (edicoesDaBase.Any(e => e.Rodadas > 0))
         {
-            var dia = ProximoDia(estreiaDaSerieA, DiasDaBase[0]);
-            for (int r = 1; r <= rodadasBase; r++)
+            DateTime? ultimoDaBase = null;
+            for (int e = 0; e < edicoesDaBase.Count; e++)
             {
-                Add(dia, TipoCompetition.Liga, Divisao.Base, r, "Liga de Base", $"Rodada {r}");
-                dia = DiasDaBase.Select(d => ProximoDia(dia, d)).Min();
+                var (rodadas, inicio) = edicoesDaBase[e];
+                // 1ª: logo depois da estreia da Série A. Seguintes: no dia da 1ª rodada já marcada ou, sem ela,
+                // depois que a janela do meio fecha (ou depois da edição anterior).
+                var dia = e == 0
+                    ? ProximoDia(estreiaDaSerieA, DiasDaBase[0])
+                    : inicio is DateTime i
+                        ? DiasDaBase.Select(d => ProximoDia(i.Date.AddDays(-1), d)).Min()
+                        : DiasDaBase.Select(d => ProximoDia((janelaDoMeioFecha ?? ultimoDaBase ?? estreiaDaSerieA).Date, d)).Min();
+                for (int r = 1; r <= rodadas; r++)
+                {
+                    Add(dia, TipoCompetition.Liga, Divisao.Base, r, TituloDaBase(e + 1), $"Rodada {r}", edicao: e + 1);
+                    ultimoDaBase = dia;
+                    dia = DiasDaBase.Select(d => ProximoDia(dia, d)).Min();
+                }
             }
 
             // Na ordem dos dias, com a numeração refeita (a base corre junto com o resto).
@@ -172,12 +189,16 @@ public static class CalendarioTemporada
 
     /// <summary>Datas de uma competição da temporada, na ordem das rodadas.</summary>
     public static IReadOnlyList<DateTime> DatasDasRodadas(
-        IEnumerable<DataDaTemporada> calendario, TipoCompetition tipo, Divisao? divisao) =>
+        IEnumerable<DataDaTemporada> calendario, TipoCompetition tipo, Divisao? divisao, int edicaoDaBase = 1) =>
         calendario
-            .Where(d => d.Tipo == tipo && d.Divisao == divisao && d.Rodada is not null)
+            .Where(d => d.Tipo == tipo && d.Divisao == divisao && d.Rodada is not null
+                        && (divisao != Divisao.Base || (d.Edicao ?? 1) == edicaoDaBase))
             .OrderBy(d => d.Rodada)
             .Select(d => d.Quando)
             .ToList();
+
+    /// <summary>Título das datas da Liga de Base: "Liga de Base" ou "Liga de Base – 2ª edição".</summary>
+    public static string TituloDaBase(int edicao) => edicao <= 1 ? "Liga de Base" : $"Liga de Base – {edicao}ª edição";
 
     /// <summary>Primeiro dia da semana pedido depois da data (nunca a própria data).</summary>
     private static DateTime ProximoDia(DateTime depoisDe, DayOfWeek dia)

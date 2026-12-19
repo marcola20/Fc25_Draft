@@ -80,14 +80,19 @@ public sealed class LigaBaseService : ILigaBaseService
             times.Add(time);
         }
 
-        var liga = await _db.Ligas.Include(l => l.Times)
-            .FirstOrDefaultAsync(l => l.Divisao == Divisao.Base && l.Temporada == temporada, ct);
-        if (liga is null)
+        // Uma Liga de Base por temporada; se a da temporada já acabou, o envio abre a edição seguinte
+        // (2011 teve duas: a 1ª antes das academias e a 2ª, no meio da temporada, já com elas).
+        var edicoes = await _db.Ligas.Include(l => l.Times)
+            .Where(l => l.Divisao == Divisao.Base && l.Temporada == temporada)
+            .OrderByDescending(l => l.CriadoEm)
+            .ToListAsync(ct);
+        var liga = edicoes.FirstOrDefault();
+        if (liga is null || liga.Status == LigaStatus.Encerrada)
         {
             liga = new Liga
             {
                 LigaId = Guid.NewGuid(),
-                Nome = $"Liga de Base {temporada}",
+                Nome = NomeDaEdicao(temporada, edicoes.Count + 1),
                 TotalRodadas = times.Count - 1,   // turno único
                 DataInicio = agora,
                 DataFim = agora,
@@ -162,6 +167,10 @@ public sealed class LigaBaseService : ILigaBaseService
 
         return new LigaBaseRespostaDto(liga.LigaId, liga.Nome, temporada, criados, times.Count, total, avisos);
     }
+
+    /// <summary>"Liga de Base 2011" na 1ª edição da temporada; "Liga de Base 2011 – 2ª edição" nas seguintes.</summary>
+    public static string NomeDaEdicao(int temporada, int edicao) =>
+        edicao <= 1 ? $"Liga de Base {temporada}" : $"Liga de Base {temporada} – {edicao}ª edição";
 
     public async Task<IReadOnlyDictionary<int, LigaBaseOlheiroDto>> GetOlheiroAsync(
         IReadOnlyCollection<int> playerIds, bool comJogos, CancellationToken ct)

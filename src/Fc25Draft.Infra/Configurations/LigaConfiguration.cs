@@ -17,10 +17,11 @@ public class LigaConfiguration : IEntityTypeConfiguration<Liga>
         e.Property(x => x.Divisao).HasConversion<int?>();
         e.Property(x => x.CriadoEm).IsRequired();
 
-        // Uma Série A e uma Série B por temporada.
+        // Uma Série A e uma Série B por temporada. A Liga de Base (Divisao 3) fica fora: a temporada pode ter
+        // uma 2ª edição depois que a 1ª acabou (LigaBaseService).
         e.HasIndex(x => new { x.Temporada, x.Divisao })
             .IsUnique()
-            .HasFilter("\"Temporada\" IS NOT NULL AND \"Divisao\" IS NOT NULL");
+            .HasFilter("\"Temporada\" IS NOT NULL AND \"Divisao\" IS NOT NULL AND \"Divisao\" <> 3");
         e.Property(x => x.AtualizadoEm).IsRequired();
 
         e.HasOne(x => x.Campeao)

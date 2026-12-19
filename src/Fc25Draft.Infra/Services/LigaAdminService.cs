@@ -113,8 +113,10 @@ public partial class LigaAdminService : ILigaAdminService
         if (temporada is null)
             throw new InvalidOperationException("Informe a temporada para definir a divisão.");
 
+        // Liga de Base: outra na mesma temporada só depois que a anterior acabou (2ª edição).
         var ocupada = await _db.Ligas.AnyAsync(
-            x => x.Temporada == temporada && x.Divisao == divisao && x.LigaId != ligaId, ct);
+            x => x.Temporada == temporada && x.Divisao == divisao && x.LigaId != ligaId
+                 && (divisao != Divisao.Base || x.Status != LigaStatus.Encerrada), ct);
         if (ocupada)
             throw new InvalidOperationException(
                 $"Já existe uma liga da {LigaLabels.DivisaoNome(divisao.Value)} na temporada {temporada}.");
@@ -553,7 +555,10 @@ public partial class LigaAdminService : ILigaAdminService
                 : new[] { final };
         }
 
-        return CalendarioTemporada.DatasDasRodadas(calendario, liga.Tipo, liga.Divisao);
+        var edicao = liga.Divisao == Divisao.Base
+            ? (await CalendarioDaTemporada.EdicoesDaBaseAsync(_db, temporada, ct)).GetValueOrDefault(liga.LigaId, 1)
+            : 1;
+        return CalendarioTemporada.DatasDasRodadas(calendario, liga.Tipo, liga.Divisao, edicao);
     }
 
     public async Task<IReadOnlyList<LigaRodadaDto>> GerarRodadasAutoAsync(Guid ligaId, CancellationToken ct)

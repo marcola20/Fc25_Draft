@@ -2884,7 +2884,7 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.HasIndex("Temporada", "Divisao")
                         .IsUnique()
-                        .HasFilter("\"Temporada\" IS NOT NULL AND \"Divisao\" IS NOT NULL");
+                        .HasFilter("\"Temporada\" IS NOT NULL AND \"Divisao\" IS NOT NULL AND \"Divisao\" <> 3");
 
                     b.ToTable("Ligas");
                 });

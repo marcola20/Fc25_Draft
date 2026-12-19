@@ -44,11 +44,21 @@ internal static class CalendarioDaTemporada
             .FirstOrDefaultAsync(ct) ?? FormatoCopa.FaseDeLiga;
 
         // Liga de base (turno único): o maior entre o previsto na liga e as rodadas já criadas.
-        var base_ = await db.Ligas.AsNoTracking()
+        // 2011 teve duas edições: a 1ª corre desde a estreia; a seguinte, do dia da 1ª rodada marcada.
+        var edicoesBase = await db.Ligas.AsNoTracking()
             .Where(l => l.Temporada == temporada && l.Divisao == Divisao.Base)
-            .Select(l => new { l.TotalRodadas, Criadas = l.Rodadas.Count(r => r.Numero > 0 && !r.Desempate) })
-            .FirstOrDefaultAsync(ct);
-        var rodadasBase = base_ is null ? 0 : Math.Max(base_.TotalRodadas, base_.Criadas);
+            .OrderBy(l => l.CriadoEm)
+            .Select(l => new
+            {
+                l.TotalRodadas,
+                Criadas = l.Rodadas.Count(r => r.Numero > 0 && !r.Desempate),
+                Inicio = l.Rodadas.Where(r => r.Numero > 0 && !r.Desempate && r.DataHora != null).Min(r => r.DataHora)
+            })
+            .ToListAsync(ct);
+        var rodadasBase = edicoesBase.Count == 0 ? 0 : Math.Max(edicoesBase[0].TotalRodadas, edicoesBase[0].Criadas);
+        var outrasEdicoesDaBase = edicoesBase.Skip(1)
+            .Select(e => (Math.Max(e.TotalRodadas, e.Criadas), e.Inicio))
+            .ToList();
 
         return CalendarioTemporada.Montar(
             abertura,
@@ -59,7 +69,8 @@ internal static class CalendarioDaTemporada
             rodadasBase,
             registro.JanelaDoMeioAbre,
             registro.JanelaDoMeioFecha,
-            registro.PlayoffAcesso);
+            registro.PlayoffAcesso,
+            outrasEdicoesDaBase);
     }
 
     /// <summary>
@@ -75,16 +86,28 @@ internal static class CalendarioDaTemporada
             .Where(r => r.DataHora != null && r.Numero > 0 && !r.Desempate
                         && ((r.Liga.Temporada == temporada && r.Liga.Tipo != TipoCompetition.Supercopa)
                             || (r.Liga.Temporada == temporada - 1 && r.Liga.Tipo == TipoCompetition.Supercopa)))
-            .Select(r => new { r.Liga.Tipo, r.Liga.Divisao, r.Numero, DataHora = r.DataHora!.Value })
+            .Select(r => new { r.Liga.Tipo, r.Liga.Divisao, r.LigaId, r.Numero, DataHora = r.DataHora!.Value })
             .ToListAsync(ct);
+        var edicaoDaLiga = await EdicoesDaBaseAsync(db, temporada, ct);
 
         return CalendarioTemporada.ComDatasGravadas(calendario, d =>
             d.Tipo == TipoCompetition.Supercopa
                 ? rodadas.Where(r => r.Tipo == TipoCompetition.Supercopa).OrderByDescending(r => r.Numero).FirstOrDefault()?.DataHora
                 : d.Rodada is int numero
-                    ? rodadas.FirstOrDefault(r => r.Tipo == d.Tipo && r.Divisao == d.Divisao && r.Numero == numero)?.DataHora
+                    ? rodadas.FirstOrDefault(r => r.Tipo == d.Tipo && r.Divisao == d.Divisao && r.Numero == numero
+                                                  && (d.Divisao != Divisao.Base || edicaoDaLiga.GetValueOrDefault(r.LigaId, 1) == (d.Edicao ?? 1)))?.DataHora
                     : null);
     }
+
+    /// <summary>Edição de cada Liga de Base da temporada (1, 2…), na ordem em que foram criadas.</summary>
+    public static async Task<Dictionary<Guid, int>> EdicoesDaBaseAsync(DraftDbContext db, int temporada, CancellationToken ct) =>
+        (await db.Ligas.AsNoTracking()
+            .Where(l => l.Temporada == temporada && l.Divisao == Divisao.Base)
+            .OrderBy(l => l.CriadoEm)
+            .Select(l => l.LigaId)
+            .ToListAsync(ct))
+        .Select((id, i) => (id, i))
+        .ToDictionary(x => x.id, x => x.i + 1);
 
     /// <summary>Rodadas de uma divisão = times - 1 (turno único).</summary>
     private static async Task<int> RodadasDaDivisaoAsync(DraftDbContext db, int temporada, Divisao divisao, CancellationToken ct)

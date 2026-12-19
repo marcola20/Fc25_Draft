@@ -503,7 +503,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         return r;
     }
 
-    /// <summary>A Liga de Base da temporada (o índice único de Ligas por temporada e divisão garante uma só).</summary>
+    /// <summary>A Liga de Base da temporada: a edição mais nova (2011 teve duas).</summary>
     private async Task<Liga?> LigaDeBaseAsync(int temporada, CancellationToken ct) =>
         await _db.Ligas.AsNoTracking()
             .Where(l => l.Divisao == Divisao.Base && l.Temporada == temporada && l.Tipo == TipoCompetition.Liga)
@@ -514,6 +514,11 @@ public class AcademiaGestaoService : IAcademiaGestaoService
     {
         var liga = await LigaDeBaseAsync(temporada, ct);
         if (liga is null) return new AcademiaSelecaoBaseDto(temporada, null, $"Não há Liga de Base em {temporada}.", null, []);
+        return await SelecaoDaLigaAsync(temporada, liga, ct);
+    }
+
+    private async Task<AcademiaSelecaoBaseDto> SelecaoDaLigaAsync(int temporada, Liga liga, CancellationToken ct)
+    {
         var (problema, formacao, lista) = await MontarSelecaoAsync(liga, ct);
         if (liga.Status != LigaStatus.Encerrada) problema ??= $"A {liga.Nome} ainda não acabou: a seleção abaixo é parcial.";
         var academias = await AcademiasDosSelecionadosAsync(lista, ct);
@@ -530,10 +535,12 @@ public class AcademiaGestaoService : IAcademiaGestaoService
 
     public async Task<AcademiaSelecaoBaseDto?> UltimaSelecaoDaBaseAsync(CancellationToken ct)
     {
-        var temporada = await _db.Ligas.AsNoTracking()
+        // A última edição que acabou (a temporada pode ter duas; a 2ª em andamento não tira a 1ª da vitrine).
+        var liga = await _db.Ligas.AsNoTracking()
             .Where(l => l.Divisao == Divisao.Base && l.Tipo == TipoCompetition.Liga && l.Status == LigaStatus.Encerrada && l.Temporada != null)
-            .OrderByDescending(l => l.Temporada).Select(l => l.Temporada).FirstOrDefaultAsync(ct);
-        return temporada is int t ? await SelecaoDaBaseAsync(t, ct) : null;
+            .OrderByDescending(l => l.Temporada).ThenByDescending(l => l.CriadoEm)
+            .FirstOrDefaultAsync(ct);
+        return liga is null ? null : await SelecaoDaLigaAsync(liga.Temporada!.Value, liga, ct);
     }
 
     public Task<string> DarPrDaSelecaoAsync(int temporada, CancellationToken ct) =>
@@ -554,7 +561,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
         foreach (var s in lista)
             if (academias.TryGetValue(s.PlayerId, out var a))
                 await AcademiaReputacoes.MarcoAsync(_db, AcademiasDesenvolvimento.ReputacaoSelecao, s.PlayerId, a.AcademiaId, temporada,
-                    $"{s.Nome} na seleção da Liga de Base {temporada} ({a.Nome})", agora, ct);
+                    $"{s.Nome} na seleção da {liga.Nome} ({a.Nome})", agora, ct);
         var dados = AcademiaReputacoes.NovosEventos(_db, antes);
         return $"seleção da temporada ({formacao}): {academias.Count} de {lista.Count} são de academia, {dados} PR de +5 dado(s) agora";
     }
