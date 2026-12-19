@@ -863,8 +863,7 @@ public partial class ResultadoPesService : IResultadoPesService
             var doLado = ((lado == Casa ? r.Jogadores?.Casa : r.Jogadores?.Fora) ?? Array.Empty<ResultadoPesJogador>())
                 .Where(j => j is not null && Curto(j.Jogador, 100) is not null)
                 .ToList();
-            var casadas = NomesPes.CasarLista(
-                doLado.Select(j => new NomesPes.Leitura(Curto(j.Jogador, 100), null, j.Posicao)).ToList(), elenco[lado]);
+            var casadas = NomesPes.CasarLista(LeiturasDosJogadores(r, lado, doLado, j => Curto(j.Jogador, 100)), elenco[lado]);
             for (var i = 0; i < doLado.Count; i++)
             {
                 var j = doLado[i];
@@ -972,6 +971,35 @@ public partial class ResultadoPesService : IResultadoPesService
             var k = vistas[chave] = vistas.GetValueOrDefault(chave) + 1;
             var posicao = posicoes.TryGetValue(chave, out var lista) && lista.Count == quantas[chave] ? lista[k - 1] : null;
             leituras.Add(new NomesPes.Leitura(n.Jogador, n.Numero, posicao));
+        }
+        return leituras;
+    }
+
+    /// <summary>
+    /// O registro individual de um lado como leituras para o <see cref="NomesPes.CasarLista"/>: nome, posição em
+    /// campo e a camisa, que vem das notas (o registro não mostra camisa). Sem ela, homônimo só se separava pela
+    /// posição, e posição em campo nem sempre é a do cadastro: o "Paulinho" camisa 8 do Vitória (MLG no cadastro)
+    /// jogou de VOL e ficou "ambíguo: Paulinho, Paulinho" nas estatísticas, casado nas notas pela camisa. Mesma
+    /// regra do <see cref="LeiturasDasNotas"/>: o k-ésimo homônimo de uma lista é o k-ésimo da outra, só quando o
+    /// nome aparece o mesmo número de vezes nas duas.
+    /// </summary>
+    private static List<NomesPes.Leitura> LeiturasDosJogadores(
+        ResultadoPesRequest r, string lado, IReadOnlyList<ResultadoPesJogador> jogadores, Func<ResultadoPesJogador, string?> nome)
+    {
+        var camisas = ((lado == Casa ? r.Notas?.Casa : r.Notas?.Fora) ?? Array.Empty<ResultadoPesNota>())
+            .Where(n => n is not null)
+            .GroupBy(n => NomesPes.Normalizar(n.Jogador))
+            .ToDictionary(g => g.Key, g => g.Select(n => n.Numero).ToList());
+        var quantas = jogadores.GroupBy(j => NomesPes.Normalizar(j.Jogador)).ToDictionary(g => g.Key, g => g.Count());
+        var vistas = new Dictionary<string, int>();
+
+        var leituras = new List<NomesPes.Leitura>();
+        foreach (var j in jogadores)
+        {
+            var chave = NomesPes.Normalizar(j.Jogador);
+            var k = vistas[chave] = vistas.GetValueOrDefault(chave) + 1;
+            var camisa = camisas.TryGetValue(chave, out var lista) && lista.Count == quantas[chave] ? lista[k - 1] : null;
+            leituras.Add(new NomesPes.Leitura(nome(j), camisa, j.Posicao));
         }
         return leituras;
     }
