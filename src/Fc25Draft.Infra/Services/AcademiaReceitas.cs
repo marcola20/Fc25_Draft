@@ -21,6 +21,8 @@ public static class AcademiaReceitas
     public const string OrigemAjuste = "AJUSTE";
     public const string OrigemDepartamento = "DEPARTAMENTO";
     public const string OrigemPremio = "PREMIO";
+    public const string OrigemCompraFacilitada = "COMPRA";
+    public const string OrigemProposta = "PROPOSTA";
 
     private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
 
@@ -77,11 +79,11 @@ public static class AcademiaReceitas
         return c.ParceiroId is Guid p ? new[] { c.AdministradorId, p } : new[] { c.AdministradorId };
     }
 
-    private static async Task<int?> TemporadaAsync(DraftDbContext db, CancellationToken ct) =>
+    internal static async Task<int?> TemporadaAsync(DraftDbContext db, CancellationToken ct) =>
         (await ComissaoService.TemporadaAtualAsync(db, HorarioDeBrasilia.Agora(TimeProvider.System), ct)).Temporada;
 
     /// <summary>Passagens do jogador por academias (sem os vínculos de complemento).</summary>
-    private static async Task<List<AcademiaVinculo>> PassagensAsync(DraftDbContext db, int playerId, CancellationToken ct) =>
+    internal static async Task<List<AcademiaVinculo>> PassagensAsync(DraftDbContext db, int playerId, CancellationToken ct) =>
         await db.AcademiaVinculos.Where(v => v.PlayerId == playerId && !v.Complemento).ToListAsync(ct);
 
     /// <summary>Credita <paramref name="valor"/> nas academias de formação, divididas pelo tempo em cada uma.</summary>
@@ -100,7 +102,7 @@ public static class AcademiaReceitas
         }
     }
 
-    private static void RegistrarSaida(DraftDbContext db, List<AcademiaVinculo> passagens, Player player, string via, Guid teamId,
+    internal static void RegistrarSaida(DraftDbContext db, List<AcademiaVinculo> passagens, Player player, string via, Guid teamId,
         decimal valorBase, DateTime agoraUtc, int? temporada)
     {
         foreach (var v in passagens.Where(v => v.SaidaEm is null))
@@ -210,6 +212,9 @@ public static class AcademiaReceitas
         Guid? pagadorId, DateTime agoraUtc, CancellationToken ct)
     {
         if (movimentos.Count == 0) return;
+        // Compra facilitada: o comprador que passa o jogador adiante antes das metas paga a multa na hora.
+        foreach (var m in movimentos)
+            await AcademiaNegocios.SaiuDoCompradorAsync(db, m.Jogador.PlayerId, m.De.TeamId, $"foi para o {m.Para.TeamName}", agoraUtc, ct);
         var ids = movimentos.Select(m => m.Jogador.PlayerId).ToList();
         var formados = await db.AcademiaEgressos.Where(e => ids.Contains(e.PlayerId)).ToListAsync(ct);
         if (formados.Count == 0) return;

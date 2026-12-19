@@ -282,3 +282,96 @@ public class AcademiaCobranca
 
     public Academia Academia { get; set; } = null!;
 }
+
+/// <summary>
+/// Proteção no draft (pedido do João, 19/12/2026): antes do draft os sócios protegem alguns atletas da academia
+/// (Elite 4, Nacional 2, Regional 1), que ficam fora do draft. Vale para UM draft: quando ele termina, a proteção acaba.
+/// Na dupla os dois decidem: um sócio propõe a lista (<see cref="ConfirmadaEm"/> nula) e o outro confirma.
+/// </summary>
+public class AcademiaProtecao
+{
+    public Guid ProtecaoId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int PlayerId { get; set; }
+    public Guid PropostaPorId { get; set; }
+    public DateTime CriadaEm { get; set; }
+
+    /// <summary>Nula enquanto o outro sócio não confirma (só a confirmada tira o jogador do draft).</summary>
+    public DateTime? ConfirmadaEm { get; set; }
+
+    /// <summary>O draft para o qual valia terminou.</summary>
+    public DateTime? ConsumidaEm { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public Player Jogador { get; set; } = null!;
+}
+
+/// <summary>
+/// Compra facilitada (19/12/2026): no fim da temporada o sócio leva até 2 atletas da própria academia pagando 50% do
+/// valor no site. Na dupla o outro sócio aceita e recebe metade do que é pago (a outra metade vai ao caixa da academia).
+/// As metas correm na temporada seguinte e são conferidas na virada dela: cumpridas, não paga mais nada; senão (ou se
+/// vender o jogador antes), paga os outros 50% como multa.
+/// </summary>
+public class AcademiaCompraFacilitada
+{
+    public Guid CompraId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int PlayerId { get; set; }
+
+    /// <summary>Clube do sócio que compra.</summary>
+    public Guid CompradorId { get; set; }
+
+    /// <summary>O outro sócio da dupla na compra (aceita e recebe metade do que é pago); nulo se a academia é de um só.</summary>
+    public Guid? OutroSocioId { get; set; }
+
+    public Enums.StatusCompraFacilitada Status { get; set; }
+    public DateTime PedidaEm { get; set; }
+    public DateTime? RespondidaEm { get; set; }
+    public DateTime? ExecutadaEm { get; set; }
+
+    /// <summary>Valor do jogador no site quando a compra foi feita.</summary>
+    public decimal ValorReferencia { get; set; }
+    public decimal ValorPago { get; set; }
+    public decimal? Multa { get; set; }
+
+    /// <summary>Temporada em que as metas valem (a seguinte à da compra).</summary>
+    public int TemporadaMetas { get; set; }
+
+    /// <summary>Podia treinar (até 25 anos e 85 de overall) na compra: aí a meta do treino vale como alternativa à da nota.</summary>
+    public bool PodeTreinar { get; set; }
+
+    public DateTime? ConferidaEm { get; set; }
+
+    /// <summary>Texto do que foi conferido (jogos, titular, nota, treino) ou do motivo da multa.</summary>
+    public string? Resultado { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public Player Jogador { get; set; } = null!;
+    public Team Comprador { get; set; } = null!;
+}
+
+/// <summary>
+/// Compra definitiva por proposta (19/12/2026): um clube que não é sócio oferece pelo menos 80% do valor no site, só
+/// com o mercado aberto; os sócios aceitam (na dupla, os dois). Do valor, 50% vai ao caixa da academia e 50% aos sócios.
+/// </summary>
+public class AcademiaProposta
+{
+    public Guid PropostaId { get; set; }
+    public Guid AcademiaId { get; set; }
+    public int PlayerId { get; set; }
+    public Guid CompradorId { get; set; }
+    public decimal Valor { get; set; }
+    public Enums.StatusPropostaAcademia Status { get; set; }
+    public DateTime CriadaEm { get; set; }
+
+    /// <summary>Aceite de cada sócio (na dupla a compra só sai com os dois).</summary>
+    public DateTime? AceitaPeloAdministradorEm { get; set; }
+    public DateTime? AceitaPeloParceiroEm { get; set; }
+
+    public DateTime? FechadaEm { get; set; }
+    public Guid? FechadaPorId { get; set; }
+
+    public Academia Academia { get; set; } = null!;
+    public Player Jogador { get; set; } = null!;
+    public Team Comprador { get; set; } = null!;
+}

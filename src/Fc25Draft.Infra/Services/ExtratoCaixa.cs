@@ -32,6 +32,7 @@ internal static class ExtratoCaixa
     public const string AcademiaTransferencia = "ACADEMIA_TRANSFERENCIA";
     public const string AcademiaDepartamento = "ACADEMIA_DEPARTAMENTO";
     public const string AcademiaRevenda = "ACADEMIA_REVENDA";
+    public const string AcademiaCompra = "ACADEMIA_COMPRA";
 
     /// <summary><paramref name="valor"/> com sinal: positivo entrou no caixa, negativo saiu.</summary>
     public static void Lancar(DraftDbContext db, Guid teamId, decimal valor, string origem, string descricao, DateTime quando)

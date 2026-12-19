@@ -6,6 +6,7 @@
 @inject IAcademiaService AcademiaSvc
 @inject IAcademiaDesenvolvimentoService DevSvc
 @inject IAcademiaGestaoService GestaoSvc
+@inject IAcademiaNegociosService NegSvc
 @inject AdminAuthService AdminAuth
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
@@ -351,6 +352,207 @@
                 }
                 break;
 
+            case Aba.Negocios:
+                @if (_neg is null)
+                {
+                    <Esqueleto Formato="EsqueletoFormato.Tabela" Linhas="4" />
+                }
+                else
+                {
+                    var pr = _neg.Protecao;
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">Proteção no draft <span class="text-muted fw-normal">(até @pr.Limite atleta@(pr.Limite == 1 ? "" : "s"))</span></div>
+                        <div class="card-body small">
+                            <p class="mb-2">
+                                Antes do draft, a academia protege até <strong>@pr.Limite</strong> atleta@(pr.Limite == 1 ? "" : "s")
+                                (Elite 4 · Nacional 2 · Regional 1): eles ficam fora do draft. Vale para <strong>um draft</strong>; no seguinte, protege de novo.
+                                O protegido não rende os 15% do draft. @(pr.TemParceiro ? "Os dois sócios decidem: um propõe a lista e o outro confirma." : "")
+                            </p>
+                            @if (pr.Travada)
+                            {
+                                <div class="alert alert-warning py-2 mb-2">@pr.MotivoTrava</div>
+                            }
+                            @if (pr.PropostaPor is not null)
+                            {
+                                <div class="alert alert-info py-2 mb-2 d-flex flex-wrap align-items-center gap-2">
+                                    <span>@pr.PropostaPor propôs uma lista nova (marcada como "proposta" abaixo).</span>
+                                    @if (pr.PossoConfirmar)
+                                    {
+                                        <button class="btn btn-sm btn-success" disabled="@(_ocupado || pr.Travada)" @onclick="() => ResponderProtecaoAsync(ac.AcademiaId, true)">Confirmar</button>
+                                        <button class="btn btn-sm btn-outline-danger" disabled="@(_ocupado || pr.Travada)" @onclick="() => ResponderProtecaoAsync(ac.AcademiaId, false)">Recusar</button>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-muted">Esperando o outro sócio confirmar.</span>
+                                    }
+                                </div>
+                            }
+                            @if (pr.Atletas.Count == 0)
+                            {
+                                <p class="text-muted mb-0">A academia não tem atletas.</p>
+                            }
+                            else
+                            {
+                                var podeMexer = (_neg.SouDono || AdminAuth.IsAdmin) && !pr.Travada;
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-2">
+                                        <thead><tr><th></th><th>Atleta</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th><th>Situação</th></tr></thead>
+                                        <tbody>
+                                            @foreach (var a in pr.Atletas)
+                                            {
+                                                var marcado = _proteger.Contains(a.PlayerId);
+                                                <tr>
+                                                    <td><input type="checkbox" class="form-check-input" checked="@marcado" disabled="@(!podeMexer || !a.IdadeDeDraft)"
+                                                               @onchange="e => MarcarProtecao(a.PlayerId, e.Value is true)" /></td>
+                                                    <td>@a.Nome</td>
+                                                    <td>@a.Posicao</td>
+                                                    <td class="text-center">@a.Idade</td>
+                                                    <td class="text-center">@a.Overall</td>
+                                                    <td>
+                                                        @if (a.Protegido) { <span class="badge bg-success">protegido</span> }
+                                                        @if (a.NaProposta) { <span class="badge bg-info text-dark ms-1">proposta</span> }
+                                                        @if (!a.IdadeDeDraft) { <span class="text-muted">fora da idade do draft</span> }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                @if (podeMexer)
+                                {
+                                    <button class="btn btn-sm btn-primary" disabled="@(_ocupado || _proteger.Count > pr.Limite)" @onclick="() => SalvarProtecaoAsync(ac.AcademiaId)">
+                                        Salvar proteção (@_proteger.Count de @pr.Limite)
+                                    </button>
+                                }
+                            }
+                        </div>
+                    </div>
+
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">Compra facilitada <span class="text-muted fw-normal">(sócio leva atleta da academia)</span></div>
+                        <div class="card-body small">
+                            <p class="mb-2">
+                                No fim da temporada, cada sócio leva até <strong>@AcademiasRegras.ComprasFacilitadasPorSocio atletas</strong> da academia pagando
+                                <strong>50% do valor no site</strong>. @(pr.TemParceiro ? "O outro sócio aceita e recebe metade do que é pago; a outra metade vai ao caixa da academia." : "O pagamento vai ao caixa da academia.")
+                                As metas valem a temporada seguinte e são conferidas na virada dela: titular em pelo menos <strong>50% dos jogos</strong> do clube
+                                e mais <strong>média de nota ≥ 6,5</strong> ou <strong>treino da semana em 75% das semanas</strong> (só para quem podia treinar).
+                                Não cumpriu, ou vendeu antes: paga os outros 50% como multa.
+                            </p>
+                            @if (_neg.SouDono)
+                            {
+                                @if (!_neg.CompraAberta)
+                                {
+                                    <div class="alert alert-secondary py-2 mb-2">@_neg.MotivoSemCompra</div>
+                                }
+                                else if (_neg.ComprasLivres == 0)
+                                {
+                                    <div class="alert alert-secondary py-2 mb-2">Você já usou as @AcademiasRegras.ComprasFacilitadasPorSocio compras deste fim de temporada.</div>
+                                }
+                                else if (_neg.OpcoesDeCompra.Count == 0)
+                                {
+                                    <div class="alert alert-secondary py-2 mb-2">Nenhum atleta disponível para a compra.</div>
+                                }
+                                else
+                                {
+                                    <div class="d-flex flex-wrap gap-2 mb-2">
+                                        <select class="form-select form-select-sm" style="max-width: 32rem" @bind="_comprar">
+                                            <option value="0">Escolha o atleta… (@_neg.ComprasLivres livre@(_neg.ComprasLivres == 1 ? "" : "s"))</option>
+                                            @foreach (var o in _neg.OpcoesDeCompra)
+                                            {
+                                                <option value="@o.PlayerId">@o.Nome · @o.Posicao · @o.Idade anos · @o.Overall — vale @Mi(o.Valor), paga @Mi(o.Pagar)</option>
+                                            }
+                                        </select>
+                                        <button class="btn btn-sm btn-primary" disabled="@(_ocupado || _comprar == 0)" @onclick="() => PedirCompraAsync(ac.AcademiaId)">Comprar</button>
+                                    </div>
+                                }
+                            }
+                            @if (_neg.Compras.Count > 0)
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead><tr><th>Atleta</th><th>Comprador</th><th>Situação</th><th class="text-end">Pago</th><th>Metas</th><th></th></tr></thead>
+                                        <tbody>
+                                            @foreach (var c in _neg.Compras)
+                                            {
+                                                <tr>
+                                                    <td>@c.Jogador</td>
+                                                    <td>@c.Comprador</td>
+                                                    <td><span class="badge @CorCompra(c.Status)">@NomeCompra(c.Status)</span></td>
+                                                    <td class="text-end">@(c.ValorPago > 0 ? Mi(c.ValorPago) : "—")@(c.Multa is > 0 ? $" + multa {Mi(c.Multa.Value)}" : "")</td>
+                                                    <td>
+                                                        <div>Temporada @c.TemporadaMetas@(c.PodeTreinar ? "" : " (sem a meta do treino)")</div>
+                                                        @if (c.Resultado is not null) { <div class="text-muted">@c.Resultado</div> }
+                                                        else if (c.Andamento is not null) { <div class="text-muted">@c.Andamento</div> }
+                                                    </td>
+                                                    <td class="text-end text-nowrap">
+                                                        @if (c.PossoResponder)
+                                                        {
+                                                            <button class="btn btn-sm btn-success" disabled="@_ocupado" @onclick="() => ResponderCompraAsync(c, true)">Aceitar</button>
+                                                            <button class="btn btn-sm btn-outline-danger ms-1" disabled="@_ocupado" @onclick="() => ResponderCompraAsync(c, false)">Recusar</button>
+                                                        }
+                                                        @if (c.PossoCancelar)
+                                                        {
+                                                            <button class="btn btn-sm btn-outline-secondary ms-1" disabled="@_ocupado" @onclick="() => CancelarCompraAsync(c)">Cancelar</button>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="card mb-3">
+                        <div class="card-header fw-semibold">Propostas de outros clubes</div>
+                        <div class="card-body small">
+                            <p class="mb-2">
+                                Clube que não é sócio pode fazer proposta por um atleta (na página do jogador), com o mercado aberto e no mínimo
+                                <strong>80% do valor no site</strong>. @(pr.TemParceiro ? "A venda sai quando os dois sócios aceitarem." : "A venda sai quando você aceitar.")
+                                Do valor, <strong>50% vai ao caixa da academia</strong> e <strong>50% aos sócios</strong>@(pr.TemParceiro ? " (metade para cada)" : "").
+                            </p>
+                            @if (_neg.Propostas.Count == 0)
+                            {
+                                <p class="text-muted mb-0">Nenhuma proposta.</p>
+                            }
+                            else
+                            {
+                                <div class="table-responsive">
+                                    <table class="table table-sm align-middle mb-0">
+                                        <thead><tr><th>Atleta</th><th>Clube</th><th class="text-end">Valor</th><th>Situação</th><th></th></tr></thead>
+                                        <tbody>
+                                            @foreach (var p in _neg.Propostas)
+                                            {
+                                                <tr>
+                                                    <td>@p.Jogador</td>
+                                                    <td>@p.Comprador</td>
+                                                    <td class="text-end">@Mi(p.Valor)</td>
+                                                    <td>
+                                                        <span class="badge @CorProposta(p.Status)">@NomeProposta(p.Status)</span>
+                                                        @if (p.Status == StatusPropostaAcademia.Pendente && pr.TemParceiro && (p.AceitaPeloAdministrador || p.AceitaPeloParceiro))
+                                                        {
+                                                            <span class="text-muted ms-1">um sócio já aceitou</span>
+                                                        }
+                                                    </td>
+                                                    <td class="text-end text-nowrap">
+                                                        @if (p.PossoResponder)
+                                                        {
+                                                            <button class="btn btn-sm btn-success" disabled="@(_ocupado || !_neg.MercadoAberto)" @onclick="() => ResponderPropostaAsync(p, true)">Aceitar</button>
+                                                            <button class="btn btn-sm btn-outline-danger ms-1" disabled="@_ocupado" @onclick="() => ResponderPropostaAsync(p, false)">Recusar</button>
+                                                        }
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                }
+                break;
+
             case Aba.Departamentos:
                 <div class="card">
                     <div class="card-body small">
@@ -622,10 +824,10 @@
     [Parameter] public Guid? AcademiaId { get; set; }
     [CascadingParameter] public AbaAberta? AbaAberta { get; set; }
 
-    private enum Aba { Elenco, Escalacao, SobeDesce, Departamentos, Scout, LigaBase, Extrato }
+    private enum Aba { Elenco, Escalacao, SobeDesce, Negocios, Departamentos, Scout, LigaBase, Extrato }
     private static readonly (Aba, string)[] Abas =
     {
-        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.SobeDesce, "Sobe e desce"), (Aba.Departamentos, "Departamentos"),
+        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.SobeDesce, "Sobe e desce"), (Aba.Negocios, "Negócios"), (Aba.Departamentos, "Departamentos"),
         (Aba.Scout, "Scout e indicações"), (Aba.LigaBase, "Liga de Base"), (Aba.Extrato, "Caixa e extrato")
     };
 
@@ -712,7 +914,10 @@
             _gestao = _m?.Detalhe.Resumo.SouDono == true ? await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None) : null;
             _novaDivisao = _m?.Detalhe.Resumo.Concessao?.PercentualAdministrador ?? 50;
             _sd = _m is null ? null : await GestaoSvc.SobeDesceAsync(_m.Detalhe.Resumo.AcademiaId, token, CancellationToken.None);
-            _descer = _subir = 0;
+            _neg = _m is null ? null : await NegSvc.PainelAsync(_m.Detalhe.Resumo.AcademiaId, token, admin, CancellationToken.None);
+            _proteger = _neg is null ? new() : _neg.Protecao.Atletas.Where(a => _neg.Protecao.PropostaPor is not null ? a.NaProposta : a.Protegido)
+                .Select(a => a.PlayerId).ToHashSet();
+            _descer = _subir = _comprar = 0;
             _carregada = AcademiaId;
         }
         catch (Exception ex) { _erro = ex.Message; }
@@ -827,6 +1032,83 @@
 
     private async Task ResponderDivisaoAsync(Guid academiaId, bool aceita) =>
         await Rodar(async () => _ok = await GestaoSvc.ResponderDivisaoAsync(academiaId, await AdminAuth.GetTokenAsync(), aceita, CancellationToken.None));
+
+    // ── Negócios (proteção no draft, compra facilitada, propostas) ──
+    private AcademiaNegociosDto? _neg;
+    private HashSet<int> _proteger = new();
+    private int _comprar;
+
+    private static string Mi(decimal v) => $"R$ {v / 1_000_000m:0.##} mi";
+
+    private void MarcarProtecao(int playerId, bool marcado)
+    {
+        if (marcado) _proteger.Add(playerId); else _proteger.Remove(playerId);
+    }
+
+    private async Task SalvarProtecaoAsync(Guid academiaId) =>
+        await Rodar(async () => _ok = await NegSvc.SalvarProtecaoAsync(academiaId, await AdminAuth.GetTokenAsync(),
+            admin: AdminAuth.IsAdmin && _neg?.SouDono != true, _proteger.ToList(), CancellationToken.None));
+
+    private async Task ResponderProtecaoAsync(Guid academiaId, bool aceita) =>
+        await Rodar(async () => _ok = await NegSvc.ResponderProtecaoAsync(academiaId, await AdminAuth.GetTokenAsync(), aceita, CancellationToken.None));
+
+    private async Task PedirCompraAsync(Guid academiaId)
+    {
+        var o = _neg?.OpcoesDeCompra.FirstOrDefault(x => x.PlayerId == _comprar);
+        if (o is null || !await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Levar {o.Nome} para o seu clube pagando {Mi(o.Pagar)} (50% de {Mi(o.Valor)})? Se as metas não forem cumpridas, paga mais {Mi(o.Valor - o.Pagar)}.")) return;
+        await Rodar(async () => _ok = await NegSvc.PedirCompraFacilitadaAsync(academiaId, await AdminAuth.GetTokenAsync(), o.PlayerId, CancellationToken.None));
+    }
+
+    private async Task ResponderCompraAsync(AcademiaCompraFacilitadaDto c, bool aceita)
+    {
+        if (aceita && !await JSRuntime.InvokeAsync<bool>("confirm", $"Aceitar que o {c.Comprador} leve {c.Jogador}?")) return;
+        await Rodar(async () => _ok = await NegSvc.ResponderCompraFacilitadaAsync(c.CompraId, await AdminAuth.GetTokenAsync(), aceita, CancellationToken.None));
+    }
+
+    private async Task CancelarCompraAsync(AcademiaCompraFacilitadaDto c) =>
+        await Rodar(async () => _ok = await NegSvc.CancelarCompraFacilitadaAsync(c.CompraId, await AdminAuth.GetTokenAsync(),
+            admin: AdminAuth.IsAdmin && _neg?.SouDono != true, CancellationToken.None));
+
+    private async Task ResponderPropostaAsync(AcademiaPropostaDto p, bool aceita)
+    {
+        if (aceita && !await JSRuntime.InvokeAsync<bool>("confirm", $"Vender {p.Jogador} ao {p.Comprador} por {Mi(p.Valor)}?")) return;
+        await Rodar(async () => _ok = await NegSvc.ResponderPropostaAsync(p.PropostaId, await AdminAuth.GetTokenAsync(), aceita, CancellationToken.None));
+    }
+
+    private static string NomeCompra(StatusCompraFacilitada s) => s switch
+    {
+        StatusCompraFacilitada.Pendente => "esperando o sócio",
+        StatusCompraFacilitada.Recusada => "recusada",
+        StatusCompraFacilitada.Cancelada => "cancelada",
+        StatusCompraFacilitada.Ativa => "metas valendo",
+        StatusCompraFacilitada.Cumprida => "metas cumpridas",
+        _ => "multada"
+    };
+
+    private static string CorCompra(StatusCompraFacilitada s) => s switch
+    {
+        StatusCompraFacilitada.Pendente => "bg-warning text-dark",
+        StatusCompraFacilitada.Ativa => "bg-primary",
+        StatusCompraFacilitada.Cumprida => "bg-success",
+        StatusCompraFacilitada.Multada => "bg-danger",
+        _ => "bg-secondary"
+    };
+
+    private static string NomeProposta(StatusPropostaAcademia s) => s switch
+    {
+        StatusPropostaAcademia.Pendente => "esperando",
+        StatusPropostaAcademia.Aceita => "vendido",
+        StatusPropostaAcademia.Recusada => "recusada",
+        _ => "cancelada"
+    };
+
+    private static string CorProposta(StatusPropostaAcademia s) => s switch
+    {
+        StatusPropostaAcademia.Pendente => "bg-warning text-dark",
+        StatusPropostaAcademia.Aceita => "bg-success",
+        _ => "bg-secondary"
+    };
 
     private async Task Rodar(Func<Task> acao)
     {

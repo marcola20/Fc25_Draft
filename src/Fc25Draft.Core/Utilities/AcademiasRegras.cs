@@ -134,6 +134,46 @@ public static class AcademiasRegras
     public const int IdadeMaximaDescida = 23;
     public const int OverallMaximoDescida = 84;
 
+    /// <summary>Proteção no draft (19/12/2026): quantos atletas cada categoria protege por draft.</summary>
+    public static int ProtecoesNoDraft(CategoriaAcademia categoria) => categoria switch
+    {
+        CategoriaAcademia.Elite => 4,
+        CategoriaAcademia.Nacional => 2,
+        _ => 1
+    };
+
+    /// <summary>Compra facilitada: até 2 por sócio a cada fim de temporada, pagando 50% do valor no site.</summary>
+    public const int ComprasFacilitadasPorSocio = 2;
+    public const decimal PercentualCompraFacilitada = 0.50m;
+
+    /// <summary>Compra por proposta: no mínimo 80% do valor no site; metade para a academia, metade para os sócios.</summary>
+    public const decimal PercentualMinimoProposta = 0.80m;
+    public const decimal PercentualPropostaAcademia = 0.50m;
+
+    /// <summary>
+    /// Na compra facilitada da dupla, o que é pago (os 50% e a multa) vai metade ao caixa da academia e metade ao outro
+    /// sócio; sozinho, tudo ao caixa da academia. Devolve (academia, outro sócio).
+    /// </summary>
+    public static (decimal Academia, decimal OutroSocio) DividirCompraFacilitada(decimal valor, bool temOutroSocio)
+    {
+        if (!temOutroSocio) return (valor, 0m);
+        var outro = decimal.Round(valor / 2, 2, MidpointRounding.AwayFromZero);
+        return (valor - outro, outro);
+    }
+
+    /// <summary>
+    /// Compra por proposta: 50% ao caixa da academia e 50% aos sócios (metade para cada na dupla). Devolve (academia,
+    /// administrador, parceiro).
+    /// </summary>
+    public static (decimal Academia, decimal Administrador, decimal Parceiro) DividirProposta(decimal valor, bool temParceiro)
+    {
+        var academia = decimal.Round(valor * PercentualPropostaAcademia, 2, MidpointRounding.AwayFromZero);
+        var socios = valor - academia;
+        if (!temParceiro) return (academia, socios, 0m);
+        var parceiro = decimal.Round(socios / 2, 2, MidpointRounding.AwayFromZero);
+        return (academia, socios - parceiro, parceiro);
+    }
+
     /// <summary>Divisão dos custos de uma concessão nova com parceiro (pedido de 18/12/2026): metade para cada.</summary>
     public const int PercentualInicialDaDupla = 50;
 

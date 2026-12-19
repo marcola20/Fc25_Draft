@@ -164,6 +164,9 @@ public class DraftDbContext : DbContext
     public DbSet<AcademiaLance> AcademiaLances => Set<AcademiaLance>();
     public DbSet<AcademiaVinculo> AcademiaVinculos => Set<AcademiaVinculo>();
     public DbSet<AcademiaCessao> AcademiaCessoes => Set<AcademiaCessao>();
+    public DbSet<AcademiaProtecao> AcademiaProtecoes => Set<AcademiaProtecao>();
+    public DbSet<AcademiaCompraFacilitada> AcademiaComprasFacilitadas => Set<AcademiaCompraFacilitada>();
+    public DbSet<AcademiaProposta> AcademiaPropostas => Set<AcademiaProposta>();
     public DbSet<AcademiaEgresso> AcademiaEgressos => Set<AcademiaEgresso>();
     public DbSet<AcademiaInfluencia> AcademiaInfluencias => Set<AcademiaInfluencia>();
     public DbSet<AcademiaMovimento> AcademiaMovimentos => Set<AcademiaMovimento>();

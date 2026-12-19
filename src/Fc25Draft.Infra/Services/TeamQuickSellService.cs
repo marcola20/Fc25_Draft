@@ -196,6 +196,8 @@ public class TeamQuickSellService : ITeamQuickSellService
                     $"Venda rápida de {player.Name}", _timeProvider.GetUtcNow().UtcDateTime);
                 await ClausulasDeRevenda.PagarAsync(_dbContext, player.PlayerId, player.Name, team, payout, "venda rápida",
                     _timeProvider.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
+                await AcademiaNegocios.SaiuDoCompradorAsync(_dbContext, player.PlayerId, team.TeamId, "venda rápida",
+                    _timeProvider.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
                 await PropostasPendentes.CancelarComJogadoresAsync(_dbContext, new[] { player.PlayerId }, null,
                     $"{player.Name} foi vendido na venda rápida.", _timeProvider.GetUtcNow().UtcDateTime, ct).ConfigureAwait(false);
 

@@ -15,6 +15,7 @@
 @inject IJSRuntime JS
 @inject EscudoService Escudos
 @inject ConexaoPropria<ILigaBaseService> LigaBase
+@inject ConexaoPropria<IAcademiaNegociosService> NegociosAcademia
 
 @implements IDisposable
 
@@ -214,6 +215,44 @@ else
             </div>
         </div>
     </div>
+
+    @if (_propostaAcad is { } pa && (pa.PossoPropor || pa.MinhaPendente is not null || AdminAuth.IsAuthenticated))
+    {
+        <div class="card mb-3">
+            <div class="card-body small">
+                <div class="fw-semibold mb-1"><Icone Nome="school" Tamanho="14" /> Atleta da academia @pa.Academia</div>
+                <div class="text-muted mb-2">
+                    Clubes que não são sócios podem fazer proposta de compra definitiva com o mercado aberto: no mínimo
+                    <strong>@MiAcad(pa.Minimo)</strong> (80% do valor no site, @MiAcad(pa.ValorNoSite)). O dinheiro só sai quando os sócios aceitarem.
+                </div>
+                @if (pa.MinhaPendente is { } mp)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <span>Sua proposta: <strong>@MiAcad(mp.Valor)</strong>@(mp.AceitaPeloAdministrador || mp.AceitaPeloParceiro ? " — um sócio já aceitou" : " — esperando os sócios")</span>
+                        <button class="btn btn-sm btn-outline-secondary" disabled="@_propondo" @onclick="() => CancelarPropostaAcadAsync(mp.PropostaId)">Cancelar</button>
+                    </div>
+                }
+                else if (pa.PossoPropor)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        <div class="input-group input-group-sm" style="max-width: 16rem">
+                            <span class="input-group-text">R$ mi</span>
+                            <input type="number" class="form-control" step="0.5" min="@(pa.Minimo / 1_000_000m)" @bind="_propostaMi" />
+                        </div>
+                        <button class="btn btn-sm btn-primary" disabled="@_propondo" @onclick="FazerPropostaAcadAsync">Fazer proposta</button>
+                    </div>
+                }
+                else if (pa.MotivoNao is not null)
+                {
+                    <div class="text-muted">@pa.MotivoNao</div>
+                }
+                @if (_propostaMsg is not null)
+                {
+                    <div class="mt-2 @(_propostaErro ? "text-danger" : "text-success")">@_propostaMsg</div>
+                }
+            </div>
+        </div>
+    }
 
     <ul class="nav nav-tabs mb-4" role="tablist">
         @if (player.Atributos is not null)
@@ -470,6 +509,7 @@ else
                 _versaoFoto = _foto.Versao;
                 _base = (await LigaBase.Servico.GetOlheiroAsync([player.PlayerId], comJogos: true, CancellationToken.None))
                     .GetValueOrDefault(player.PlayerId);
+                await CarregarPropostaAcadAsync();
             }
         }
         catch (Exception ex)
@@ -480,6 +520,52 @@ else
         {
             isLoading = false;
         }
+    }
+
+    // ── Compra por proposta de atleta de academia ──
+    private AcademiaPropostaInfoDto? _propostaAcad;
+    private decimal _propostaMi;
+    private bool _propondo, _propostaErro;
+    private string? _propostaMsg;
+
+    private static string MiAcad(decimal v) => $"R$ {v / 1_000_000m:0.##} mi";
+
+    private async Task CarregarPropostaAcadAsync()
+    {
+        if (player is null) return;
+        await AdminAuth.EnsureInitializedAsync();
+        var token = AdminAuth.IsAuthenticated ? AdminAuth.Token : null;
+        _propostaAcad = await NegociosAcademia.Servico.InfoPropostaAsync(player.PlayerId, token, CancellationToken.None);
+        if (_propostaAcad is not null && _propostaMi < _propostaAcad.Minimo / 1_000_000m)
+            _propostaMi = Math.Ceiling(_propostaAcad.Minimo / 500_000m) / 2m;
+    }
+
+    private async Task FazerPropostaAcadAsync()
+    {
+        if (player is null || _propostaAcad is null) return;
+        var valor = decimal.Round(_propostaMi * 1_000_000m, 0);
+        if (!await JS.InvokeAsync<bool>("confirm", $"Oferecer {MiAcad(valor)} por {player.Name} à academia {_propostaAcad.Academia}?")) return;
+        await RodarPropostaAsync(() => NegociosAcademia.Servico.FazerPropostaAsync(player.PlayerId, AdminAuth.Token, valor, CancellationToken.None));
+    }
+
+    private Task CancelarPropostaAcadAsync(Guid propostaId) =>
+        RodarPropostaAsync(() => NegociosAcademia.Servico.CancelarPropostaAsync(propostaId, AdminAuth.Token, false, CancellationToken.None));
+
+    private async Task RodarPropostaAsync(Func<Task<string>> acao)
+    {
+        _propondo = true;
+        try
+        {
+            _propostaMsg = await acao();
+            _propostaErro = false;
+            await CarregarPropostaAcadAsync();
+        }
+        catch (Exception ex)
+        {
+            _propostaMsg = ex.Message;
+            _propostaErro = true;
+        }
+        finally { _propondo = false; }
     }
 
     private void OnAuthenticationChanged()
@@ -496,6 +582,7 @@ else
             try
             {
                 await CarregarObservacaoAsync();
+                await CarregarPropostaAcadAsync();
             }
             finally
             {

@@ -276,3 +276,51 @@ public class AcademiaPremiacaoConfiguration : IEntityTypeConfiguration<AcademiaP
         b.Property(x => x.Resumo).IsRequired().HasMaxLength(400);
     }
 }
+
+public class AcademiaProtecaoConfiguration : IEntityTypeConfiguration<AcademiaProtecao>
+{
+    public void Configure(EntityTypeBuilder<AcademiaProtecao> b)
+    {
+        b.ToTable("AcademiaProtecoes");
+        b.HasKey(x => x.ProtecaoId);
+        b.HasIndex(x => new { x.AcademiaId, x.ConsumidaEm });
+        b.HasIndex(x => new { x.PlayerId, x.ConsumidaEm });
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaCompraFacilitadaConfiguration : IEntityTypeConfiguration<AcademiaCompraFacilitada>
+{
+    public void Configure(EntityTypeBuilder<AcademiaCompraFacilitada> b)
+    {
+        b.ToTable("AcademiaComprasFacilitadas");
+        b.HasKey(x => x.CompraId);
+        b.Property(x => x.ValorReferencia).HasColumnType("numeric(18,2)");
+        b.Property(x => x.ValorPago).HasColumnType("numeric(18,2)");
+        b.Property(x => x.Multa).HasColumnType("numeric(18,2)");
+        b.Property(x => x.Resultado).HasMaxLength(500);
+        b.HasIndex(x => new { x.AcademiaId, x.Status });
+        b.HasIndex(x => new { x.CompradorId, x.TemporadaMetas });
+        b.HasIndex(x => new { x.PlayerId, x.Status });
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Comprador).WithMany().HasForeignKey(x => x.CompradorId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+public class AcademiaPropostaConfiguration : IEntityTypeConfiguration<AcademiaProposta>
+{
+    public void Configure(EntityTypeBuilder<AcademiaProposta> b)
+    {
+        b.ToTable("AcademiaPropostas");
+        b.HasKey(x => x.PropostaId);
+        b.Property(x => x.Valor).HasColumnType("numeric(18,2)");
+        b.HasIndex(x => new { x.AcademiaId, x.Status });
+        b.HasIndex(x => new { x.PlayerId, x.Status });
+        b.HasIndex(x => new { x.CompradorId, x.Status });
+        b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Jogador).WithMany().HasForeignKey(x => x.PlayerId).OnDelete(DeleteBehavior.Cascade);
+        b.HasOne(x => x.Comprador).WithMany().HasForeignKey(x => x.CompradorId).OnDelete(DeleteBehavior.Cascade);
+    }
+}

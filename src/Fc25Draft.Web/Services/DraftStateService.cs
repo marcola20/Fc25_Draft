@@ -212,8 +212,10 @@ public class DraftStateService
         return ids.ToHashSet();
     }
 
+    // Atleta protegido pela academia (19/12/2026) fica fora do draft até ele acabar.
     private IQueryable<Player> Livres() =>
-        _db.Players.AsNoTracking().Where(p => !p.TeamRosters.Any() && p.AposentadoNaTemporada == null);
+        _db.Players.AsNoTracking().Where(p => !p.TeamRosters.Any() && p.AposentadoNaTemporada == null
+                                              && !Fc25Draft.Infra.Services.AcademiaNegocios.ProtegidosNoDraft(_db).Contains(p.PlayerId));
 
     /// <summary>Livres com até a idade do próximo draft (o draft é de jovens; a idade vem das configurações).</summary>
     private async Task<IQueryable<Player>> LivresDoProximoDraftAsync(CancellationToken ct)
@@ -471,6 +473,11 @@ public class DraftStateService
                 throw new InvalidOperationException("❌ Este jogador já está vinculado a um time.");
             }
 
+            if (await Fc25Draft.Infra.Services.AcademiaNegocios.ProtegidosNoDraft(_db).ContainsAsync(player.PlayerId, ct))
+            {
+                throw new InvalidOperationException($"❌ {player.Name} está protegido pela academia neste draft.");
+            }
+
             player.CurrentTeamId = currentPick.TeamId;
             _db.TeamRosters.Add(new TeamRoster
             {
@@ -486,6 +493,13 @@ public class DraftStateService
 
         currentPick.PlayerId = player.PlayerId;
         currentPick.PickedAtUtc = DateTime.UtcNow;
+
+        // Última escolha de um draft normal: a proteção das academias valia para ele e acaba.
+        if (draft.Tipo == DraftTipo.Normal
+            && !await _db.DraftPicks.AnyAsync(p => p.DraftId == draft.DraftId && p.PlayerId == null && p.OverallPick != currentPick.OverallPick, ct))
+        {
+            await Fc25Draft.Infra.Services.AcademiaNegocios.ConsumirProtecoesAsync(_db, DateTime.UtcNow, ct);
+        }
 
         // A vez passa para o próximo: o relógio dele começa agora.
         draft.VezIniciadaEm = DateTime.UtcNow;

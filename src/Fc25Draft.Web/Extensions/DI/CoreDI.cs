@@ -114,6 +114,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddComConexaoPropria<IAcademiaService, AcademiaService>();
             services.AddComConexaoPropria<IAcademiaDesenvolvimentoService, AcademiaDesenvolvimentoService>();
             services.AddComConexaoPropria<IAcademiaGestaoService, AcademiaGestaoService>();
+            services.AddComConexaoPropria<IAcademiaNegociosService, AcademiaNegociosService>();
             services.AddComConexaoPropria<IAcademiaDistribuicaoService, AcademiaDistribuicaoService>();
             services.AddComConexaoPropria<IIdoloService, IdoloService>();
             services.AddComConexaoPropria<IPremiosService, PremiosService>();

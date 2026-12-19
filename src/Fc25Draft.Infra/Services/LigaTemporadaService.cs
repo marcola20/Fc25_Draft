@@ -293,6 +293,8 @@ public class LigaTemporadaService : ILigaTemporadaService
             await _db.AcademiaCessoes.Where(c => c.FimEm == null)
                 .ExecuteUpdateAsync(s => s.SetProperty(c => c.FimEm, DateTime.UtcNow).SetProperty(c => c.MotivoFim, "VIRADA"), ct);
             await LimparMercadoAsync(request, ct);
+            // Compra facilitada das academias: as metas da temporada que acabou são conferidas (multa se não cumpriu).
+            await AcademiaNegocios.ConferirMetasAsync(_db, request.TemporadaOrigem, DateTime.UtcNow, HorarioDeBrasilia.Agora(TimeProvider.System), ct);
 
             // Papel no elenco da temporada nova, pelo que cada um jogou na que acabou (a primeira virada liga a regra).
             await new PapelNoElencoService(_db, new ParticipacaoService(_db)).RefazerNaViradaAsync(request.TemporadaOrigem, ct);
