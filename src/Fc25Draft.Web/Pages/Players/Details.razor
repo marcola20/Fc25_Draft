@@ -15,7 +15,7 @@
 @inject IJSRuntime JS
 @inject EscudoService Escudos
 @inject ConexaoPropria<ILigaBaseService> LigaBase
-@inject ConexaoPropria<IAcademiaNegociosService> NegociosAcademia
+@inject IAcademiaNegociosService NegociosAcademia
 
 @implements IDisposable
 
@@ -535,7 +535,7 @@ else
         if (player is null) return;
         await AdminAuth.EnsureInitializedAsync();
         var token = AdminAuth.IsAuthenticated ? AdminAuth.Token : null;
-        _propostaAcad = await NegociosAcademia.Servico.InfoPropostaAsync(player.PlayerId, token, CancellationToken.None);
+        _propostaAcad = await NegociosAcademia.InfoPropostaAsync(player.PlayerId, token, CancellationToken.None);
         if (_propostaAcad is not null && _propostaMi < _propostaAcad.Minimo / 1_000_000m)
             _propostaMi = Math.Ceiling(_propostaAcad.Minimo / 500_000m) / 2m;
     }
@@ -545,11 +545,11 @@ else
         if (player is null || _propostaAcad is null) return;
         var valor = decimal.Round(_propostaMi * 1_000_000m, 0);
         if (!await JS.InvokeAsync<bool>("confirm", $"Oferecer {MiAcad(valor)} por {player.Name} à academia {_propostaAcad.Academia}?")) return;
-        await RodarPropostaAsync(() => NegociosAcademia.Servico.FazerPropostaAsync(player.PlayerId, AdminAuth.Token, valor, CancellationToken.None));
+        await RodarPropostaAsync(() => NegociosAcademia.FazerPropostaAsync(player.PlayerId, AdminAuth.Token, valor, CancellationToken.None));
     }
 
     private Task CancelarPropostaAcadAsync(Guid propostaId) =>
-        RodarPropostaAsync(() => NegociosAcademia.Servico.CancelarPropostaAsync(propostaId, AdminAuth.Token, false, CancellationToken.None));
+        RodarPropostaAsync(() => NegociosAcademia.CancelarPropostaAsync(propostaId, AdminAuth.Token, false, CancellationToken.None));
 
     private async Task RodarPropostaAsync(Func<Task<string>> acao)
     {
