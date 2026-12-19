@@ -68,7 +68,7 @@ public class TreinoService : ITreinoService
         var temporada = await TemporadaAtualAsync(ct);
         var par = await ParAtivoAsync(teamId, temporada, ct);
         var veteranos = elenco
-            .Where(j => j.Idade >= PadrinhoCriterios.IdadeMinima && !j.Emprestado)
+            .Where(j => j.Idade >= PadrinhoCriterios.IdadeMinima && !j.Emprestado && !j.Subido)
             .OrderByDescending(j => j.Overall)
             .Select(j => new PadrinhoCandidatoDto(j.PlayerId, j.Nome, j.Posicao, j.Idade, j.Overall, j.Grupo))
             .ToList();
@@ -142,6 +142,10 @@ public class TreinoService : ITreinoService
                 .ToListAsync(ct))
             .Select(r => (r.TeamId, r.PlayerId))
             .ToHashSet();
+        // Quem subiu da academia para o clube treina por ele enquanto a subida vale.
+        foreach (var c in await _db.CessoesValendo().AsNoTracking().Where(c => c.Tipo == TipoCessaoAcademia.Subida)
+                     .Select(c => new { c.TimeId, c.PlayerId }).ToListAsync(ct))
+            noElenco.Add((c.TimeId, c.PlayerId));
         var jogos = await JogosDasSemanasAsync(pendentes.Concat(esperandoJogo).Select(t => (t.TeamId, t.Semana)), ct);
 
         var temporada = await TemporadaAtualAsync(ct);
@@ -440,6 +444,8 @@ public class TreinoService : ITreinoService
             throw new InvalidOperationException("Padrinho e afilhado precisam estar no seu elenco.");
         if (padrinho.Emprestado)
             throw new InvalidOperationException($"{padrinho.Nome} está emprestado: não pode ser padrinho.");
+        if (padrinho.Subido || afilhado.Subido)
+            throw new InvalidOperationException("Atleta da academia que subiu treina pelo clube, mas não entra no apadrinhamento.");
         if (!(padrinho.Idade >= PadrinhoCriterios.IdadeMinima))
             throw new InvalidOperationException($"Padrinho precisa ter pelo menos {PadrinhoCriterios.IdadeMinima} anos.");
         if (afilhado.PorQueNaoTreina is { } motivo)
@@ -536,7 +542,7 @@ public class TreinoService : ITreinoService
     // ── Bastidores ─────────────────────────────────────────────────────────────
 
     private sealed record JogadorDoElenco(int PlayerId, string Nome, string Posicao, int Overall, int? Idade, bool Goleiro,
-        string? PorQueNaoTreina, GrupoDePosicao Grupo, bool Emprestado);
+        string? PorQueNaoTreina, GrupoDePosicao Grupo, bool Emprestado, bool Subido = false);
 
     /// <summary>Vagas e idade do treino do time (o treinador da base aumenta) e se ele tem treinador de goleiros.</summary>
     private sealed record Limites(int Vagas, int IdadeMaxima, bool TreinadorDeGoleiros);
@@ -558,7 +564,7 @@ public class TreinoService : ITreinoService
             .Select(e => e.PlayerId)
             .ToListAsync(ct);
 
-        return (await _db.TeamRosters.AsNoTracking()
+        var elenco = (await _db.TeamRosters.AsNoTracking()
                 .Where(r => r.TeamId == teamId)
                 .Select(r => new
                 {
@@ -571,6 +577,21 @@ public class TreinoService : ITreinoService
                 TreinoDaSemana.PorQueNaoTreina(r.Age, r.Overall, r.TemAtributos, emprestados.Contains(r.PlayerId), limites.IdadeMaxima),
                 PapelDoJogador.Grupo(r.PositionId), emprestados.Contains(r.PlayerId)))
             .ToList();
+
+        // Atleta da academia que subiu para o clube (sobe e desce) também treina pelo clube (decisão de 19/12/2026).
+        var subidos = await _db.Players.AsNoTracking()
+            .Where(p => _db.SubidosParaOClube(teamId).Contains(p.PlayerId))
+            .Select(p => new
+            {
+                p.PlayerId, p.Name, Posicao = p.Position.Name, p.PositionId, p.Overall, p.Age,
+                TemAtributos = p.Atributos != null && p.Atributos.PosicaoPes != null
+            })
+            .ToListAsync(ct);
+        foreach (var p in subidos.Where(p => elenco.All(j => j.PlayerId != p.PlayerId)))
+            elenco.Add(new JogadorDoElenco(p.PlayerId, p.Name, p.Posicao, p.Overall, p.Age, p.PositionId == (short)PositionType.Goleiro,
+                TreinoDaSemana.PorQueNaoTreina(p.Age, p.Overall, p.TemAtributos, false, limites.IdadeMaxima),
+                PapelDoJogador.Grupo(p.PositionId), false, Subido: true));
+        return elenco;
     }
 
     /// <summary>O par do time na temporada que ainda vale (os dois no clube); nulo se não tem.</summary>
