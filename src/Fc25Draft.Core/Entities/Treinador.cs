@@ -5,7 +5,9 @@ public enum MotivoSaidaTreinador
 {
     PediuDemissao = 1,
     Demitido = 2,
-    Outro = 3
+    Outro = 3,
+    /// <summary>Saiu para treinar outro clube da liga.</summary>
+    FoiParaOutroClube = 4
 }
 
 /// <summary>Papel da pessoa no time.</summary>

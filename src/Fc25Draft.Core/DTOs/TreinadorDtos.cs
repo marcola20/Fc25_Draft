@@ -33,11 +33,12 @@ public record TreinadorPassagemDto(
 {
     public bool Atual => Ate is null;
 
-    /// <summary>"pediu demissão", "demitido" ou nulo.</summary>
+    /// <summary>"pediu demissão", "demitido", "foi para outro clube" ou nulo.</summary>
     public string? MotivoTexto => MotivoSaida switch
     {
         MotivoSaidaTreinador.PediuDemissao => "pediu demissão",
         MotivoSaidaTreinador.Demitido => "demitido",
+        MotivoSaidaTreinador.FoiParaOutroClube => "foi para outro clube",
         _ => null
     };
 }

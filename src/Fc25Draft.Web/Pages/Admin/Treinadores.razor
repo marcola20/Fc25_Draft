@@ -172,6 +172,7 @@
                                                 <select class="form-select form-select-sm w-auto" @bind="_motivo">
                                                     <option value="@MotivoSaidaTreinador.PediuDemissao">Pediu demissão</option>
                                                     <option value="@MotivoSaidaTreinador.Demitido">Demitido</option>
+                                                    <option value="@MotivoSaidaTreinador.FoiParaOutroClube">Foi para outro clube</option>
                                                     <option value="@MotivoSaidaTreinador.Outro">Outro (saiu da liga, trocou de função…)</option>
                                                 </select>
                                             </div>
@@ -242,6 +243,7 @@
                                                                 <option value="">motivo?</option>
                                                                 <option value="@MotivoSaidaTreinador.PediuDemissao">pediu demissão</option>
                                                                 <option value="@MotivoSaidaTreinador.Demitido">demitido</option>
+                                                                <option value="@MotivoSaidaTreinador.FoiParaOutroClube">foi para outro clube</option>
                                                                 <option value="@MotivoSaidaTreinador.Outro">outro</option>
                                                             </select>
                                                         }
@@ -408,6 +410,7 @@
             {
                 MotivoSaidaTreinador.PediuDemissao => $"{t.Nome} pediu demissão do {passagem.TimeNome}.",
                 MotivoSaidaTreinador.Demitido => $"{t.Nome} foi demitido do {passagem.TimeNome}.",
+                MotivoSaidaTreinador.FoiParaOutroClube => $"{t.Nome} deixou o {passagem.TimeNome} para treinar outro clube. Abra a passagem nova dele no clube de destino.",
                 _ => $"{t.Nome} saiu do {passagem.TimeNome}."
             };
         }

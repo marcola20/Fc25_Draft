@@ -242,6 +242,7 @@ public class TreinadorService : ITreinadorService
             {
                 MotivoSaidaTreinador.PediuDemissao => $"🚪 {nome} pediu demissão e deixou o comando do time.",
                 MotivoSaidaTreinador.Demitido => $"🔴 A diretoria demitiu {nome}.",
+                MotivoSaidaTreinador.FoiParaOutroClube => $"✈️ {nome} saiu para treinar outro clube e deixou o comando do time.",
                 _ => $"👋 {nome} deixou o comando do time."
             } + " Quem chegar começa do zero com a diretoria.", $"/teams/details/{passagem.TimeId}", agora);
         }
@@ -636,14 +637,23 @@ public class TreinadorService : ITreinadorService
         {
             var link = $"/treinadores/{p.TreinadorId}";
             // Saída: só as registradas com motivo (as antigas não dizem se foi demissão).
-            if (p.Ate is DateTime ate && p.MotivoSaida is MotivoSaidaTreinador.PediuDemissao or MotivoSaidaTreinador.Demitido)
+            if (p.Ate is DateTime ate && p.MotivoSaida is MotivoSaidaTreinador.PediuDemissao or MotivoSaidaTreinador.Demitido
+                    or MotivoSaidaTreinador.FoiParaOutroClube)
             {
                 var saiu = MomentoDaSaida(p.SaiuEm, ate);
-                noticias.Add(p.MotivoSaida == MotivoSaidaTreinador.PediuDemissao
-                    ? new PlantaoNoticiaDto(saiu, PlantaoCategoria.Diretoria, "🚪", $"{p.Nome} pede demissão do {p.Time}",
-                        "O clube procura um novo técnico", link, p.Time)
-                    : new PlantaoNoticiaDto(saiu, PlantaoCategoria.Diretoria, "🔴", $"{p.Time} demite {p.Nome}",
-                        "A diretoria perdeu a paciência", link, p.Time));
+                noticias.Add(p.MotivoSaida switch
+                {
+                    MotivoSaidaTreinador.PediuDemissao => new PlantaoNoticiaDto(saiu, PlantaoCategoria.Diretoria, "🚪",
+                        $"{p.Nome} pede demissão do {p.Time}", "O clube procura um novo técnico", link, p.Time),
+                    MotivoSaidaTreinador.Demitido => new PlantaoNoticiaDto(saiu, PlantaoCategoria.Diretoria, "🔴",
+                        $"{p.Time} demite {p.Nome}", "A diretoria perdeu a paciência", link, p.Time),
+                    // Para onde foi: a passagem seguinte dele como treinador, aberta a partir da saída.
+                    _ => new PlantaoNoticiaDto(saiu, PlantaoCategoria.Diretoria, "✈️", $"{p.Nome} deixa o {p.Time}",
+                        passagens.Where(o => o.TreinadorId == p.TreinadorId && o.TimeId != p.TimeId && o.Desde >= ate.AddDays(-7))
+                            .OrderBy(o => o.Desde).FirstOrDefault() is { } destino
+                            ? $"Vai comandar o {destino.Time}"
+                            : "Vai treinar outro clube", link, p.Time)
+                });
             }
 
             // Chegada: técnico novo num clube que já teve outro antes dele.
