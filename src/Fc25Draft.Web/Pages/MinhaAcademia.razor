@@ -24,6 +24,22 @@
         <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
     }
 
+    @if (!_carregando && _basesQueTreino is { Count: > 0 })
+    {
+        @foreach (var b in _basesQueTreino.Where(b => b.TimeBaseId != _m?.Detalhe.Resumo.TimeBaseId))
+        {
+            <div class="card mb-3">
+                <div class="card-body d-flex flex-wrap align-items-center gap-3">
+                    <div>
+                        <div class="h6 mb-1">Você é o treinador do @b.TimeBase</div>
+                        <div class="small text-muted">A CBFV pôs você para escalar o time da Liga de Base da academia @b.Academia. Elenco, caixa e negócios são dos donos.</div>
+                    </div>
+                    <a class="btn btn-primary btn-sm ms-auto" href="/times/@b.TimeBaseId/escalacoes">Abrir a escalação</a>
+                </div>
+            </div>
+        }
+    }
+
     @if (_carregando)
     {
         <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
@@ -41,6 +57,10 @@
                     }
                 </div>
             </div>
+        }
+        else if (_basesQueTreino is { Count: > 0 })
+        {
+            @* Só treinador da base: os cartões com o link da escalação já estão em cima. *@
         }
         else
         {
@@ -215,6 +235,10 @@
                             funções e instruções. Os dois donos podem mexer. A escalação <strong>ativa</strong> é a que vai para o jogo na Liga de Base;
                             sem escalação salva, o time entra com o rodízio automático.
                         </p>
+                        @if (ac.TreinadorBase is not null)
+                        {
+                            <p class="mb-2">Treinador da base posto pela CBFV: <strong>@ac.TreinadorBase</strong>, que também pode mexer na escalação (só nela).</p>
+                        }
                         <a class="btn btn-primary btn-sm" href="/times/@ac.TimeBaseId/escalacoes">Abrir a escalação do @ac.TimeBase</a>
                     </div>
                 </div>
@@ -881,6 +905,7 @@
     private bool _ocupado, _carregando = true;
     private string? _erro, _ok;
     private Guid? _carregada;
+    private IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>? _basesQueTreino;
 
     protected override void OnInitialized()
     {
@@ -907,6 +932,7 @@
             var token = await AdminAuth.GetTokenAsync();
             var admin = AdminAuth.IsAdmin;
             _m = await AcademiaSvc.MinhaAcademiaAsync(token, AcademiaId, admin, AdminAuth.IsPrincipal, CancellationToken.None);
+            _basesQueTreino = await AcademiaSvc.BasesQueTreinoAsync(token, CancellationToken.None);
             // Admin sem academia escolhida e sem clube dono: lista para escolher.
             _todas = admin ? await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None) : null;
             _deps = _m is null ? null

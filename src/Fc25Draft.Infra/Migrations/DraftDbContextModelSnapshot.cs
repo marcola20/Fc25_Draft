@@ -88,6 +88,9 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<Guid>("TimeBaseId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("TreinadorBaseId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Vagas")
                         .HasColumnType("integer");
 
@@ -95,6 +98,8 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.HasIndex("TimeBaseId")
                         .IsUnique();
+
+                    b.HasIndex("TreinadorBaseId");
 
                     b.ToTable("Academias", (string)null);
                 });
@@ -6012,7 +6017,14 @@ namespace Fc25Draft.Infra.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("Fc25Draft.Core.Entities.Treinador", "TreinadorBase")
+                        .WithMany()
+                        .HasForeignKey("TreinadorBaseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("TimeBase");
+
+                    b.Navigation("TreinadorBase");
                 });
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaCessao", b =>

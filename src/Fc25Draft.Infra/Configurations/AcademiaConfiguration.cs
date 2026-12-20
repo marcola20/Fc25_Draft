@@ -15,6 +15,7 @@ public class AcademiaConfiguration : IEntityTypeConfiguration<Academia>
         // Uma academia por time da Liga de Base.
         b.HasIndex(x => x.TimeBaseId).IsUnique();
         b.HasOne(x => x.TimeBase).WithMany().HasForeignKey(x => x.TimeBaseId).OnDelete(DeleteBehavior.Restrict);
+        b.HasOne(x => x.TreinadorBase).WithMany().HasForeignKey(x => x.TreinadorBaseId).OnDelete(DeleteBehavior.SetNull);
     }
 }
 

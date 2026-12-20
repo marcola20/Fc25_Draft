@@ -1159,38 +1159,43 @@ else
 
             currentTeamToken = token.Trim();
 
-            TeamIdentityDto? identity;
-            try { identity = await TeamsApiClient.ResolveIdentityAsync(currentTeamToken, loadCts.Token); }
-            catch (InvalidOperationException ex)
-            {
-                Logger.LogWarning(ex, "Lineups:Invalid team token");
-                accessMessage = ex.Message;
-                currentTeamToken = null;
-                ClearLocalState();
-                return;
-            }
-
-            if (identity is null)
-            {
-                accessMessage = "Token inválido.";
-                currentTeamToken = null;
-                ClearLocalState();
-                return;
-            }
-
-            // Dono de academia abrindo o time da Liga de Base dela: escala como se fosse o próprio clube.
+            // Dono de academia ou treinador da base (posto pela CBFV, com ou sem clube) abrindo o time da Liga de Base:
+            // escala como se fosse o próprio clube.
             var timeDaBase = false;
-            if (identity.TeamId != TeamId)
+            if (TeamId != Guid.Empty)
             {
                 await using var db = await DbFactory.CreateDbContextAsync(loadCts.Token);
                 timeDaBase = await Fc25Draft.Infra.Data.AcademiaDoTimeBase.TokenComandaTimeBaseAsync(db, currentTeamToken, TeamId, loadCts.Token);
             }
-            if (identity.TeamId != TeamId && !timeDaBase)
+
+            if (!timeDaBase)
             {
-                TeamId = identity.TeamId;
-                var destination = $"/teams/{TeamId}/lineups";
-                if (!Navigation.Uri.EndsWith(destination, StringComparison.OrdinalIgnoreCase))
-                    Navigation.NavigateTo(destination, replace: true);
+                TeamIdentityDto? identity;
+                try { identity = await TeamsApiClient.ResolveIdentityAsync(currentTeamToken, loadCts.Token); }
+                catch (InvalidOperationException ex)
+                {
+                    Logger.LogWarning(ex, "Lineups:Invalid team token");
+                    accessMessage = ex.Message;
+                    currentTeamToken = null;
+                    ClearLocalState();
+                    return;
+                }
+
+                if (identity is null)
+                {
+                    accessMessage = "Token inválido.";
+                    currentTeamToken = null;
+                    ClearLocalState();
+                    return;
+                }
+
+                if (identity.TeamId != TeamId)
+                {
+                    TeamId = identity.TeamId;
+                    var destination = $"/teams/{TeamId}/lineups";
+                    if (!Navigation.Uri.EndsWith(destination, StringComparison.OrdinalIgnoreCase))
+                        Navigation.NavigateTo(destination, replace: true);
+                }
             }
 
             hasAccess = true;

@@ -33,7 +33,14 @@ public class Academia
 
     public DateTime CriadaEm { get; set; }
 
+    /// <summary>
+    /// Treinador posto pela CBFV para escalar o time da base (pedido de 20/12/2026): manda só na escalação, junto com os
+    /// donos. Serve sobretudo para a academia sem dono não ficar largada. Pode ser qualquer treinador ativo, com ou sem clube.
+    /// </summary>
+    public Guid? TreinadorBaseId { get; set; }
+
     public Team TimeBase { get; set; } = null!;
+    public Treinador? TreinadorBase { get; set; }
     public ICollection<AcademiaVinculo> Vinculos { get; set; } = new List<AcademiaVinculo>();
     public ICollection<AcademiaConcessao> Concessoes { get; set; } = new List<AcademiaConcessao>();
     public ICollection<AcademiaDepartamento> Departamentos { get; set; } = new List<AcademiaDepartamento>();

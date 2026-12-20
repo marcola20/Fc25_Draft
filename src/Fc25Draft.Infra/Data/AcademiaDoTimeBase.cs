@@ -7,7 +7,8 @@ namespace Fc25Draft.Infra.Data;
 /// <summary>
 /// O time da Liga de Base de cada academia é um <see cref="Team"/> comum (EhBase). O elenco dele não fica em
 /// TeamRosters: são os vínculos abertos da academia (atletas + complementos). Quem manda nele são os clubes da
-/// concessão em aberto (administrador e parceiro), com o token do próprio clube — igual à escalação do clube.
+/// concessão em aberto (administrador e parceiro), com o token do próprio clube — igual à escalação do clube — e,
+/// se a CBFV pôs um, o treinador da base, que só escala.
 /// </summary>
 public static class AcademiaDoTimeBase
 {
@@ -38,14 +39,59 @@ public static class AcademiaDoTimeBase
             .Select(x => (Guid?)x.AcademiaId)
             .FirstOrDefaultAsync(ct);
 
-    /// <summary>Se o token é de um clube dono da academia deste time da base.</summary>
+    /// <summary>
+    /// Se o token escala este time da base: é de um clube dono da academia ou do treinador que a CBFV pôs na base
+    /// (<see cref="Academia.TreinadorBaseId"/>, com ou sem clube).
+    /// </summary>
     public static async Task<bool> TokenComandaTimeBaseAsync(this DraftDbContext db, string? token, Guid teamId, CancellationToken ct = default)
     {
-        var academia = await db.AcademiaDoTimeAsync(teamId, ct);
-        if (academia is null) return false;
+        var academia = await db.Academias.AsNoTracking()
+            .Where(a => a.TimeBaseId == teamId)
+            .Select(a => new { a.AcademiaId, a.TreinadorBaseId })
+            .FirstOrDefaultAsync(ct);
+        if (academia is null || string.IsNullOrWhiteSpace(token)) return false;
+
+        if (academia.TreinadorBaseId is Guid treinador && await db.TreinadorIdPorTokenAsync(token, ct) == treinador)
+            return true;
+
         var clube = await db.TimeIdPorTokenAsync(token, ct);
         if (clube is null) return false;
-        return (await db.DonosDaAcademiaAsync(academia.Value, ct)).Contains(clube.Value);
+        return (await db.DonosDaAcademiaAsync(academia.AcademiaId, ct)).Contains(clube.Value);
+    }
+
+    /// <summary>
+    /// A pessoa por trás do token (token de treinador ou token de admin ligado a um treinador), tenha clube ou não.
+    /// </summary>
+    public static async Task<Guid?> TreinadorIdPorTokenAsync(this DraftDbContext db, string? token, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(token)) return null;
+        var exato = token.Trim();
+        var maiusculo = exato.ToUpperInvariant();
+
+        var treinador = await db.Treinadores.AsNoTracking()
+            .Where(t => t.Ativo && t.Token.ToUpper() == maiusculo)
+            .Select(t => (Guid?)t.TreinadorId)
+            .FirstOrDefaultAsync(ct);
+        if (treinador is not null) return treinador;
+
+        return await db.AdminTokens.AsNoTracking()
+            .Where(a => a.IsActive && a.Token == exato && a.TreinadorId != null && a.Treinador!.Ativo)
+            .Select(a => a.TreinadorId)
+            .FirstOrDefaultAsync(ct);
+    }
+
+    /// <summary>Os times da base que o treinador do token escala por indicação da CBFV (nome da academia e do time).</summary>
+    public static async Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>> BasesQueOTokenTreinaAsync(
+        this DraftDbContext db, string? token, CancellationToken ct = default)
+    {
+        var treinador = await db.TreinadorIdPorTokenAsync(token, ct);
+        if (treinador is null) return Array.Empty<(Guid, string, string)>();
+        var bases = await db.Academias.AsNoTracking()
+            .Where(a => a.TreinadorBaseId == treinador)
+            .OrderBy(a => a.Nome)
+            .Select(a => new { a.TimeBaseId, TimeBase = a.TimeBase.TeamName, a.Nome })
+            .ToListAsync(ct);
+        return bases.Select(b => (b.TimeBaseId, b.TimeBase, b.Nome)).ToList();
     }
 
     /// <summary>
