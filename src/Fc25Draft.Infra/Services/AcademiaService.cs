@@ -413,6 +413,34 @@ public class AcademiaService : IAcademiaService
         await _db.SaveChangesAsync(ct);
     }
 
+    public async Task<AcademiaVitrineDto> VitrineAsync(CancellationToken ct)
+    {
+        var mercadoAberto = !((await _db.TransferConfigs.AsNoTracking().FirstOrDefaultAsync(ct)) ?? TransferConfig.Default()).MercadoFechado;
+        var academias = await _db.Academias.AsNoTracking()
+            .Select(a => new
+            {
+                a.AcademiaId, a.Nome, a.TimeBaseId,
+                TemDono = _db.AcademiaConcessoes.Any(c => c.AcademiaId == a.AcademiaId && c.EncerradaEm == null)
+            })
+            .ToListAsync(ct);
+        var porAcademia = academias.ToDictionary(a => a.AcademiaId);
+        var vinculos = await _db.AcademiaVinculos.AsNoTracking()
+            .Where(v => v.SaidaEm == null)
+            .Select(v => new { v.PlayerId, v.AcademiaId, v.Complemento })
+            .ToListAsync(ct);
+
+        var porJogador = new Dictionary<int, AcademiaVitrineAtletaDto>();
+        foreach (var v in vinculos)
+        {
+            if (!porAcademia.TryGetValue(v.AcademiaId, out var a)) continue;
+            porJogador[v.PlayerId] = new AcademiaVitrineAtletaDto(a.AcademiaId, a.Nome, v.Complemento,
+                !v.Complemento && a.TemDono && mercadoAberto);
+        }
+        return new AcademiaVitrineDto(mercadoAberto,
+            academias.ToDictionary(a => a.TimeBaseId, a => new AcademiaVitrineTimeDto(a.AcademiaId, a.Nome, a.TemDono)),
+            porJogador);
+    }
+
     public Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>> BasesQueTreinoAsync(string? token, CancellationToken ct) =>
         _db.BasesQueOTokenTreinaAsync(token, ct);
 

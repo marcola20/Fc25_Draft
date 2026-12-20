@@ -1,6 +1,8 @@
 @using Fc25Draft.Core.DTOs
 @using Fc25Draft.Core.Interfaces
+@using Fc25Draft.Core.Utilities
 @inject ILigaBaseService LigaBase
+@inject IAcademiaService AcademiaSvc
 
 @* Liga de base: o elenco de cada time como o Editor PES montou no jogo (titulares na ordem da formação). *@
 @if (_elencos is null)
@@ -13,17 +15,43 @@ else if (_elencos.Count == 0)
 }
 else
 {
-    <p class="text-muted small mb-3">
-        Jovens sem clube (vitrine do draft), montados pelo maior overall de cada posição. Quem assinou com um clube
-        depois do sorteio aparece riscado — ele sai da base, mas os jogos dele continuam contando aqui.
-    </p>
+    @if (_vitrine is { PorTime.Count: > 0 } v)
+    {
+        <p class="text-muted small mb-2">
+            Cada time é o de uma academia da CBFV. Os atletas não têm clube: saem pelo draft, pelo leilão ou por
+            proposta. Clique no nome para ver o jogador e, se ele tiver o selo <span class="badge bg-success">proposta</span>,
+            fazer a sua oferta (mínimo de @Pct(AcademiasRegras.PercentualMinimoProposta) do valor no site).
+            <span class="badge bg-light text-dark border">compl.</span> é complemento: só completa o time e não aceita proposta.
+            Quem assinou com um clube aparece riscado — os jogos dele continuam contando aqui.
+        </p>
+        @if (!v.MercadoAberto)
+        {
+            <div class="alert alert-secondary small py-2">Mercado fechado: as propostas por atletas de academia esperam a janela abrir.</div>
+        }
+    }
+    else
+    {
+        <p class="text-muted small mb-3">
+            Jovens sem clube (vitrine do draft), montados pelo maior overall de cada posição. Quem assinou com um clube
+            depois do sorteio aparece riscado — ele sai da base, mas os jogos dele continuam contando aqui.
+        </p>
+    }
     <div class="row g-3">
         @foreach (var t in _elencos.OrderByDescending(t => t.TimeId == Destaque))
         {
             <div class="col-12 col-md-6 col-xl-4">
                 <div class="card h-100 @(t.TimeId == Destaque ? "border-primary border-2" : "")">
-                    <div class="card-header d-flex justify-content-between align-items-center">
-                        <span class="fw-semibold">@t.Time</span>
+                    <div class="card-header d-flex justify-content-between align-items-center gap-2">
+                        <span>
+                            <span class="fw-semibold">@t.Time</span>
+                            @if (_vitrine?.PorTime.GetValueOrDefault(t.TimeId) is { } ac)
+                            {
+                                <span class="d-block small text-muted">
+                                    @(string.Equals(ac.Academia, t.Time, StringComparison.OrdinalIgnoreCase) ? "Academia da CBFV" : $"Academia {ac.Academia}")
+                                    @if (!ac.TemDono) { <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">sem dono: não recebe proposta</span> }
+                                </span>
+                            }
+                        </span>
                         <span class="badge bg-light text-dark border">@(t.Formacao ?? "—")</span>
                     </div>
                     <ul class="list-group list-group-flush small">
@@ -35,6 +63,17 @@ else
                                 @if (j.AssinouCom is not null)
                                 {
                                     <span class="badge bg-success-subtle text-success-emphasis">@j.AssinouCom</span>
+                                }
+                                else if (_vitrine?.PorJogador.GetValueOrDefault(j.PlayerId) is { } atleta)
+                                {
+                                    @if (atleta.Complemento)
+                                    {
+                                        <span class="badge bg-light text-dark border" title="Complemento: só completa o time, não é da academia">compl.</span>
+                                    }
+                                    else if (atleta.AceitaProposta)
+                                    {
+                                        <a class="badge bg-success text-decoration-none" href="@($"/players/details/{j.PlayerId}")" title="Aceita proposta: abra o jogador para oferecer">proposta</a>
+                                    }
                                 }
                                 <span class="text-muted">@(j.Idade?.ToString() ?? "")</span>
                                 <span class="fw-semibold" style="min-width:1.6rem;text-align:right">@j.Overall</span>
@@ -58,6 +97,7 @@ else
     [Parameter] public Guid? Destaque { get; set; }
 
     private IReadOnlyList<LigaBaseElencoDto>? _elencos;
+    private AcademiaVitrineDto? _vitrine;
     private Guid _carregada;
 
     protected override async Task OnParametersSetAsync()
@@ -65,8 +105,15 @@ else
         if (_carregada == LigaId && _elencos is not null) return;
         _carregada = LigaId;
         _elencos = null;
-        _elencos = await LigaBase.GetElencosAsync(LigaId, CancellationToken.None);
+        // Uma consulta de cada vez: os dois serviços podem dividir o mesmo DbContext do circuito.
+        var elencos = await LigaBase.GetElencosAsync(LigaId, CancellationToken.None);
+        // A vitrine das academias é um extra: sem ela, os elencos aparecem como antes.
+        try { _vitrine = await AcademiaSvc.VitrineAsync(CancellationToken.None); }
+        catch (Exception) { _vitrine = null; }
+        _elencos = elencos;
     }
+
+    private static string Pct(decimal v) => $"{v:P0}".Replace(" %", "%");
 
     // Sigla do PES -> a do site.
     private static string Papel(string papel) => papel switch

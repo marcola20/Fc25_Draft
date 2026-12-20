@@ -38,6 +38,9 @@ public interface IAcademiaService
     /// <summary>Põe (ou tira, com nulo) o treinador que escala o time da base da academia, junto com os donos.</summary>
     Task DefinirTreinadorDaBaseAsync(Guid academiaId, Guid? treinadorId, CancellationToken ct);
 
+    /// <summary>Vitrine pública: academia de cada time da base e de cada atleta, complementos e quem aceita proposta.</summary>
+    Task<AcademiaVitrineDto> VitrineAsync(CancellationToken ct);
+
     /// <summary>Os times da base que o treinador do token escala por indicação da CBFV.</summary>
     Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>> BasesQueTreinoAsync(string? token, CancellationToken ct);
 

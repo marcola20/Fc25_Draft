@@ -4,6 +4,7 @@
 @inject IAcademiaService AcademiaSvc
 @inject IAcademiaDesenvolvimentoService DevSvc
 @inject IAcademiaGestaoService GestaoSvc
+@inject ILigaBaseService LigaBaseSvc
 @inject AdminAuthService AdminAuth
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
@@ -282,6 +283,12 @@
                             {
                                 <div><span class="badge bg-danger">@(a.TemporadasInadimplente >= 2 ? "2 temporadas sem pagar a manutenção" : "advertência: manutenção não paga")</span></div>
                             }
+                            @if (_ligaBase is { } lb && lb.Times.Any(t => t.TimeId == a.TimeBaseId))
+                            {
+                                <a class="btn btn-sm btn-outline-primary mt-2 me-1" href="@($"/liga?liga={lb.LigaId}&aba=elencos&time={a.TimeBaseId}")">
+                                    @(a.Concessao is null ? "Ver atletas" : "Ver atletas e fazer proposta")
+                                </a>
+                            }
                             @if (a.SouDono)
                             {
                                 <a class="btn btn-sm btn-outline-success mt-2" href="/minha-academia">Abrir Minha Academia</a>
@@ -308,6 +315,7 @@
     }
 
     private IReadOnlyList<AcademiaResumoDto>? _academias;
+    private LigaBaseAtualDto? _ligaBase;
     private AcademiaPainelDoClubeDto? _painel;
     private readonly Dictionary<Guid, LanceForm> _forms = new();
     private bool _ocupado;
@@ -406,6 +414,9 @@
             // Sem o caixa (principal: false): só influência, desconto e PR, que são públicos.
             _temporadaInfluencia = await AcademiaSvc.TemporadaAtualAsync(CancellationToken.None);
             _influencias = _temporadaInfluencia is int ti ? await AcademiaSvc.InfluenciasAsync(ti, principal: false, CancellationToken.None) : null;
+            // Liga de Base atual: o botão "Ver atletas" abre a aba Elencos dela com o time da academia em destaque.
+            try { _ligaBase = await LigaBaseSvc.GetAtualAsync(CancellationToken.None); }
+            catch (Exception) { _ligaBase = null; }
         }
         catch (Exception ex) { _erro = ex.Message; }
     }
