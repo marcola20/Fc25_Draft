@@ -126,3 +126,6 @@ send-horizontal
 
 # Abas
 ellipsis
+send
+thumbs-down
+thumbs-up

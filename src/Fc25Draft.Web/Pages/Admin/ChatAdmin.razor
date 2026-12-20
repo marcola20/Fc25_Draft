@@ -1,0 +1,345 @@
+@page "/admin/chat"
+@using System.Globalization
+@using Fc25Draft.Core.Entities
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Admin")]
+@inject IChatDuvidasService ChatSvc
+@inject LayoutState LayoutState
+@inject LayoutNavigationService NavigationService
+
+<PageTitle>Chat de Dúvidas — Admin</PageTitle>
+
+<div>
+    @if (_erro is not null)
+    {
+        <div class="alert alert-danger alert-dismissible">@_erro<button type="button" class="btn-close" @onclick="() => _erro = null"></button></div>
+    }
+    @if (_ok is not null)
+    {
+        <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+    }
+
+    <p class="text-muted small mb-3">
+        O balão responde pela memória (pergunta já respondida), pelo Gemini grátis (pergunta nova, lendo o regulamento,
+        o Manual e os anúncios) ou põe na fila. A fila recebe: pergunta sem IA (sem chave, limite, fora do ar ou teto
+        de @_teto por pessoa por dia), pergunta que os textos não respondem, 👎 e resposta cujo texto mudou.
+        Para eu responder a fila pelo Claude Code, é só pedir "responde a fila do chat".
+    </p>
+
+    @if (_estado is null)
+    {
+        <div class="text-center py-5"><div class="spinner-border" role="status"></div></div>
+    }
+    else
+    {
+        <div class="card mb-3">
+            <div class="card-body d-flex flex-wrap gap-3 align-items-center small">
+                <span>
+                    @if (!_estado.TemChave)
+                    {
+                        <span class="badge text-bg-warning">Sem chave do Gemini</span>
+                    }
+                    else if (_estado.EmPausa)
+                    {
+                        <span class="badge text-bg-warning">Gemini no limite (pausa de 1 min)</span>
+                    }
+                    else
+                    {
+                        <span class="badge text-bg-success">Gemini ligado</span>
+                    }
+                </span>
+                <span><strong class="numero">@_estado.Trechos</strong> trechos@(_estado.TrechosSemSentido > 0 ? $" ({_estado.TrechosSemSentido} sem sentido ainda)" : "")</span>
+                <span><strong class="numero">@_estado.RespostasAtivas</strong> respostas guardadas</span>
+                <span><strong class="numero">@_estado.NaFila</strong> na fila</span>
+                <span>Hoje: <strong class="numero">@_estado.PerguntasHoje</strong> perguntas, <strong class="numero">@_estado.ComIAHoje</strong> com IA</span>
+                @if (_estado.BaseAtualizadaEm is DateTime quando)
+                {
+                    <span class="text-muted">base conferida @Quando(quando)</span>
+                }
+                <button type="button" class="btn btn-sm btn-outline-secondary ms-auto" @onclick="ConferirBaseAsync">
+                    <Icone Nome="refresh-cw" Tamanho="14" /> Conferir a base agora
+                </button>
+            </div>
+        </div>
+
+        <ul class="nav nav-tabs mb-3">
+            <li class="nav-item"><button type="button" class="nav-link @(_aba == "fila" ? "active" : "")" @onclick='() => _aba = "fila"'>Fila (@_fila.Count)</button></li>
+            <li class="nav-item"><button type="button" class="nav-link @(_aba == "respostas" ? "active" : "")" @onclick='() => _aba = "respostas"'>Respostas guardadas</button></li>
+            <li class="nav-item"><button type="button" class="nav-link @(_aba == "recentes" ? "active" : "")" @onclick='() => _aba = "recentes"'>Perguntas recentes</button></li>
+        </ul>
+
+        @if (_aba == "fila")
+        {
+            @if (_fila.Count == 0)
+            {
+                <div class="text-muted small">Fila vazia.</div>
+            }
+            @foreach (var item in _fila)
+            {
+                <div class="card mb-3">
+                    <div class="card-body">
+                        <div class="d-flex flex-wrap gap-2 align-items-baseline mb-1">
+                            <strong>@item.Pergunta</strong>
+                            <span class="badge text-bg-secondary">@Motivo(item.Motivo)</span>
+                            <span class="small text-muted ms-auto">@(item.QuemPerguntou ?? "base do chat") · @Quando(item.CriadoEm)</span>
+                        </div>
+                        @if (item.RespostaAnterior is not null)
+                        {
+                            <div class="small text-muted mb-2" style="white-space: pre-wrap;"><strong>Resposta anterior:</strong> @item.RespostaAnterior</div>
+                        }
+                        @if (item.Trechos.Count > 0)
+                        {
+                            <details class="small mb-2">
+                                <summary>Trechos mais parecidos (@item.Trechos.Count)</summary>
+                                @foreach (var t in item.Trechos)
+                                {
+                                    <div class="border-start ps-2 my-2">
+                                        <div class="fw-medium"><a href="@t.Link" target="_blank">@t.Titulo</a> <span class="text-muted">· @t.Data.ToString("dd/MM/yyyy", Br)</span></div>
+                                        <div style="white-space: pre-wrap;">@t.Texto</div>
+                                    </div>
+                                }
+                            </details>
+                        }
+                        <textarea class="form-control form-control-sm mb-2" rows="3" placeholder="Resposta"
+                                  value="@Rascunho(item.PerguntaId)" @onchange="e => _rascunhos[item.PerguntaId] = e.Value?.ToString() ?? string.Empty"></textarea>
+                        <div class="d-flex flex-wrap gap-2 align-items-center">
+                            <div class="form-check form-check-inline small mb-0">
+                                <input class="form-check-input" type="checkbox" id="guardar-@item.PerguntaId"
+                                       checked="@Guardar(item.PerguntaId)" @onchange="e => _guardar[item.PerguntaId] = e.Value is true" />
+                                <label class="form-check-label" for="guardar-@item.PerguntaId">Guardar para as próximas (desmarque se é caso de um clube só)</label>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-primary ms-auto" disabled="@_salvando" @onclick="() => ResponderAsync(item)">Responder</button>
+                            <button type="button" class="btn btn-sm btn-outline-danger" disabled="@_salvando" @onclick="() => DescartarAsync(item)">Descartar</button>
+                        </div>
+                    </div>
+                </div>
+            }
+        }
+        else if (_aba == "respostas")
+        {
+            <div class="form-check form-switch small mb-2">
+                <input class="form-check-input" type="checkbox" id="soAtivas" checked="@_soAtivas" @onchange="TrocarFiltroAsync" />
+                <label class="form-check-label" for="soAtivas">Só as em uso</label>
+            </div>
+            @if (_respostas.Count == 0)
+            {
+                <div class="text-muted small">Nenhuma resposta guardada ainda.</div>
+            }
+            <ul class="list-group">
+                @foreach (var r in _respostas)
+                {
+                    <li class="list-group-item">
+                        <div class="d-flex flex-wrap gap-2 align-items-baseline">
+                            <strong>@r.Pergunta</strong>
+                            @if (r.Situacao != ChatRespostaSituacao.Ativa)
+                            {
+                                <span class="badge text-bg-warning">@Situacao(r.Situacao)</span>
+                            }
+                            <span class="small text-muted ms-auto numero">@r.Usos usos · 👍 @r.Positivos · 👎 @r.Negativos · @Origem(r.Origem)</span>
+                        </div>
+                        @if (_editando == r.RespostaId)
+                        {
+                            <textarea class="form-control form-control-sm my-2" rows="4" @bind="_textoEditado"></textarea>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-primary" disabled="@_salvando" @onclick="() => SalvarEdicaoAsync(r)">Salvar</button>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => _editando = null">Cancelar</button>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="small my-1" style="white-space: pre-wrap;">@r.Resposta</div>
+                            <div class="d-flex flex-wrap gap-2 align-items-center small">
+                                @foreach (var f in r.Fontes)
+                                {
+                                    <a href="@f.Link" target="_blank" class="text-muted">@f.Titulo</a>
+                                }
+                                <button type="button" class="btn btn-sm btn-outline-primary ms-auto" @onclick="() => Editar(r)"><Icone Nome="pencil" Tamanho="14" /> Editar</button>
+                                @if (r.Situacao == ChatRespostaSituacao.Ativa)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-danger" disabled="@_salvando" @onclick="() => RemoverAsync(r)"><Icone Nome="x" Tamanho="14" /> Tirar</button>
+                                }
+                            </div>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+        else
+        {
+            @if (_recentes.Count == 0)
+            {
+                <div class="text-muted small">Ninguém perguntou ainda.</div>
+            }
+            <ul class="list-group">
+                @foreach (var p in _recentes)
+                {
+                    <li class="list-group-item small">
+                        <div class="d-flex flex-wrap gap-2">
+                            <strong>@p.Pergunta</strong>
+                            <span class="text-muted ms-auto">@(p.QuemPerguntou ?? "—") · @Quando(p.CriadoEm)</span>
+                        </div>
+                        <div class="text-muted">
+                            @(p.Situacao == ChatPerguntaSituacao.NaFila ? "Na fila" : p.DaMemoria ? "Da memória" : p.AoVivo ? "Dado de agora" : p.Situacao == ChatPerguntaSituacao.RespondidaPelaFila ? "Pela fila" : "Gemini")
+                            @(p.Voto == 1 ? " · 👍" : p.Voto == -1 ? " · 👎" : "")
+                        </div>
+                        @if (p.Resposta is not null && p.Situacao != ChatPerguntaSituacao.NaFila)
+                        {
+                            <details><summary>Resposta</summary><div style="white-space: pre-wrap;">@p.Resposta</div></details>
+                        }
+                    </li>
+                }
+            </ul>
+        }
+    }
+</div>
+
+@code {
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    [Inject] private Microsoft.Extensions.Options.IOptionsMonitor<Fc25Draft.Core.Options.ChatOptions> Opcoes { get; set; } = null!;
+
+    private ChatEstadoDto? _estado;
+    private IReadOnlyList<ChatFilaItemDto> _fila = [];
+    private IReadOnlyList<ChatRespostaGuardadaDto> _respostas = [];
+    private IReadOnlyList<ChatPerguntaRecenteDto> _recentes = [];
+    private readonly Dictionary<Guid, string> _rascunhos = new();
+    private readonly Dictionary<Guid, bool> _guardar = new();
+    private string _aba = "fila";
+    private bool _soAtivas = true;
+    private bool _salvando;
+    private Guid? _editando;
+    private string _textoEditado = "";
+    private string? _erro;
+    private string? _ok;
+
+    private int _teto => Opcoes.CurrentValue.PerguntasNovasPorDia;
+
+    protected override void OnInitialized()
+    {
+        LayoutState.SetPage(NavigationService.GetPageDefinition("/admin/chat"));
+    }
+
+    protected override async Task OnInitializedAsync() => await CarregarAsync();
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            _estado = await ChatSvc.EstadoAsync(CancellationToken.None);
+            _fila = await ChatSvc.FilaAsync(CancellationToken.None);
+            _respostas = await ChatSvc.RespostasAsync(_soAtivas, CancellationToken.None);
+            _recentes = await ChatSvc.RecentesAsync(60, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            _erro = ex.Message;
+        }
+    }
+
+    private string Rascunho(Guid id) => _rascunhos.GetValueOrDefault(id, "");
+
+    // Pergunta sobre o clube de alguém ou dado de agora não serve para os outros; o resto guarda.
+    private bool Guardar(Guid id) => _guardar.GetValueOrDefault(id, true);
+
+    private async Task ResponderAsync(ChatFilaItemDto item)
+    {
+        var texto = Rascunho(item.PerguntaId);
+        if (string.IsNullOrWhiteSpace(texto)) { _erro = "Escreva a resposta."; return; }
+        _salvando = true;
+        try
+        {
+            var n = await ChatSvc.ResponderFilaAsync(item.PerguntaId, texto, ChatRespostaOrigem.Admin, Guardar(item.PerguntaId), CancellationToken.None);
+            _rascunhos.Remove(item.PerguntaId);
+            _ok = n > 1 ? $"Respondida ({n} perguntas iguais saíram da fila)." : "Respondida.";
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _salvando = false; }
+    }
+
+    private async Task DescartarAsync(ChatFilaItemDto item)
+    {
+        _salvando = true;
+        try
+        {
+            await ChatSvc.DescartarDaFilaAsync(item.PerguntaId, CancellationToken.None);
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _salvando = false; }
+    }
+
+    private async Task TrocarFiltroAsync(ChangeEventArgs e)
+    {
+        _soAtivas = e.Value is true;
+        _respostas = await ChatSvc.RespostasAsync(_soAtivas, CancellationToken.None);
+    }
+
+    private void Editar(ChatRespostaGuardadaDto r)
+    {
+        _editando = r.RespostaId;
+        _textoEditado = r.Resposta;
+    }
+
+    private async Task SalvarEdicaoAsync(ChatRespostaGuardadaDto r)
+    {
+        _salvando = true;
+        try
+        {
+            await ChatSvc.EditarRespostaAsync(r.RespostaId, _textoEditado, CancellationToken.None);
+            _editando = null;
+            _ok = "Resposta salva e de volta em uso.";
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _salvando = false; }
+    }
+
+    private async Task RemoverAsync(ChatRespostaGuardadaDto r)
+    {
+        _salvando = true;
+        try
+        {
+            await ChatSvc.RemoverRespostaAsync(r.RespostaId, CancellationToken.None);
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _salvando = false; }
+    }
+
+    private async Task ConferirBaseAsync()
+    {
+        ChatBaseRelogio.AtualizarJa();
+        _ok = "Conferindo a base: anúncio ou regulamento que mudou entra em alguns segundos (o sentido dos trechos novos pode levar uns minutos).";
+        await Task.Delay(1500);
+        await CarregarAsync();
+    }
+
+    private static string Quando(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), Fc25Draft.Core.Utilities.HorarioDeBrasilia.Fuso)
+            .ToString("dd/MM HH:mm", Br);
+
+    private static string Motivo(ChatMotivoDaFila m) => m switch
+    {
+        ChatMotivoDaFila.SemIA => "sem IA na hora",
+        ChatMotivoDaFila.SemResposta => "textos não respondem",
+        ChatMotivoDaFila.Negativo => "👎",
+        ChatMotivoDaFila.TextoMudou => "texto mudou",
+        _ => "fila"
+    };
+
+    private static string Situacao(ChatRespostaSituacao s) => s switch
+    {
+        ChatRespostaSituacao.Velha => "velha (texto mudou)",
+        ChatRespostaSituacao.Contestada => "👎 — fora de uso",
+        ChatRespostaSituacao.Removida => "tirada",
+        _ => "em uso"
+    };
+
+    private static string Origem(ChatRespostaOrigem o) => o switch
+    {
+        ChatRespostaOrigem.Gemini => "Gemini",
+        ChatRespostaOrigem.Fila => "fila",
+        _ => "admin"
+    };
+}

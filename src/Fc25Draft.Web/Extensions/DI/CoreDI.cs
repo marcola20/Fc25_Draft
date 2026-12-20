@@ -19,6 +19,7 @@ namespace Fc25Draft.Web.Extensions.DI
             services.Configure<MarketOptions>(cfg.GetSection(MarketOptions.SectionName));
             services.Configure<EconomiaOptions>(cfg.GetSection(EconomiaOptions.SectionName));
             services.Configure<PushOptions>(cfg.GetSection(PushOptions.SectionName));
+            services.Configure<ChatOptions>(cfg.GetSection(ChatOptions.SectionName));
 
             // Core/Infra
             // AddComConexaoPropria: serviços usados direto pelas páginas, cada um com a sua conexão
@@ -125,6 +126,13 @@ namespace Fc25Draft.Web.Extensions.DI
             services.AddComConexaoPropria<IMosaicoService, MosaicoService>();
             services.AddComConexaoPropria<IAlbumService, AlbumService>();
             services.AddComConexaoPropria<IPerfilTreinadorService, PerfilTreinadorService>();
+
+            // Chat de dúvidas: o Gemini é um só (guarda a pausa do limite); a base se confere sozinha.
+            services.AddSingleton<Fc25Draft.Infra.Services.Chat.GeminiCliente>();
+            services.AddSingleton<IChatTextosDoSite, ChatTextosDoSite>();
+            services.AddComConexaoPropria<IChatDuvidasService, Fc25Draft.Infra.Services.Chat.ChatDuvidasService>();
+            services.AddComConexaoPropria<IChatBaseService, Fc25Draft.Infra.Services.Chat.ChatBaseService>();
+            services.AddHostedService<ChatBaseRelogio>();
             services.AddScoped<IDraftWishlistService, DraftWishlistService>();
             services.AddSingleton<LotteryStateService>();
             services.AddSingleton<CopaSorteioAoVivoService>();

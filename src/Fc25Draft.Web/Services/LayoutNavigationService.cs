@@ -110,6 +110,7 @@ public class LayoutNavigationService
             new("Prêmios da Temporada", "/admin/premios", "star"),
             new("Gerenciar Regulamento", "/admin/regulamento", "file-text"),
             new("Anúncios", "/admin/anuncios", "megaphone"),
+            new("Chat de Dúvidas", "/admin/chat", "message-circle"),
             new("Eleição da Associação", "/admin/associacao", "vote"),
             new("Artes automáticas", "/admin/artes", "camera")
         }, RequiredRole: "Admin", CollapseByDefault: true),
@@ -358,6 +359,18 @@ public class LayoutNavigationService
                 new("Início", "/home"),
                 new("Admin"),
                 new("Eleição da Associação")
+            }
+        },
+        ["/admin/chat"] = new PageDefinition
+        {
+            Route = "/admin/chat",
+            Title = "Chat de Dúvidas",
+            Subtitle = "Fila, respostas guardadas e perguntas do balão — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Chat de Dúvidas")
             }
         },
         ["/admin/anuncios"] = new PageDefinition

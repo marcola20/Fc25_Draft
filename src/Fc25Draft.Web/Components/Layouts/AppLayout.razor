@@ -100,6 +100,11 @@
 
 <BarraInferior />
 
+@* Chat de dúvidas: só aparece para quem entrou com token. *@
+<ErrorBoundary>
+    <ChatDuvidas />
+</ErrorBoundary>
+
 @if (isSidebarCollapsed)
 {
     <button class="sidebar-overlay" @onclick="ToggleSidebar" aria-label="Fechar menu lateral"></button>

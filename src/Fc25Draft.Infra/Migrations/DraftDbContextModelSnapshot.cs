@@ -1753,6 +1753,177 @@ namespace Fc25Draft.Infra.Migrations
                     b.ToTable("AssociacaoChapaMembros", (string)null);
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ChatPergunta", b =>
+                {
+                    b.Property<Guid>("ChatPerguntaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AoVivo")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid?>("ChatRespostaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<bool>("DaMemoria")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Fontes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Motivo")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("RespondidaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Resposta")
+                        .HasColumnType("text");
+
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("TreinadorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("UsouIA")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("VistaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int?>("Voto")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ChatPerguntaId");
+
+                    b.HasIndex("ChatRespostaId");
+
+                    b.HasIndex("Situacao");
+
+                    b.HasIndex("TreinadorId", "CriadoEm");
+
+                    b.ToTable("ChatPerguntas", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ChatResposta", b =>
+                {
+                    b.Property<Guid>("ChatRespostaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("AtualizadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Fontes")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Negativos")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Origem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Pergunta")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("PerguntaNormalizada")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Positivos")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Resposta")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("TrechosUsados")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<int>("Usos")
+                        .HasColumnType("integer");
+
+                    b.Property<float[]>("Vetor")
+                        .HasColumnType("real[]");
+
+                    b.HasKey("ChatRespostaId");
+
+                    b.HasIndex("Situacao", "PerguntaNormalizada");
+
+                    b.ToTable("ChatRespostas", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ChatTrecho", b =>
+                {
+                    b.Property<Guid>("ChatTrechoId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CriadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("Data")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Fonte")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Link")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<string>("Titulo")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<float[]>("Vetor")
+                        .HasColumnType("real[]");
+
+                    b.HasKey("ChatTrechoId");
+
+                    b.HasIndex("Hash")
+                        .IsUnique();
+
+                    b.ToTable("ChatTrechos", (string)null);
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.ChavePush", b =>
                 {
                     b.Property<int>("ChavePushId")
@@ -6615,6 +6786,23 @@ namespace Fc25Draft.Infra.Migrations
                         .IsRequired();
 
                     b.Navigation("Chapa");
+
+                    b.Navigation("Treinador");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ChatPergunta", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.ChatResposta", "ChatResposta")
+                        .WithMany()
+                        .HasForeignKey("ChatRespostaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Fc25Draft.Core.Entities.Treinador", "Treinador")
+                        .WithMany()
+                        .HasForeignKey("TreinadorId")
+                        .OnDelete(DeleteBehavior.Cascade);
+
+                    b.Navigation("ChatResposta");
 
                     b.Navigation("Treinador");
                 });

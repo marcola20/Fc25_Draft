@@ -1,0 +1,296 @@
+@using System.Net
+@using System.Text.RegularExpressions
+@using Fc25Draft.Infra.Services.Chat
+@implements IDisposable
+@inject IChatDuvidasService ChatSvc
+@inject AdminAuthService AdminAuth
+@inject IJSRuntime JS
+
+@* Chat de dúvidas: balão no canto, para quem entrou com token. A resposta sai da memória (pergunta já
+   respondida), do Gemini (pergunta nova) ou vai para a fila, e aí aparece aqui quando a CBFV responder. *@
+@if (AdminAuth.IsAuthenticated)
+{
+    @if (!_aberto)
+    {
+        <button type="button" class="chat-balao" @onclick="AbrirAsync" aria-label="Tirar uma dúvida@(_novas > 0 ? $" ({_novas} respostas novas)" : "")" title="Tirar uma dúvida">
+            <Icone Nome="message-circle" Tamanho="24" />
+            @if (_novas > 0)
+            {
+                <span class="chat-balao-contador numero">@(_novas > 9 ? "9+" : _novas)</span>
+            }
+        </button>
+    }
+    else
+    {
+        <section class="chat-janela" role="dialog" aria-label="Dúvidas da CBFV">
+            <header class="chat-topo">
+                <span class="chat-topo-icone"><Icone Nome="message-circle" Tamanho="18" /></span>
+                <div class="flex-grow-1">
+                    <div class="chat-topo-titulo">Dúvidas da CBFV</div>
+                    <div class="chat-topo-sub">Respostas pelos regulamentos e anúncios do site</div>
+                </div>
+                <button type="button" class="chat-fechar" @onclick="Fechar" aria-label="Fechar o chat"><Icone Nome="x" Tamanho="18" /></button>
+            </header>
+
+            <div class="chat-mensagens" @ref="_lista">
+                @if (_carregando)
+                {
+                    <div class="chat-vazio">Carregando…</div>
+                }
+                else
+                {
+                    @if (_mensagens.Count == 0)
+                    {
+                        <div class="chat-vazio">
+                            Pergunte o que quiser sobre a liga: regras, mercado, academias, calendário, o seu próximo jogo, o caixa do seu clube…
+                        </div>
+                    }
+
+                    @foreach (var m in _mensagens)
+                    {
+                        <div class="chat-linha chat-linha-eu"><div class="chat-msg chat-msg-eu">@m.Pergunta</div></div>
+                        @if (m.Resposta is not null)
+                        {
+                            <div class="chat-linha">
+                                <div class="chat-msg chat-msg-cbfv @(m.Tipo is ChatTipoResposta.Fila or ChatTipoResposta.Aviso ? "chat-msg-fila" : "")">
+                                    @if (Selo(m) is { } selo)
+                                    {
+                                        <div class="chat-selo">@selo</div>
+                                    }
+                                    <div class="chat-texto">@Formatar(m.Resposta)</div>
+
+                                    @if (m.Fontes.Count > 0)
+                                    {
+                                        <div class="chat-fontes">
+                                            @foreach (var f in m.Fontes.Take(3))
+                                            {
+                                                <a class="chat-fonte" href="@f.Link" @onclick="Fechar"><Icone Nome="file-text" Tamanho="12" /> @f.Titulo</a>
+                                            }
+                                        </div>
+                                    }
+
+                                    @if (PodeVotar(m))
+                                    {
+                                        <div class="chat-votos">
+                                            @if (m.Voto is null)
+                                            {
+                                                <span>Ajudou?</span>
+                                                <button type="button" class="chat-voto" title="Ajudou" aria-label="Ajudou" @onclick="() => VotarAsync(m, 1)"><Icone Nome="thumbs-up" Tamanho="14" /></button>
+                                                <button type="button" class="chat-voto" title="Não ajudou: manda para a CBFV refazer" aria-label="Não ajudou" @onclick="() => VotarAsync(m, -1)"><Icone Nome="thumbs-down" Tamanho="14" /></button>
+                                            }
+                                            else if (m.Voto == 1)
+                                            {
+                                                <span>Valeu pelo retorno!</span>
+                                            }
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    }
+
+                    @if (_enviando)
+                    {
+                        <div class="chat-linha"><div class="chat-msg chat-msg-cbfv chat-pensando"><span></span><span></span><span></span></div></div>
+                    }
+                }
+            </div>
+
+            @if (!_carregando && _sugestoes.Count > 0 && !_enviando)
+            {
+                <div class="chat-sugestoes">
+                    @foreach (var s in _sugestoes)
+                    {
+                        <button type="button" class="chat-sugestao" @onclick="() => EnviarAsync(s)">@s</button>
+                    }
+                </div>
+            }
+
+            <form class="chat-escrever" @onsubmit="() => EnviarAsync(_texto)" @onsubmit:preventDefault>
+                <input @ref="_campo" class="form-control" placeholder="Escreva a sua dúvida…" maxlength="400" autocomplete="off"
+                       @bind="_texto" @bind:event="oninput" disabled="@_enviando" aria-label="Sua dúvida" />
+                <button type="submit" class="btn btn-primary chat-enviar" disabled="@(_enviando || string.IsNullOrWhiteSpace(_texto))" aria-label="Enviar">
+                    <Icone Nome="send" Tamanho="16" />
+                </button>
+            </form>
+        </section>
+    }
+}
+
+@code {
+    private bool _aberto;
+    private bool _carregando;
+    private bool _enviando;
+    private string _texto = "";
+    private int _novas;
+    private bool _rolar;
+    private string? _tokenCarregado;
+    private List<ChatMensagemDto> _mensagens = [];
+    private IReadOnlyList<string> _sugestoes = [];
+    private ElementReference _lista;
+    private ElementReference _campo;
+
+    protected override void OnInitialized()
+    {
+        AdminAuth.AuthenticationChanged += OnLoginMudou;
+        ChatDuvidasService.RespostasDaFila += OnRespostasDaFila;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (AdminAuth.IsInitialized && _tokenCarregado != AdminAuth.Token)
+        {
+            _tokenCarregado = AdminAuth.Token;
+            await ContarNovasAsync();
+            StateHasChanged();
+        }
+
+        if (_rolar)
+        {
+            _rolar = false;
+            try { await JS.InvokeVoidAsync("fc25Telao.rolarParaFim", _lista); } catch (JSException) { }
+        }
+    }
+
+    private async Task ContarNovasAsync()
+    {
+        try { _novas = AdminAuth.IsAuthenticated ? await ChatSvc.RespostasNovasAsync(AdminAuth.Token, CancellationToken.None) : 0; }
+        catch (Exception) { _novas = 0; }
+    }
+
+    private async Task AbrirAsync()
+    {
+        _aberto = true;
+        _carregando = true;
+        StateHasChanged();
+        try
+        {
+            var token = await AdminAuth.GetTokenAsync();
+            _mensagens = (await ChatSvc.HistoricoAsync(token, 20, CancellationToken.None)).ToList();
+            _sugestoes = _mensagens.Count > 0 ? [] : await ChatSvc.SugestoesAsync(CancellationToken.None);
+            if (_novas > 0)
+            {
+                await ChatSvc.MarcarVistasAsync(token, CancellationToken.None);
+                _novas = 0;
+            }
+        }
+        finally
+        {
+            _carregando = false;
+            _rolar = true;
+        }
+        StateHasChanged();
+        try { await Task.Yield(); await _campo.FocusAsync(); } catch (Exception) { }
+    }
+
+    private void Fechar() => _aberto = false;
+
+    private async Task EnviarAsync(string texto)
+    {
+        texto = (texto ?? "").Trim();
+        if (texto.Length == 0 || _enviando) return;
+
+        _enviando = true;
+        _texto = "";
+        _sugestoes = [];
+        var provisoria = new ChatMensagemDto(null, texto, null, ChatTipoResposta.Aviso, [], DateTime.UtcNow, null);
+        _mensagens.Add(provisoria);
+        _rolar = true;
+        StateHasChanged();
+
+        ChatMensagemDto resposta;
+        try
+        {
+            resposta = await ChatSvc.PerguntarAsync(await AdminAuth.GetTokenAsync(), texto, CancellationToken.None);
+        }
+        catch (Exception)
+        {
+            resposta = provisoria with { Resposta = "Algo deu errado aqui. Tente de novo daqui a pouco." };
+        }
+
+        _mensagens[_mensagens.IndexOf(provisoria)] = resposta;
+        _enviando = false;
+        _rolar = true;
+        StateHasChanged();
+        try { await _campo.FocusAsync(); } catch (Exception) { }
+    }
+
+    private async Task VotarAsync(ChatMensagemDto m, int voto)
+    {
+        if (m.PerguntaId is not Guid id) return;
+        try
+        {
+            await ChatSvc.VotarAsync(await AdminAuth.GetTokenAsync(), id, voto, CancellationToken.None);
+            var i = _mensagens.IndexOf(m);
+            if (i < 0) return;
+            _mensagens[i] = voto == 1
+                ? m with { Voto = 1 }
+                : m with
+                {
+                    Voto = -1,
+                    Tipo = ChatTipoResposta.Fila,
+                    Resposta = m.Resposta + "\n\n_Obrigado! Mandei para a CBFV refazer: a resposta nova aparece aqui no chat._"
+                };
+        }
+        catch (Exception) { }
+    }
+
+    private static bool PodeVotar(ChatMensagemDto m) =>
+        m.PerguntaId is not null && m.Tipo is ChatTipoResposta.Memoria or ChatTipoResposta.Nova or ChatTipoResposta.AoVivo && m.Voto != -1;
+
+    private static string? Selo(ChatMensagemDto m) => m switch
+    {
+        { RespondidaPelaFila: true } => "Respondida pela CBFV",
+        { Tipo: ChatTipoResposta.Fila } => "Na fila da CBFV",
+        { Tipo: ChatTipoResposta.AoVivo } => "Dado de agora",
+        _ => null
+    };
+
+    // Texto seguro: *negrito* e _itálico_ como no WhatsApp, quebra de linha vira <br>.
+    private static MarkupString Formatar(string texto)
+    {
+        var t = WebUtility.HtmlEncode(texto);
+        t = Regex.Replace(t, @"\*(\S(?:[^*\n]*\S)?)\*", "<strong>$1</strong>");
+        t = Regex.Replace(t, @"(?<![\w/])_(\S(?:[^_\n]*\S)?)_(?!\w)", "<em>$1</em>");
+        t = t.Replace("\n", "<br>");
+        return (MarkupString)t;
+    }
+
+    private void OnLoginMudou()
+    {
+        _ = InvokeAsync(async () =>
+        {
+            _aberto = false;
+            _mensagens = [];
+            _tokenCarregado = AdminAuth.Token;
+            await ContarNovasAsync();
+            StateHasChanged();
+        });
+    }
+
+    // Uma resposta da fila saiu: acende o balão (ou recarrega a conversa aberta) de quem perguntou.
+    private void OnRespostasDaFila(IReadOnlyCollection<Guid> treinadores)
+    {
+        if (!AdminAuth.IsAuthenticated) return;
+        _ = InvokeAsync(async () =>
+        {
+            if (_aberto)
+            {
+                _mensagens = (await ChatSvc.HistoricoAsync(AdminAuth.Token, 20, CancellationToken.None)).ToList();
+                await ChatSvc.MarcarVistasAsync(AdminAuth.Token, CancellationToken.None);
+                _rolar = true;
+            }
+            else
+            {
+                await ContarNovasAsync();
+            }
+            StateHasChanged();
+        });
+    }
+
+    public void Dispose()
+    {
+        AdminAuth.AuthenticationChanged -= OnLoginMudou;
+        ChatDuvidasService.RespostasDaFila -= OnRespostasDaFila;
+    }
+}

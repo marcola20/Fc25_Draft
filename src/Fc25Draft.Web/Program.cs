@@ -312,6 +312,7 @@ api.MapDraftEndpoints()
    .MapPesEndpoints()
    .MapLigaEndpoints()
    .MapArtesEndpoints()
+   .MapChatEndpoints()
    .MapMeuTimeEndpoints();
 
 app.MapFotosEndpoints();
