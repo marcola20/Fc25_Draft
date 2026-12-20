@@ -250,7 +250,10 @@
     private static MarkupString Formatar(string texto)
     {
         var t = WebUtility.HtmlEncode(texto);
+        // **negrito** (markdown) e *negrito* (WhatsApp) viram negrito; asterisco solto some.
+        t = Regex.Replace(t, @"\*\*\**(\S(?:[^*\n]*\S)?)\**\*\*", "<strong>$1</strong>");
         t = Regex.Replace(t, @"\*(\S(?:[^*\n]*\S)?)\*", "<strong>$1</strong>");
+        t = Regex.Replace(t, @"(?<=\S)\*+|\*+(?=\S)", "");
         t = Regex.Replace(t, @"(?<![\w/])_(\S(?:[^_\n]*\S)?)_(?!\w)", "<em>$1</em>");
         t = t.Replace("\n", "<br>");
         return (MarkupString)t;
