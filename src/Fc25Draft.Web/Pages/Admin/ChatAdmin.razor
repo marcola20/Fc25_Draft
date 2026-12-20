@@ -49,9 +49,9 @@
                     }
                 </span>
                 <span><strong class="numero">@_estado.Trechos</strong> trechos@(_estado.TrechosSemSentido > 0 ? $" ({_estado.TrechosSemSentido} sem sentido ainda)" : "")</span>
-                <span><strong class="numero">@_estado.RespostasAtivas</strong> respostas guardadas</span>
+                <span><strong class="numero">@_estado.RespostasAtivas</strong> @(_estado.RespostasAtivas == 1 ? "resposta guardada" : "respostas guardadas")</span>
                 <span><strong class="numero">@_estado.NaFila</strong> na fila</span>
-                <span>Hoje: <strong class="numero">@_estado.PerguntasHoje</strong> perguntas, <strong class="numero">@_estado.ComIAHoje</strong> com IA</span>
+                <span>Hoje: <strong class="numero">@_estado.PerguntasHoje</strong> @(_estado.PerguntasHoje == 1 ? "pergunta" : "perguntas"), <strong class="numero">@_estado.ComIAHoje</strong> com IA</span>
                 @if (_estado.BaseAtualizadaEm is DateTime quando)
                 {
                     <span class="text-muted">base conferida @Quando(quando)</span>

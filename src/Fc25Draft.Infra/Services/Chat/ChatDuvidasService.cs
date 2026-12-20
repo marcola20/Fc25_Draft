@@ -222,7 +222,7 @@ public sealed partial class ChatDuvidasService : IChatDuvidasService
         {
             sb.Append("\n\nEnquanto isso, veja o que achei nos textos do site:");
             foreach (var t in mostrar)
-                sb.Append("\n\n*").Append(t.Titulo).Append("*\n").Append(Resumo(t.Texto, 320));
+                sb.Append("\n\n*").Append(SemSufixo(t.Titulo)).Append("*\n").Append(Resumo(t.Texto, 320));
         }
         var resposta = sb.ToString();
         var fontes = FontesDe(mostrar);
@@ -631,7 +631,12 @@ public sealed partial class ChatDuvidasService : IChatDuvidasService
 
     private static string Resumo(string texto, int max)
     {
-        var t = texto.Replace('\n', ' ').Trim();
+        // Sem as marcas do markdown dos anúncios ("## título", "> exemplo", "- item"): cada linha vira uma frase.
+        var linhas = texto.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(l => l.TrimStart('#', '>', '-', ' ').Trim())
+            .Where(l => l.Length > 0)
+            .Select(l => l.EndsWith('.') || l.EndsWith(':') || l.EndsWith('!') || l.EndsWith('?') ? l : l + ".");
+        var t = string.Join(' ', linhas);
         if (t.Length <= max) return t;
         var corte = t.LastIndexOf(' ', max);
         return t[..(corte > max / 2 ? corte : max)] + "…";
