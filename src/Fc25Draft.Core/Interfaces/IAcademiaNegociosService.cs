@@ -19,4 +19,7 @@ public interface IAcademiaNegociosService
     Task<string> FazerPropostaAsync(int playerId, string? token, decimal valor, CancellationToken ct);
     Task<string> CancelarPropostaAsync(Guid propostaId, string? token, bool admin, CancellationToken ct);
     Task<string> ResponderPropostaAsync(Guid propostaId, string? token, bool aceita, CancellationToken ct);
+
+    /// <summary>Propostas pendentes por academia sem dono (quem responde é a CBFV), para o aviso no admin.</summary>
+    Task<IReadOnlyDictionary<Guid, int>> PropostasParaACbfvAsync(CancellationToken ct);
 }

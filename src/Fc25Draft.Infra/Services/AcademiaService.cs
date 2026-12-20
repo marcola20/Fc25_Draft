@@ -434,7 +434,7 @@ public class AcademiaService : IAcademiaService
         {
             if (!porAcademia.TryGetValue(v.AcademiaId, out var a)) continue;
             porJogador[v.PlayerId] = new AcademiaVitrineAtletaDto(a.AcademiaId, a.Nome, v.Complemento,
-                !v.Complemento && a.TemDono && mercadoAberto);
+                !v.Complemento && mercadoAberto);
         }
         return new AcademiaVitrineDto(mercadoAberto,
             academias.ToDictionary(a => a.TimeBaseId, a => new AcademiaVitrineTimeDto(a.AcademiaId, a.Nome, a.TemDono)),

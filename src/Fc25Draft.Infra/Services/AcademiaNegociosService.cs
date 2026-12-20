@@ -367,11 +367,15 @@ public class AcademiaNegociosService : IAcademiaNegociosService
 
     // ── Compra por proposta ────────────────────────────────────────────────────────────────────
 
-    private static AcademiaPropostaDto ParaDto(AcademiaProposta p, string jogador, string comprador, AcademiaConcessao? conc, Guid? eu) =>
+    /// <param name="cbfvResponde">Academia sem dono vista pelo admin: a CBFV administra e responde às propostas.</param>
+    private static AcademiaPropostaDto ParaDto(AcademiaProposta p, string jogador, string comprador, AcademiaConcessao? conc, Guid? eu,
+        bool cbfvResponde = false) =>
         new(p.PropostaId, p.PlayerId, jogador, p.CompradorId, comprador, p.Valor, p.Status, p.CriadaEm,
             p.AceitaPeloAdministradorEm is not null, p.AceitaPeloParceiroEm is not null,
-            p.Status == StatusPropostaAcademia.Pendente && conc is not null && eu is Guid e
-            && ((conc.AdministradorId == e && p.AceitaPeloAdministradorEm is null) || (conc.ParceiroId == e && p.AceitaPeloParceiroEm is null)));
+            p.Status == StatusPropostaAcademia.Pendente
+            && ((conc is null && cbfvResponde)
+                || (conc is not null && eu is Guid e
+                    && ((conc.AdministradorId == e && p.AceitaPeloAdministradorEm is null) || (conc.ParceiroId == e && p.AceitaPeloParceiroEm is null)))));
 
     public async Task<AcademiaPropostaInfoDto?> InfoPropostaAsync(int playerId, string? token, CancellationToken ct)
     {
@@ -387,8 +391,7 @@ public class AcademiaNegociosService : IAcademiaNegociosService
 
         string? motivo = null;
         if (eu is null) motivo = "Entre com o token do seu clube para fazer proposta.";
-        else if (conc is null) motivo = "A academia está sem donos: não recebe proposta.";
-        else if (conc.AdministradorId == eu || conc.ParceiroId == eu) motivo = "Você é sócio: use a compra facilitada na Minha Academia.";
+        else if (conc is not null && (conc.AdministradorId == eu || conc.ParceiroId == eu)) motivo = "Você é sócio: use a compra facilitada na Minha Academia.";
         else if (!await MercadoAbertoAsync(ct)) motivo = "Mercado fechado: a proposta espera a janela abrir.";
         else if (valor <= 0) motivo = "O jogador não tem valor no site.";
 
@@ -409,8 +412,9 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             var eu = await _db.TimeIdPorTokenAsync(token, ct) ?? throw new UnauthorizedAccessException("Entre com o token do seu clube.");
             var vinculo = await _db.AcademiaVinculos.Where(v => v.PlayerId == playerId && v.SaidaEm == null && !v.Complemento)
                 .FirstOrDefaultAsync(ct) ?? throw new InvalidOperationException("O jogador não é atleta de academia.");
-            var conc = await ConcessaoAsync(vinculo.AcademiaId, ct) ?? throw new InvalidOperationException("A academia está sem donos.");
-            if (conc.AdministradorId == eu || conc.ParceiroId == eu)
+            // Academia sem dono: a CBFV administra e responde (o dinheiro todo vai para o caixa da academia).
+            var conc = await ConcessaoAsync(vinculo.AcademiaId, ct);
+            if (conc is not null && (conc.AdministradorId == eu || conc.ParceiroId == eu))
                 throw new InvalidOperationException("Sócio não faz proposta: use a compra facilitada na Minha Academia.");
             if (!await MercadoAbertoAsync(ct)) throw new InvalidOperationException("Mercado fechado: a proposta espera a janela abrir.");
             if (await _db.AcademiaPropostas.AnyAsync(p => p.PlayerId == playerId && p.CompradorId == eu && p.Status == StatusPropostaAcademia.Pendente, ct))
@@ -433,6 +437,8 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             });
             var academia = await _db.Academias.Where(a => a.AcademiaId == vinculo.AcademiaId).Select(a => a.Nome).FirstAsync(ct);
             var texto = $"O {time.TeamName} ofereceu {AcademiaReceitas.Mi(valor)} por {player.Name}, da academia {academia}: responda na Minha Academia.";
+            if (conc is null)
+                return $"Proposta de {AcademiaReceitas.Mi(valor)} enviada à CBFV, que administra a academia {academia}. O dinheiro só sai se ela aceitar.";
             Avisar(conc.AdministradorId, texto);
             Avisar(conc.ParceiroId, texto);
             return $"Proposta de {AcademiaReceitas.Mi(valor)} enviada aos sócios da academia {academia}. O dinheiro só sai quando eles aceitarem.";
@@ -457,7 +463,25 @@ public class AcademiaNegociosService : IAcademiaNegociosService
         {
             var p = await _db.AcademiaPropostas.FirstOrDefaultAsync(x => x.PropostaId == propostaId, ct)
                 ?? throw new KeyNotFoundException("Proposta não encontrada.");
-            var (academia, eu, conc) = await SocioAsync(p.AcademiaId, token, ct);
+            // Com dono, respondem os sócios; sem dono, a CBFV (qualquer admin) administra a academia e responde.
+            Academia academia;
+            Guid? eu;
+            AcademiaConcessao? conc;
+            if (await ConcessaoAsync(p.AcademiaId, ct) is null)
+            {
+                if (await _db.AdminPorTokenAsync(token, ct) is null)
+                    throw new UnauthorizedAccessException("A academia está sem donos: quem responde é a CBFV.");
+                academia = await _db.Academias.FirstAsync(a => a.AcademiaId == p.AcademiaId, ct);
+                eu = null;
+                conc = null;
+            }
+            else
+            {
+                var (ac, socio, c) = await SocioAsync(p.AcademiaId, token, ct);
+                academia = ac;
+                eu = socio;
+                conc = c;
+            }
             if (p.Status != StatusPropostaAcademia.Pendente) throw new InvalidOperationException("Essa proposta já foi fechada.");
             var player = await _db.Players.FirstAsync(x => x.PlayerId == p.PlayerId, ct);
             var agora = AgoraUtc;
@@ -467,17 +491,21 @@ public class AcademiaNegociosService : IAcademiaNegociosService
                 p.FechadaEm = agora;
                 p.FechadaPorId = eu;
                 Avisar(p.CompradorId, $"A academia {academia.Nome} recusou sua proposta de {AcademiaReceitas.Mi(p.Valor)} por {player.Name}.", "/mercado");
-                Avisar(OutroSocio(conc, eu), $"Seu sócio recusou a proposta de {AcademiaReceitas.Mi(p.Valor)} por {player.Name}.");
+                if (conc is not null && eu is Guid quemRecusou)
+                    Avisar(OutroSocio(conc, quemRecusou), $"Seu sócio recusou a proposta de {AcademiaReceitas.Mi(p.Valor)} por {player.Name}.");
                 return "Proposta recusada.";
             }
 
-            if (conc.AdministradorId == eu) p.AceitaPeloAdministradorEm ??= agora;
-            if (conc.ParceiroId == eu) p.AceitaPeloParceiroEm ??= agora;
-            var faltaOutro = conc.ParceiroId is not null && (p.AceitaPeloAdministradorEm is null || p.AceitaPeloParceiroEm is null);
-            if (faltaOutro)
+            if (conc is not null && eu is Guid quemAceitou)
             {
-                Avisar(OutroSocio(conc, eu), $"Seu sócio aceitou a proposta de {AcademiaReceitas.Mi(p.Valor)} por {player.Name}: falta você.");
-                return "Aceite registrado: a venda sai quando o seu sócio aceitar também.";
+                if (conc.AdministradorId == quemAceitou) p.AceitaPeloAdministradorEm ??= agora;
+                if (conc.ParceiroId == quemAceitou) p.AceitaPeloParceiroEm ??= agora;
+                var faltaOutro = conc.ParceiroId is not null && (p.AceitaPeloAdministradorEm is null || p.AceitaPeloParceiroEm is null);
+                if (faltaOutro)
+                {
+                    Avisar(OutroSocio(conc, quemAceitou), $"Seu sócio aceitou a proposta de {AcademiaReceitas.Mi(p.Valor)} por {player.Name}: falta você.");
+                    return "Aceite registrado: a venda sai quando o seu sócio aceitar também.";
+                }
             }
             if (!await MercadoAbertoAsync(ct)) throw new InvalidOperationException("Mercado fechado: a venda espera a janela abrir.");
             if (!await AtletasDaAcademia(p.AcademiaId).AnyAsync(v => v.PlayerId == p.PlayerId, ct))
@@ -494,11 +522,17 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             ExtratoCaixa.Lancar(_db, comprador.TeamId, -p.Valor, ExtratoCaixa.AcademiaCompra,
                 $"Compra de {player.Name} da academia {academia.Nome} por proposta", agora);
 
-            var (paraAcademia, paraAdmin, paraParceiro) = AcademiasRegras.DividirProposta(p.Valor, conc.ParceiroId is not null);
+            // Sem dono não há sócios para dividir: o valor todo fica no caixa da academia.
+            var (paraAcademia, paraAdmin, paraParceiro) = conc is null
+                ? (p.Valor, 0m, 0m)
+                : AcademiasRegras.DividirProposta(p.Valor, conc.ParceiroId is not null);
             AcademiaReceitas.Movimentar(_db, academia, paraAcademia, AcademiaReceitas.OrigemProposta,
-                $"Venda de {player.Name} ao {comprador.TeamName} por {AcademiaReceitas.Mi(p.Valor)} (50% para a academia)",
+                $"Venda de {player.Name} ao {comprador.TeamName} por {AcademiaReceitas.Mi(p.Valor)} "
+                + (conc is null ? "(academia administrada pela CBFV: 100% para a academia)" : "(50% para a academia)"),
                 agora, temporada, player.PlayerId, comprador.TeamId);
-            foreach (var (socio, parte) in new[] { (conc.AdministradorId, paraAdmin), (conc.ParceiroId ?? Guid.Empty, paraParceiro) })
+            foreach (var (socio, parte) in conc is null
+                         ? Array.Empty<(Guid, decimal)>()
+                         : new[] { (conc.AdministradorId, paraAdmin), (conc.ParceiroId ?? Guid.Empty, paraParceiro) })
             {
                 if (socio == Guid.Empty || parte <= 0) continue;
                 var time = await _db.Teams.FirstAsync(t => t.TeamId == socio, ct);
@@ -519,6 +553,14 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             Avisar(comprador.TeamId, $"A academia {academia.Nome} aceitou: {player.Name} é do seu clube por {AcademiaReceitas.Mi(p.Valor)}.", "/mercado");
             return $"Venda feita: {player.Name} foi para o {comprador.TeamName}.";
         }, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, int>> PropostasParaACbfvAsync(CancellationToken ct) =>
+        await _db.AcademiaPropostas.AsNoTracking()
+            .Where(p => p.Status == StatusPropostaAcademia.Pendente
+                        && !_db.AcademiaConcessoes.Any(c => c.AcademiaId == p.AcademiaId && c.EncerradaEm == null))
+            .GroupBy(p => p.AcademiaId)
+            .Select(g => new { g.Key, N = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.N, ct);
 
     // ── Painel ─────────────────────────────────────────────────────────────────────────────────
 
@@ -595,7 +637,7 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             .Take(30).ToListAsync(ct);
 
         return new AcademiaNegociosDto(souDono, protecao, motivo is null, motivo, livres, opcoes, comprasDto,
-            propostas.Select(x => ParaDto(x.Proposta, x.Jogador, x.Comprador, conc, souDono ? eu : null)).ToList(), mercado);
+            propostas.Select(x => ParaDto(x.Proposta, x.Jogador, x.Comprador, conc, souDono ? eu : null, cbfvResponde: admin && conc is null)).ToList(), mercado);
     }
 }
 

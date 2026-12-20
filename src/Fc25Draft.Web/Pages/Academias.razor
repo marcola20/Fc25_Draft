@@ -275,7 +275,7 @@
                                     <span>@c.Administrador@(c.Parceiro is null ? "" : $" + {c.Parceiro}")</span>
                                     <span class="text-muted">(@AcademiasRegras.Periodo(c.TemporadaInicio, c.TemporadaFim))</span>
                                 }
-                                else { <span class="text-muted">sem dono</span> }
+                                else { <span class="text-muted">sem dono — administrada pela CBFV</span> }
                             </div>
                             <div><span class="text-muted">Atletas:</span> @a.Atletas de @a.Vagas vagas @(a.Complementos > 0 ? $"+ {a.Complementos} complemento(s)" : "")</div>
                             @if (a.LeilaoAberto is not null) { <div><span class="badge bg-warning text-dark">leilão da concessão aberto</span></div> }
@@ -286,7 +286,7 @@
                             @if (_ligaBase is { } lb && lb.Times.Any(t => t.TimeId == a.TimeBaseId))
                             {
                                 <a class="btn btn-sm btn-outline-primary mt-2 me-1" href="@($"/liga?liga={lb.LigaId}&aba=elencos&time={a.TimeBaseId}")">
-                                    @(a.Concessao is null ? "Ver atletas" : "Ver atletas e fazer proposta")
+                                    Ver atletas e fazer proposta
                                 </a>
                             }
                             @if (a.SouDono)

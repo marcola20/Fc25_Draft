@@ -5,6 +5,7 @@
 @inject IAcademiaService AcademiaSvc
 @inject IAcademiaDesenvolvimentoService DevSvc
 @inject IAcademiaGestaoService GestaoSvc
+@inject IAcademiaNegociosService NegSvc
 @inject AdminAuthService AdminAuth
 @inject IJSRuntime JSRuntime
 @inject LayoutState LayoutState
@@ -71,7 +72,15 @@
                                         <span>@c.Administrador@(c.Parceiro is null ? "" : $" ({c.PercentualAdministrador}%) + {c.Parceiro} ({100 - c.PercentualAdministrador}%)")</span>
                                         <span class="text-muted"> · @AcademiasRegras.Periodo(c.TemporadaInicio, c.TemporadaFim)</span>
                                     }
-                                    else { <span class="text-muted">sem dono</span> }
+                                    else
+                                    {
+                                        <span class="text-muted">sem dono — a CBFV administra</span>
+                                        <a class="ms-1" href="/minha-academia/@a.AcademiaId">gerir</a>
+                                        @if (_propostasCbfv.GetValueOrDefault(a.AcademiaId) is int n && n > 0)
+                                        {
+                                            <a class="badge bg-warning text-dark ms-1 text-decoration-none" href="/minha-academia/@a.AcademiaId">@n proposta(s) esperando</a>
+                                        }
+                                    }
                                     @if (a.TreinadorBase is not null)
                                     {
                                         <div class="text-muted">Treinador da base: @a.TreinadorBase</div>
@@ -665,6 +674,7 @@
     private List<(Guid TeamId, string Nome)> _clubes = [];
     private List<(Guid TreinadorId, string Nome, string? Clube)> _treinadores = [];
     private string _treinadorBase = "";
+    private IReadOnlyDictionary<Guid, int> _propostasCbfv = new Dictionary<Guid, int>();
     private string? _revAdmin, _revParceiro;
     private int _revPercentual = 50;
     private decimal _revPrecoMi;
@@ -686,6 +696,7 @@
     {
         _temporada = await AcademiaSvc.TemporadaAtualAsync(CancellationToken.None);
         _academias = await AcademiaSvc.ListarAsync(AdminAuth.Token, AdminAuth.IsPrincipal, CancellationToken.None);
+        _propostasCbfv = await NegSvc.PropostasParaACbfvAsync(CancellationToken.None);
         _influencias = _temporada is int t ? await AcademiaSvc.InfluenciasAsync(t, AdminAuth.IsPrincipal, CancellationToken.None) : [];
         _prTemporada ??= _temporada;
         await CarregarReputacaoAsync();

@@ -48,7 +48,7 @@ else
                             {
                                 <span class="d-block small text-muted">
                                     @(string.Equals(ac.Academia, t.Time, StringComparison.OrdinalIgnoreCase) ? "Academia da CBFV" : $"Academia {ac.Academia}")
-                                    @if (!ac.TemDono) { <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">sem dono: não recebe proposta</span> }
+                                    @if (!ac.TemDono) { <span class="badge bg-secondary-subtle text-secondary-emphasis ms-1">administrada pela CBFV</span> }
                                 </span>
                             }
                         </span>

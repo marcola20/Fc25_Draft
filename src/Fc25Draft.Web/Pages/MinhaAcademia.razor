@@ -75,6 +75,14 @@
     else
     {
         var ac = _m.Detalhe.Resumo;
+        @if (CbfvAdministra)
+        {
+            <div class="alert alert-info small">
+                <strong>Academia sem dono: a CBFV administra.</strong> Os departamentos são comprados só com o caixa da academia,
+                os PD são escolhidos pela CBFV e as propostas por atletas são respondidas na aba Negócios — numa venda, o valor
+                todo fica no caixa da academia.
+            </div>
+        }
         <div class="card mb-3">
             <div class="card-body d-flex flex-wrap align-items-center gap-3">
                 <div>
@@ -555,11 +563,22 @@
                     <div class="card mb-3">
                         <div class="card-header fw-semibold">Propostas de outros clubes</div>
                         <div class="card-body small">
-                            <p class="mb-2">
-                                Clube que não é sócio pode fazer proposta por um atleta (na página do jogador), com o mercado aberto e no mínimo
-                                <strong>80% do valor no site</strong>. @(pr.TemParceiro ? "A venda sai quando os dois sócios aceitarem." : "A venda sai quando você aceitar.")
-                                Do valor, <strong>50% vai ao caixa da academia</strong> e <strong>50% aos sócios</strong>@(pr.TemParceiro ? " (metade para cada)" : "").
-                            </p>
+                            @if (CbfvAdministra)
+                            {
+                                <p class="mb-2">
+                                    Qualquer clube pode fazer proposta por um atleta (na página do jogador), com o mercado aberto e no mínimo
+                                    <strong>80% do valor no site</strong>. Sem dono, quem aceita ou recusa é a CBFV, e o
+                                    <strong>valor todo vai para o caixa da academia</strong>.
+                                </p>
+                            }
+                            else
+                            {
+                                <p class="mb-2">
+                                    Clube que não é sócio pode fazer proposta por um atleta (na página do jogador), com o mercado aberto e no mínimo
+                                    <strong>80% do valor no site</strong>. @(pr.TemParceiro ? "A venda sai quando os dois sócios aceitarem." : "A venda sai quando você aceitar.")
+                                    Do valor, <strong>50% vai ao caixa da academia</strong> e <strong>50% aos sócios</strong>@(pr.TemParceiro ? " (metade para cada)" : "").
+                                </p>
+                            }
                             @if (_neg.Propostas.Count == 0)
                             {
                                 <p class="text-muted mb-0">Nenhuma proposta.</p>
@@ -966,7 +985,7 @@
             _todas = admin ? await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None) : null;
             _pd = _m is null ? null : await DevSvc.PdDosDonosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin, CancellationToken.None);
             _deps = _m is null ? null
-                : await DevSvc.DepartamentosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None);
+                : await DevSvc.DepartamentosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin: CbfvAdministra, AdminAuth.IsPrincipal, CancellationToken.None);
             _gestao = _m?.Detalhe.Resumo.SouDono == true ? await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None) : null;
             _novaDivisao = _m?.Detalhe.Resumo.Concessao?.PercentualAdministrador ?? 50;
             _sd = _m is null ? null : await GestaoSvc.SobeDesceAsync(_m.Detalhe.Resumo.AcademiaId, token, CancellationToken.None);
@@ -982,13 +1001,16 @@
 
     private static string Pct(decimal v) => $"{v:P0}".Replace(" %", "%");
 
+    /// <summary>Academia sem dono aberta pelo admin: a CBFV administra (compra departamentos com o caixa dela e responde às propostas).</summary>
+    private bool CbfvAdministra => AdminAuth.IsAdmin && _m is not null && _m.Detalhe.Resumo.Concessao is null;
+
     private async Task ComprarDepartamentoAsync(AcademiaResumoDto a, AcademiaDepartamentoDto dep)
     {
         var nivel = dep.Nivel < 2 ? 2 : 3;
         if (!await JSRuntime.InvokeAsync<bool>("confirm",
                 $"{dep.Nome} Nível {(nivel == 3 ? "III" : "II")} na academia {a.Nome} por {Dinheiro.Curto(dep.ProximoCusto ?? 0)}? Sai do caixa da academia; o que faltar sai do caixa dos donos.")) return;
         await Rodar(async () =>
-            _ok = await DevSvc.ComprarDepartamentoAsync(a.AcademiaId, dep.Tipo, nivel, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None));
+            _ok = await DevSvc.ComprarDepartamentoAsync(a.AcademiaId, dep.Tipo, nivel, await AdminAuth.GetTokenAsync(), admin: CbfvAdministra, CancellationToken.None));
     }
 
     private static string CorIndicacao(string status) => Academias.CorIndicacao(status);

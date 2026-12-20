@@ -13,7 +13,7 @@ public sealed record AcademiaVitrineDto(
 public sealed record AcademiaVitrineTimeDto(Guid AcademiaId, string Academia, bool TemDono);
 
 /// <summary>
-/// <paramref name="AceitaProposta"/>: atleta (não complemento) de academia com dono e mercado aberto — o cartão de
-/// proposta da página do jogador vai abrir. Sócio da academia vê o selo, mas lá usa a compra facilitada.
+/// <paramref name="AceitaProposta"/>: atleta (não complemento) com o mercado aberto — o cartão de proposta da página do
+/// jogador vai abrir. Na academia sem dono quem responde é a CBFV. Sócio da academia vê o selo, mas lá usa a compra facilitada.
 /// </summary>
 public sealed record AcademiaVitrineAtletaDto(Guid AcademiaId, string Academia, bool Complemento, bool AceitaProposta);
