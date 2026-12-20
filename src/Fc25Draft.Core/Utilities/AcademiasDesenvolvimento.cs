@@ -261,7 +261,7 @@ public static class AcademiasDesenvolvimento
     public const string ReputacaoAjuste = "AJUSTE";
 
     /// <summary>Negociado por valor superior a este dá PR.</summary>
-    public const decimal ValorNegociacaoReputacao = 8_000_000m;
+    public const decimal ValorNegociacaoReputacao = 30_000_000m; // era 8 mi; 30 mi a pedido do Marcola em 20/12/2026
 
     public sealed record ReputacaoRegra(string Tipo, string Nome, int Pontos, bool PorAtleta);
 
@@ -272,7 +272,7 @@ public static class AcademiasDesenvolvimento
         new(ReputacaoSelecao, "Atleta na seleção da temporada da Liga de Base", 5, true),
         new(ReputacaoOverall80, "Atleta atinge overall 80 pela 1ª vez", 5, true),
         new(ReputacaoOverall85, "Atleta atinge overall 85 pela 1ª vez", 10, true),
-        new(ReputacaoNegociado, "Atleta negociado por mais de 8 mi", 5, true),
+        new(ReputacaoNegociado, "Atleta negociado por mais de 30 mi", 5, true),
         new(ReputacaoCampea, "Academia campeã da Liga de Base", 10, false),
         new(ReputacaoVice, "Academia vice-campeã da Liga de Base", 5, false),
         new(ReputacaoAjuste, "Ajuste da CBFV", 0, false),

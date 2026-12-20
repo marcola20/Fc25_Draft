@@ -230,7 +230,7 @@ public static class AcademiaReceitas
             ? dinheiro / movimentos.Count
             : dinheiro * valoresNoSite[m.Jogador.PlayerId] / somaNoSite;
 
-        // PR: atleta formado em academia negociado por mais de 8 mi (qualquer venda, uma vez por atleta).
+        // PR: atleta formado em academia negociado por mais de 30 mi (qualquer venda, uma vez por atleta).
         if (venda)
             foreach (var e in formados)
             {

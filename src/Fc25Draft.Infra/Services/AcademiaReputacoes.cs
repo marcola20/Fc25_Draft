@@ -62,7 +62,7 @@ public static class AcademiaReputacoes
             .Select(lt => (Divisao?)lt.Liga.Divisao)
             .FirstOrDefaultAsync(ct);
 
-    /// <summary>Saída da academia para um clube (draft ou leilão): Série A +10, Série B +6; e "negociado por mais de 8 mi".</summary>
+    /// <summary>Saída da academia para um clube (draft ou leilão): Série A +10, Série B +6; e "negociado por mais de 30 mi".</summary>
     internal static async Task SaidaAsync(DraftDbContext db, Player player, Guid academiaId, Guid clubeId, string clubeNome,
         decimal? valorNegociado, int? temporada, DateTime agoraUtc, CancellationToken ct)
     {
@@ -80,7 +80,7 @@ public static class AcademiaReputacoes
                 $"{player.Name} negociado por {AcademiaReceitas.Mi(v)} com o {clubeNome}", agoraUtc, ct);
     }
 
-    /// <summary>Negociação entre clubes de quem passou por academia, por mais de 8 mi.</summary>
+    /// <summary>Negociação entre clubes de quem passou por academia, por mais de 30 mi.</summary>
     internal static async Task NegociacaoAsync(DraftDbContext db, Player player, string clubeNome, decimal valor, int? temporada,
         DateTime agoraUtc, CancellationToken ct)
     {
