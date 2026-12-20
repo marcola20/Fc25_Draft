@@ -12,12 +12,14 @@ public record AcademiaProtecaoAtletaDto(int PlayerId, string Nome, string? Posic
 public record AcademiaProtecaoDto(int Limite, bool Travada, string? MotivoTrava, IReadOnlyList<AcademiaProtecaoAtletaDto> Atletas,
     string? PropostaPor, bool PossoConfirmar, bool TemParceiro);
 
+/// <param name="Metas">As metas do atleta (pelo potencial e pela posição), em texto; nulo depois de conferidas.</param>
 public record AcademiaCompraFacilitadaDto(Guid CompraId, int PlayerId, string Jogador, Guid CompradorId, string Comprador,
-    StatusCompraFacilitada Status, decimal ValorReferencia, decimal ValorPago, decimal? Multa, int TemporadaMetas, bool PodeTreinar,
+    StatusCompraFacilitada Status, decimal ValorReferencia, decimal ValorPago, decimal? Multa, int TemporadaMetas, string? Metas,
     string? Resultado, DateTime PedidaEm, bool PossoResponder, bool PossoCancelar, string? Andamento);
 
-/// <summary>Atleta que o sócio pode levar na compra facilitada: valor no site e quanto paga agora (50%).</summary>
-public record AcademiaCompraOpcaoDto(int PlayerId, string Nome, string? Posicao, int? Idade, int Overall, decimal Valor, decimal Pagar);
+/// <summary>Atleta que o sócio pode levar na compra facilitada: valor no site, quanto paga agora (50%) e as metas que terá.</summary>
+public record AcademiaCompraOpcaoDto(int PlayerId, string Nome, string? Posicao, int? Idade, int Overall, decimal Valor, decimal Pagar,
+    string Metas);
 
 public record AcademiaPropostaDto(Guid PropostaId, int PlayerId, string Jogador, Guid CompradorId, string Comprador, decimal Valor,
     StatusPropostaAcademia Status, DateTime CriadaEm, bool AceitaPeloAdministrador, bool AceitaPeloParceiro, bool PossoResponder);

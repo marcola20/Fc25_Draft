@@ -231,17 +231,21 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             if (await _db.AcademiaComprasFacilitadas.AnyAsync(c => c.PlayerId == playerId && c.Status == StatusCompraFacilitada.Pendente, ct))
                 throw new InvalidOperationException("Já há um pedido de compra para esse atleta.");
 
+            var jogador = await _db.Players.FirstAsync(p => p.PlayerId == playerId, ct);
+            var faixa = await AcademiaNegocios.FaixaAsync(_db, jogador, true, AgoraUtc, ct);
             var compra = new AcademiaCompraFacilitada
             {
                 CompraId = Guid.NewGuid(), AcademiaId = academiaId, PlayerId = playerId, CompradorId = eu,
-                OutroSocioId = OutroSocio(conc, eu), Status = StatusCompraFacilitada.Pendente, PedidaEm = AgoraUtc, TemporadaMetas = t
+                OutroSocioId = OutroSocio(conc, eu), Status = StatusCompraFacilitada.Pendente, PedidaEm = AgoraUtc, TemporadaMetas = t,
+                Faixa = faixa, PosicaoId = jogador.PositionId
             };
             _db.AcademiaComprasFacilitadas.Add(compra);
-            var nome = await _db.Players.Where(p => p.PlayerId == playerId).Select(p => p.Name).FirstAsync(ct);
+            var nome = jogador.Name;
+            var metasTexto = MetasCompraFacilitada.DescreverAsDuas(faixa, jogador.PositionId);
             if (compra.OutroSocioId is null)
             {
                 await ExecutarCompraAsync(compra, academia, ct);
-                return $"{nome} é do seu clube: pagou {AcademiaReceitas.Mi(compra.ValorPago)} (50%). As metas valem a temporada {t}.";
+                return $"{nome} é do seu clube: pagou {AcademiaReceitas.Mi(compra.ValorPago)} (50%). Metas na temporada {t} — {metasTexto}.";
             }
             Avisar(compra.OutroSocioId, $"Seu sócio quer levar {nome}, da academia {academia.Nome}, na compra facilitada: aceite ou recuse na Minha Academia.");
             return $"Pedido enviado: a compra de {nome} sai quando o seu sócio aceitar.";
@@ -324,7 +328,8 @@ public class AcademiaNegociosService : IAcademiaNegociosService
         compra.ExecutadaEm = agora;
         compra.ValorReferencia = valor;
         compra.ValorPago = pagar;
-        compra.PodeTreinar = player.Age is int idade && idade <= TreinoCriterios.IdadeMaxima && player.Overall <= TreinoCriterios.OverallMaximo;
+        compra.Faixa ??= await AcademiaNegocios.FaixaAsync(_db, player, true, agora, ct);
+        compra.PosicaoId ??= player.PositionId;
     }
 
     /// <summary>O que é pago na compra facilitada (os 50% ou a multa): metade ao caixa da academia, metade ao outro sócio.</summary>
@@ -543,12 +548,17 @@ public class AcademiaNegociosService : IAcademiaNegociosService
                 var pendentes = await _db.AcademiaComprasFacilitadas.Where(c => c.Status == StatusCompraFacilitada.Pendente).Select(c => c.PlayerId).ToListAsync(ct);
                 var atletas = await AtletasDaAcademia(academiaId).Where(v => !pendentes.Contains(v.PlayerId)).Select(v => v.Jogador)
                     .Include(p => p.Position).AsNoTracking().ToListAsync(ct);
+                var ids = atletas.Select(p => p.PlayerId).ToList();
+                var potenciais = await _db.AcademiaPotenciais.AsNoTracking().Where(x => ids.Contains(x.PlayerId))
+                    .ToDictionaryAsync(x => x.PlayerId, x => x.Potencial, ct);
                 foreach (var p in atletas.OrderByDescending(p => p.Overall).ThenBy(p => p.Name))
                 {
                     var valor = AcademiaReceitas.ValorNoSite(_db, p);
                     if (valor <= 0) continue;
+                    var faixa = MetasCompraFacilitada.Faixa(potenciais.TryGetValue(p.PlayerId, out var pot) ? pot : AcademiaNegocios.PotencialSugerido(p));
                     opcoes.Add(new AcademiaCompraOpcaoDto(p.PlayerId, p.Name, p.Position?.Name, p.Age, p.Overall, valor,
-                        decimal.Round(valor * AcademiasRegras.PercentualCompraFacilitada, 2, MidpointRounding.AwayFromZero)));
+                        decimal.Round(valor * AcademiasRegras.PercentualCompraFacilitada, 2, MidpointRounding.AwayFromZero),
+                        MetasCompraFacilitada.DescreverAsDuas(faixa, p.PositionId)));
                 }
             }
         }
@@ -565,9 +575,15 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             var c = x.Compra;
             string? andamento = null;
             if (c.Status == StatusCompraFacilitada.Ativa && temporadaAtual == c.TemporadaMetas)
-                andamento = "Até agora: " + (await AcademiaNegocios.AvaliarAsync(_db, c, HorarioDeBrasilia.Agora(_time), ct)).Texto;
+                andamento = "Até agora: " + (await AcademiaNegocios.AvaliarAsync(_db, c, ct)).Texto;
+            string? metasTexto = null;
+            if (c.Status is StatusCompraFacilitada.Pendente or StatusCompraFacilitada.Ativa)
+            {
+                var (faixa, posicao) = await AcademiaNegocios.FaixaEPosicaoAsync(_db, c, ct);
+                metasTexto = MetasCompraFacilitada.DescreverAsDuas(faixa, posicao);
+            }
             comprasDto.Add(new AcademiaCompraFacilitadaDto(c.CompraId, c.PlayerId, x.Jogador, c.CompradorId, x.Comprador, c.Status,
-                c.ValorReferencia, c.ValorPago, c.Multa, c.TemporadaMetas, c.PodeTreinar, c.Resultado, c.PedidaEm,
+                c.ValorReferencia, c.ValorPago, c.Multa, c.TemporadaMetas, metasTexto, c.Resultado, c.PedidaEm,
                 c.Status == StatusCompraFacilitada.Pendente && eu is not null && c.OutroSocioId == eu,
                 c.Status == StatusCompraFacilitada.Pendente && (admin || (eu is not null && c.CompradorId == eu)), andamento));
         }
@@ -623,38 +639,67 @@ public static class AcademiaNegocios
         }
     }
 
-    /// <summary>Confere as metas de uma compra facilitada com os jogos da temporada das metas até <paramref name="agoraBrasilia"/>.</summary>
-    internal static async Task<MetasCompraFacilitada.Resultado> AvaliarAsync(DraftDbContext db, AcademiaCompraFacilitada c, DateTime agoraBrasilia,
-        CancellationToken ct)
+    /// <summary>Potencial sugerido para quem ainda não tem: a conta da entrada na academia (idade e overall).</summary>
+    public static int PotencialSugerido(Player p) => AcademiasDesenvolvimento.PotencialInicial(p.Overall, p.Age ?? AcademiasRegras.IdadeMaxima);
+
+    /// <summary>Faixa do potencial do jogador. Sem potencial cadastrado: calcula pela idade e pelo overall (e grava, se <paramref name="gravar"/>).</summary>
+    internal static async Task<FaixaPotencial> FaixaAsync(DraftDbContext db, Player p, bool gravar, DateTime agoraUtc, CancellationToken ct)
+    {
+        var pot = await db.AcademiaPotenciais.Where(x => x.PlayerId == p.PlayerId).Select(x => (int?)x.Potencial).FirstOrDefaultAsync(ct);
+        if (pot is null && gravar && db.AcademiaPotenciais.Local.All(x => x.PlayerId != p.PlayerId))
+            db.AcademiaPotenciais.Add(AcademiaDesenvolvimentoService.NovoPotencial(p.PlayerId, p.Overall, p.Age ?? AcademiasRegras.IdadeMaxima, agoraUtc));
+        return MetasCompraFacilitada.Faixa(pot ?? PotencialSugerido(p));
+    }
+
+    /// <summary>Faixa e posição das metas: as gravadas na compra; nas compras de antes das metas novas, o potencial e a posição de agora.</summary>
+    internal static async Task<(FaixaPotencial Faixa, int? PosicaoId)> FaixaEPosicaoAsync(DraftDbContext db, AcademiaCompraFacilitada c, CancellationToken ct)
+    {
+        if (c.Faixa is FaixaPotencial f && c.PosicaoId is not null) return (f, c.PosicaoId);
+        var p = await db.Players.AsNoTracking().FirstAsync(x => x.PlayerId == c.PlayerId, ct);
+        return (c.Faixa ?? await FaixaAsync(db, p, false, DateTime.UtcNow, ct), c.PosicaoId ?? p.PositionId);
+    }
+
+    /// <summary>Divisão do clube na temporada das metas (sem liga dessa temporada ainda: a mais recente).</summary>
+    private static async Task<Divisao?> DivisaoNaTemporadaAsync(DraftDbContext db, Guid teamId, int temporada, CancellationToken ct) =>
+        await db.LigaTimes.AsNoTracking()
+            .Where(lt => lt.TimeId == teamId && lt.Liga.Temporada == temporada && lt.Liga.Tipo == TipoCompetition.Liga
+                         && (lt.Liga.Divisao == Divisao.SerieA || lt.Liga.Divisao == Divisao.SerieB))
+            .Select(lt => (Divisao?)lt.Liga.Divisao).FirstOrDefaultAsync(ct)
+        ?? await AcademiaReputacoes.DivisaoDoClubeAsync(db, teamId, ct);
+
+    /// <summary>
+    /// Confere as metas de uma compra facilitada com os jogos encerrados da temporada das metas (Série A/B, Copa e Supercopa;
+    /// Liga de Base fora). Jogo = titular ou entrou pelo clube comprador.
+    /// </summary>
+    internal static async Task<MetasCompraFacilitada.Resultado> AvaliarAsync(DraftDbContext db, AcademiaCompraFacilitada c, CancellationToken ct)
     {
         var t = c.TemporadaMetas;
+        var (faixa, posicao) = await FaixaEPosicaoAsync(db, c, ct);
+        var serieB = await DivisaoNaTemporadaAsync(db, c.CompradorId, t, ct) == Divisao.SerieB;
+        var metas = MetasCompraFacilitada.Para(faixa, posicao, serieB);
+
         var partidas = await db.LigaPartidas.AsNoTracking().SemBase()
             .Where(p => p.Status == PartidaStatus.Encerrada && p.Rodada.Liga.Temporada == t
                         && (p.TimeCasaId == c.CompradorId || p.TimeForaId == c.CompradorId))
-            .Select(p => p.PartidaId).ToListAsync(ct);
+            .Select(p => new { p.PartidaId, Sofridos = p.TimeCasaId == c.CompradorId ? p.GolsFora : p.GolsCasa })
+            .ToListAsync(ct);
+        var ids = partidas.Select(p => p.PartidaId).ToList();
         var titular = await db.LigaEscalacoes.AsNoTracking()
-            .CountAsync(e => e.Titular && e.TimeId == c.CompradorId && e.JogadorId == c.PlayerId && partidas.Contains(e.PartidaId), ct);
+            .Where(e => e.Titular && e.TimeId == c.CompradorId && e.JogadorId == c.PlayerId && ids.Contains(e.PartidaId))
+            .Select(e => e.PartidaId).ToListAsync(ct);
+        var eventos = await db.LigaEventos.AsNoTracking()
+            .Where(e => e.TimeId == c.CompradorId && ids.Contains(e.PartidaId)
+                        && ((e.Tipo == TipoEvento.Substituicao && e.JogadorId == c.PlayerId)
+                            || (e.Tipo == TipoEvento.Gol && (e.JogadorId == c.PlayerId || e.AssistenteId == c.PlayerId))))
+            .Select(e => new { e.PartidaId, e.Tipo }).ToListAsync(ct);
+        var jogou = titular.Concat(eventos.Where(e => e.Tipo == TipoEvento.Substituicao).Select(e => e.PartidaId)).ToHashSet();
+        var golsEAssistencias = eventos.Count(e => e.Tipo == TipoEvento.Gol);
+        var semSofrer = partidas.Count(p => jogou.Contains(p.PartidaId) && p.Sofridos == 0);
         var notas = await db.LigaNotasJogadores.AsNoTracking()
-            .Where(n => n.JogadorId == c.PlayerId && n.TimeId == c.CompradorId && partidas.Contains(n.PartidaId))
+            .Where(n => n.JogadorId == c.PlayerId && n.TimeId == c.CompradorId && ids.Contains(n.PartidaId))
             .Select(n => n.Nota).ToListAsync(ct);
 
-        var semanasTreinadas = 0;
-        var semanas = 0;
-        if (c.PodeTreinar)
-        {
-            var inicio = await db.Ligas.AsNoTracking().SemBase()
-                .Where(l => l.Temporada == t && l.Tipo == TipoCompetition.Liga && l.Divisao != null)
-                .MinAsync(l => (DateTime?)l.DataInicio, ct);
-            if (inicio is DateTime i && i <= agoraBrasilia)
-            {
-                var de = TreinoDaSemana.Semana(i);
-                var ate = TreinoDaSemana.Semana(agoraBrasilia);
-                semanas = (int)((ate - de).TotalDays / 7) + 1;
-                semanasTreinadas = await db.TreinosSemanais.AsNoTracking()
-                    .CountAsync(x => x.PlayerId == c.PlayerId && x.TeamId == c.CompradorId && x.Semana >= de && x.Semana <= ate, ct);
-            }
-        }
-        return MetasCompraFacilitada.Avaliar(partidas.Count, titular, notas, c.PodeTreinar, semanasTreinadas, semanas);
+        return MetasCompraFacilitada.Avaliar(metas, new MetasCompraFacilitada.Feito(jogou.Count, notas, golsEAssistencias, semSofrer));
     }
 
     /// <summary>Cobra a multa (os outros 50%) e reparte como a compra. Pode deixar o caixa do comprador negativo.</summary>
@@ -697,7 +742,9 @@ public static class AcademiaNegocios
             .ToListAsync(ct);
         foreach (var c in compras)
         {
-            var r = await AvaliarAsync(db, c, agoraBrasilia, ct);
+            var r = await AvaliarAsync(db, c, ct);
+            if (c.Faixa is null || c.PosicaoId is null)
+                (c.Faixa, c.PosicaoId) = await FaixaEPosicaoAsync(db, c, ct);
             if (r.Cumpriu)
             {
                 c.Status = StatusCompraFacilitada.Cumprida;

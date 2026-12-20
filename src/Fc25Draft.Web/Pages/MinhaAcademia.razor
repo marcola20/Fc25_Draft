@@ -458,8 +458,10 @@
                             <p class="mb-2">
                                 No fim da temporada, cada sócio leva até <strong>@AcademiasRegras.ComprasFacilitadasPorSocio atletas</strong> da academia pagando
                                 <strong>50% do valor no site</strong>. @(pr.TemParceiro ? "O outro sócio aceita e recebe metade do que é pago; a outra metade vai ao caixa da academia." : "O pagamento vai ao caixa da academia.")
-                                As metas valem a temporada seguinte e são conferidas na virada dela: titular em pelo menos <strong>50% dos jogos</strong> do clube
-                                e mais <strong>média de nota ≥ 6,5</strong> ou <strong>treino da semana em 75% das semanas</strong> (só para quem podia treinar).
+                                As metas valem a temporada seguinte (Série A/B, Copa e Supercopa; jogo = titular ou entrou) e são conferidas na virada dela.
+                                Dependem do potencial: <strong>baixo</strong> (até 84) 3 jogos; <strong>médio</strong> (85–89) 5 jogos e média 6,0;
+                                <strong>alto</strong> (90+) 8 jogos, média 6,5 e a meta da posição — atacante/ponta 5 G+A, meia 3 G+A,
+                                zagueiro/lateral e goleiro 3 jogos sem sofrer gol (volante não tem). Clube na Série B: proporcional às rodadas (14 de 18).
                                 Não cumpriu, ou vendeu antes: paga os outros 50% como multa.
                             </p>
                             @if (_neg.SouDono)
@@ -488,6 +490,10 @@
                                         </select>
                                         <button class="btn btn-sm btn-primary" disabled="@(_ocupado || _comprar == 0)" @onclick="() => PedirCompraAsync(ac.AcademiaId)">Comprar</button>
                                     </div>
+                                    @if (_neg.OpcoesDeCompra.FirstOrDefault(x => x.PlayerId == _comprar) is { } escolhido)
+                                    {
+                                        <div class="alert alert-info py-2 mb-2">Metas de @escolhido.Nome: @escolhido.Metas.</div>
+                                    }
                                 }
                             }
                             @if (_neg.Compras.Count > 0)
@@ -504,7 +510,8 @@
                                                     <td><span class="badge @CorCompra(c.Status)">@NomeCompra(c.Status)</span></td>
                                                     <td class="text-end">@(c.ValorPago > 0 ? Mi(c.ValorPago) : "—")@(c.Multa is > 0 ? $" + multa {Mi(c.Multa.Value)}" : "")</td>
                                                     <td>
-                                                        <div>Temporada @c.TemporadaMetas@(c.PodeTreinar ? "" : " (sem a meta do treino)")</div>
+                                                        <div>Temporada @c.TemporadaMetas</div>
+                                                        @if (c.Metas is not null && c.Resultado is null) { <div>@c.Metas</div> }
                                                         @if (c.Resultado is not null) { <div class="text-muted">@c.Resultado</div> }
                                                         else if (c.Andamento is not null) { <div class="text-muted">@c.Andamento</div> }
                                                     </td>
@@ -1082,7 +1089,7 @@
     {
         var o = _neg?.OpcoesDeCompra.FirstOrDefault(x => x.PlayerId == _comprar);
         if (o is null || !await JSRuntime.InvokeAsync<bool>("confirm",
-                $"Levar {o.Nome} para o seu clube pagando {Mi(o.Pagar)} (50% de {Mi(o.Valor)})? Se as metas não forem cumpridas, paga mais {Mi(o.Valor - o.Pagar)}.")) return;
+                $"Levar {o.Nome} para o seu clube pagando {Mi(o.Pagar)} (50% de {Mi(o.Valor)})?\n\nMetas na próxima temporada — {o.Metas}.\n\nSe não cumprir, paga mais {Mi(o.Valor - o.Pagar)}.")) return;
         await Rodar(async () => _ok = await NegSvc.PedirCompraFacilitadaAsync(academiaId, await AdminAuth.GetTokenAsync(), o.PlayerId, CancellationToken.None));
     }
 

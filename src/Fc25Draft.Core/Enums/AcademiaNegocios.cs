@@ -24,3 +24,11 @@ public enum StatusPropostaAcademia
     Recusada = 3,
     Cancelada = 4
 }
+
+/// <summary>Faixa do potencial que define a exigência das metas da compra facilitada: Baixa até 84, Média 85–89, Alta 90+.</summary>
+public enum FaixaPotencial
+{
+    Baixa = 1,
+    Media = 2,
+    Alta = 3
+}

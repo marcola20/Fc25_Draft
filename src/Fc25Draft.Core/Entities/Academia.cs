@@ -316,8 +316,8 @@ public class AcademiaProtecao
 /// <summary>
 /// Compra facilitada (19/12/2026): no fim da temporada o sócio leva até 2 atletas da própria academia pagando 50% do
 /// valor no site. Na dupla o outro sócio aceita e recebe metade do que é pago (a outra metade vai ao caixa da academia).
-/// As metas correm na temporada seguinte e são conferidas na virada dela: cumpridas, não paga mais nada; senão (ou se
-/// vender o jogador antes), paga os outros 50% como multa.
+/// As metas (pelo potencial e pela posição, 20/12/2026) correm na temporada seguinte e são conferidas na virada dela: cumpridas,
+/// não paga mais nada; senão (ou se vender o jogador antes), paga os outros 50% como multa.
 /// </summary>
 public class AcademiaCompraFacilitada
 {
@@ -344,8 +344,14 @@ public class AcademiaCompraFacilitada
     /// <summary>Temporada em que as metas valem (a seguinte à da compra).</summary>
     public int TemporadaMetas { get; set; }
 
-    /// <summary>Podia treinar (até 25 anos e 85 de overall) na compra: aí a meta do treino vale como alternativa à da nota.</summary>
-    public bool PodeTreinar { get; set; }
+    /// <summary>
+    /// Faixa do potencial gravada na compra (define as metas, ver <see cref="Utilities.MetasCompraFacilitada"/>). Nula nas compras
+    /// feitas antes das metas novas (20/12/2026): a faixa é gravada na primeira conferência, pelo potencial de então.
+    /// </summary>
+    public Enums.FaixaPotencial? Faixa { get; set; }
+
+    /// <summary>Posição do jogador na compra (a meta do potencial alto depende dela); nula como <see cref="Faixa"/>.</summary>
+    public int? PosicaoId { get; set; }
 
     public DateTime? ConferidaEm { get; set; }
 

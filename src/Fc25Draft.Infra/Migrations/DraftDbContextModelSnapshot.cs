@@ -222,6 +222,9 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<DateTime?>("ExecutadaEm")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("Faixa")
+                        .HasColumnType("integer");
+
                     b.Property<decimal?>("Multa")
                         .HasColumnType("numeric(18,2)");
 
@@ -234,8 +237,8 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<int>("PlayerId")
                         .HasColumnType("integer");
 
-                    b.Property<bool>("PodeTreinar")
-                        .HasColumnType("boolean");
+                    b.Property<int?>("PosicaoId")
+                        .HasColumnType("integer");
 
                     b.Property<DateTime?>("RespondidaEm")
                         .HasColumnType("timestamp without time zone");
