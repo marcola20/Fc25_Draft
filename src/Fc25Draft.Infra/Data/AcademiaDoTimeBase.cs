@@ -41,18 +41,21 @@ public static class AcademiaDoTimeBase
 
     /// <summary>
     /// Se o token escala este time da base: é de um clube dono da academia ou do treinador que a CBFV pôs na base
-    /// (<see cref="Academia.TreinadorBaseId"/>, com ou sem clube).
+    /// (<see cref="Academia.TreinadorBaseId"/>) ou do auxiliar da base (<see cref="Academia.AuxiliarBaseId"/>), com ou sem clube.
     /// </summary>
     public static async Task<bool> TokenComandaTimeBaseAsync(this DraftDbContext db, string? token, Guid teamId, CancellationToken ct = default)
     {
         var academia = await db.Academias.AsNoTracking()
             .Where(a => a.TimeBaseId == teamId)
-            .Select(a => new { a.AcademiaId, a.TreinadorBaseId })
+            .Select(a => new { a.AcademiaId, a.TreinadorBaseId, a.AuxiliarBaseId })
             .FirstOrDefaultAsync(ct);
         if (academia is null || string.IsNullOrWhiteSpace(token)) return false;
 
-        if (academia.TreinadorBaseId is Guid treinador && await db.TreinadorIdPorTokenAsync(token, ct) == treinador)
-            return true;
+        if (academia.TreinadorBaseId is not null || academia.AuxiliarBaseId is not null)
+        {
+            var pessoa = await db.TreinadorIdPorTokenAsync(token, ct);
+            if (pessoa is not null && (pessoa == academia.TreinadorBaseId || pessoa == academia.AuxiliarBaseId)) return true;
+        }
 
         var clube = await db.TimeIdPorTokenAsync(token, ct);
         if (clube is null) return false;
@@ -80,18 +83,18 @@ public static class AcademiaDoTimeBase
             .FirstOrDefaultAsync(ct);
     }
 
-    /// <summary>Os times da base que o treinador do token escala por indicação da CBFV (nome da academia e do time).</summary>
-    public static async Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>> BasesQueOTokenTreinaAsync(
+    /// <summary>Os times da base que o treinador do token escala por indicação da CBFV, como treinador ou auxiliar da base.</summary>
+    public static async Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia, bool Auxiliar)>> BasesQueOTokenTreinaAsync(
         this DraftDbContext db, string? token, CancellationToken ct = default)
     {
         var treinador = await db.TreinadorIdPorTokenAsync(token, ct);
-        if (treinador is null) return Array.Empty<(Guid, string, string)>();
+        if (treinador is null) return Array.Empty<(Guid, string, string, bool)>();
         var bases = await db.Academias.AsNoTracking()
-            .Where(a => a.TreinadorBaseId == treinador)
+            .Where(a => a.TreinadorBaseId == treinador || a.AuxiliarBaseId == treinador)
             .OrderBy(a => a.Nome)
-            .Select(a => new { a.TimeBaseId, TimeBase = a.TimeBase.TeamName, a.Nome })
+            .Select(a => new { a.TimeBaseId, TimeBase = a.TimeBase.TeamName, a.Nome, Auxiliar = a.TreinadorBaseId != treinador })
             .ToListAsync(ct);
-        return bases.Select(b => (b.TimeBaseId, b.TimeBase, b.Nome)).ToList();
+        return bases.Select(b => (b.TimeBaseId, b.TimeBase, b.Nome, b.Auxiliar)).ToList();
     }
 
     /// <summary>

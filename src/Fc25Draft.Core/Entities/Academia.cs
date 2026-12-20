@@ -39,8 +39,12 @@ public class Academia
     /// </summary>
     public Guid? TreinadorBaseId { get; set; }
 
+    /// <summary>Auxiliar da base, também posto pela CBFV (pedido de 20/12/2026): o mesmo poder do treinador da base, só a escalação.</summary>
+    public Guid? AuxiliarBaseId { get; set; }
+
     public Team TimeBase { get; set; } = null!;
     public Treinador? TreinadorBase { get; set; }
+    public Treinador? AuxiliarBase { get; set; }
     public ICollection<AcademiaVinculo> Vinculos { get; set; } = new List<AcademiaVinculo>();
     public ICollection<AcademiaConcessao> Concessoes { get; set; } = new List<AcademiaConcessao>();
     public ICollection<AcademiaDepartamento> Departamentos { get; set; } = new List<AcademiaDepartamento>();

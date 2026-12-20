@@ -68,6 +68,9 @@ namespace Fc25Draft.Infra.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AuxiliarBaseId")
+                        .HasColumnType("uuid");
+
                     b.Property<int>("Categoria")
                         .HasColumnType("integer");
 
@@ -95,6 +98,8 @@ namespace Fc25Draft.Infra.Migrations
                         .HasColumnType("integer");
 
                     b.HasKey("AcademiaId");
+
+                    b.HasIndex("AuxiliarBaseId");
 
                     b.HasIndex("TimeBaseId")
                         .IsUnique();
@@ -6049,6 +6054,11 @@ namespace Fc25Draft.Infra.Migrations
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.Academia", b =>
                 {
+                    b.HasOne("Fc25Draft.Core.Entities.Treinador", "AuxiliarBase")
+                        .WithMany()
+                        .HasForeignKey("AuxiliarBaseId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Fc25Draft.Core.Entities.Team", "TimeBase")
                         .WithMany()
                         .HasForeignKey("TimeBaseId")
@@ -6059,6 +6069,8 @@ namespace Fc25Draft.Infra.Migrations
                         .WithMany()
                         .HasForeignKey("TreinadorBaseId")
                         .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("AuxiliarBase");
 
                     b.Navigation("TimeBase");
 

@@ -107,6 +107,7 @@ public class AcademiaService : IAcademiaService
             {
                 a.AcademiaId, a.Nome, a.Categoria, a.TimeBaseId, TimeBase = a.TimeBase.TeamName, a.Vagas, a.Saldo,
                 a.TreinadorBaseId, TreinadorBase = a.TreinadorBase == null ? null : a.TreinadorBase.Nome,
+                a.AuxiliarBaseId, AuxiliarBase = a.AuxiliarBase == null ? null : a.AuxiliarBase.Nome,
                 Atletas = a.Vinculos.Count(v => v.SaidaEm == null && !v.Complemento),
                 Complementos = a.Vinculos.Count(v => v.SaidaEm == null && v.Complemento)
             })
@@ -124,7 +125,7 @@ public class AcademiaService : IAcademiaService
             var souDono = meuTime is Guid eu && concessao is not null && (concessao.AdministradorId == eu || concessao.ParceiroId == eu);
             return new AcademiaResumoDto(a.AcademiaId, a.Nome, a.Categoria, a.TimeBaseId, a.TimeBase, a.Vagas, a.Atletas, a.Complementos,
                 principal || souDono ? a.Saldo : null, concessao, leiloes.FirstOrDefault(l => l.AcademiaId == a.AcademiaId)?.Dto,
-                souDono, inadimplencia.GetValueOrDefault(a.AcademiaId), a.TreinadorBaseId, a.TreinadorBase);
+                souDono, inadimplencia.GetValueOrDefault(a.AcademiaId), a.TreinadorBaseId, a.TreinadorBase, a.AuxiliarBaseId, a.AuxiliarBase);
         }).ToList();
     }
 
@@ -403,13 +404,17 @@ public class AcademiaService : IAcademiaService
             .ToListAsync(ct))
         .Select(t => (t.TreinadorId, t.Nome, t.Clube)).ToList();
 
-    public async Task DefinirTreinadorDaBaseAsync(Guid academiaId, Guid? treinadorId, CancellationToken ct)
+    public async Task DefinirTreinadorDaBaseAsync(Guid academiaId, Guid? treinadorId, Guid? auxiliarId, CancellationToken ct)
     {
         var a = await _db.Academias.FirstOrDefaultAsync(x => x.AcademiaId == academiaId, ct)
             ?? throw new KeyNotFoundException("Academia não encontrada.");
-        if (treinadorId is Guid id && !await _db.Treinadores.AnyAsync(t => t.TreinadorId == id && t.Ativo, ct))
-            throw new InvalidOperationException("Treinador não encontrado ou fora da liga.");
+        if (treinadorId is not null && treinadorId == auxiliarId)
+            throw new InvalidOperationException("O treinador e o auxiliar da base precisam ser pessoas diferentes.");
+        foreach (var pessoa in new[] { treinadorId, auxiliarId })
+            if (pessoa is Guid id && !await _db.Treinadores.AnyAsync(t => t.TreinadorId == id && t.Ativo, ct))
+                throw new InvalidOperationException("Treinador não encontrado ou fora da liga.");
         a.TreinadorBaseId = treinadorId;
+        a.AuxiliarBaseId = auxiliarId;
         await _db.SaveChangesAsync(ct);
     }
 
@@ -441,7 +446,7 @@ public class AcademiaService : IAcademiaService
             porJogador);
     }
 
-    public Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>> BasesQueTreinoAsync(string? token, CancellationToken ct) =>
+    public Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia, bool Auxiliar)>> BasesQueTreinoAsync(string? token, CancellationToken ct) =>
         _db.BasesQueOTokenTreinaAsync(token, ct);
 
     // ── Influência ─────────────────────────────────────────────────────────────

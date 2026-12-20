@@ -85,6 +85,10 @@
                                     {
                                         <div class="text-muted">Treinador da base: @a.TreinadorBase</div>
                                     }
+                                    @if (a.AuxiliarBase is not null)
+                                    {
+                                        <div class="text-muted">Auxiliar da base: @a.AuxiliarBase</div>
+                                    }
                                     @if (a.TemporadasInadimplente > 0)
                                     {
                                         <span class="badge bg-danger ms-1">@(a.TemporadasInadimplente >= 2 ? "2 temporadas sem pagar" : "advertência")</span>
@@ -225,19 +229,29 @@
                     </div>
 
                     <div class="row g-2 align-items-end mb-3">
-                        <div class="col-sm-6">
+                        <div class="col-sm-4">
                             <label class="form-label small mb-0">Treinador da base</label>
                             <select class="form-select form-select-sm" @bind="_treinadorBase">
-                                <option value="">— ninguém (só os donos escalam) —</option>
+                                <option value="">— ninguém —</option>
                                 @foreach (var t in _treinadores)
                                 {
                                     <option value="@t.TreinadorId">@t.Nome@(t.Clube is null ? " (sem clube)" : $" ({t.Clube})")</option>
                                 }
                             </select>
                         </div>
-                        <div class="col-sm-3"><button class="btn btn-sm btn-outline-primary" @onclick="SalvarTreinadorAsync" disabled="@_ocupado">Salvar treinador</button></div>
+                        <div class="col-sm-4">
+                            <label class="form-label small mb-0">Auxiliar da base</label>
+                            <select class="form-select form-select-sm" @bind="_auxiliarBase">
+                                <option value="">— ninguém —</option>
+                                @foreach (var t in _treinadores)
+                                {
+                                    <option value="@t.TreinadorId">@t.Nome@(t.Clube is null ? " (sem clube)" : $" ({t.Clube})")</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-sm-3"><button class="btn btn-sm btn-outline-primary" @onclick="SalvarTreinadorAsync" disabled="@_ocupado">Salvar comissão</button></div>
                         <div class="col-12 small text-muted">
-                            Escala o @d.Resumo.TimeBase com o próprio token, junto com os donos (se houver). Só a escalação: elenco, caixa e negócios seguem com os donos.
+                            Treinador e auxiliar escalam o @d.Resumo.TimeBase com o próprio token, junto com os donos (se houver). Só a escalação: elenco, caixa e negócios seguem com os donos.
                         </div>
                     </div>
 
@@ -674,6 +688,7 @@
     private List<(Guid TeamId, string Nome)> _clubes = [];
     private List<(Guid TreinadorId, string Nome, string? Clube)> _treinadores = [];
     private string _treinadorBase = "";
+    private string _auxiliarBase = "";
     private IReadOnlyDictionary<Guid, int> _propostasCbfv = new Dictionary<Guid, int>();
     private string? _revAdmin, _revParceiro;
     private int _revPercentual = 50;
@@ -714,6 +729,7 @@
         if (_clubes.Count == 0) _clubes = (await AcademiaSvc.ClubesAsync(CancellationToken.None)).ToList();
         if (_treinadores.Count == 0) _treinadores = (await AcademiaSvc.TreinadoresParaBaseAsync(CancellationToken.None)).ToList();
         _treinadorBase = _detalhe.Resumo.TreinadorBaseId?.ToString() ?? "";
+        _auxiliarBase = _detalhe.Resumo.AuxiliarBaseId?.ToString() ?? "";
         _nome = _detalhe.Resumo.Nome;
         _categoria = _detalhe.Resumo.Categoria;
         _vagas = _detalhe.Resumo.Vagas;
@@ -763,8 +779,11 @@
     private Task SalvarTreinadorAsync() => Rodar(async () =>
     {
         Guid? id = Guid.TryParse(_treinadorBase, out var g) ? g : null;
-        await AcademiaSvc.DefinirTreinadorDaBaseAsync(_selecionada!.Value, id, CancellationToken.None);
-        _ok = id is null ? "Treinador da base tirado." : $"{_treinadores.First(t => t.TreinadorId == id).Nome} agora escala o {_detalhe!.Resumo.TimeBase}.";
+        Guid? aux = Guid.TryParse(_auxiliarBase, out var g2) ? g2 : null;
+        await AcademiaSvc.DefinirTreinadorDaBaseAsync(_selecionada!.Value, id, aux, CancellationToken.None);
+        var nomes = new[] { id, aux }.OfType<Guid>().Select(x => _treinadores.First(t => t.TreinadorId == x).Nome).ToList();
+        _ok = nomes.Count == 0 ? "Comissão da base tirada: só os donos escalam."
+            : $"{string.Join(" e ", nomes)} {(nomes.Count == 1 ? "escala" : "escalam")} o {_detalhe!.Resumo.TimeBase}.";
     });
 
     private Task LotarAsync(bool complemento) => Rodar(async () =>

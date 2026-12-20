@@ -35,14 +35,14 @@ public interface IAcademiaService
     /// <summary>Treinadores ativos que podem escalar um time da base (nome e clube atual, se tiver).</summary>
     Task<IReadOnlyList<(Guid TreinadorId, string Nome, string? Clube)>> TreinadoresParaBaseAsync(CancellationToken ct);
 
-    /// <summary>Põe (ou tira, com nulo) o treinador que escala o time da base da academia, junto com os donos.</summary>
-    Task DefinirTreinadorDaBaseAsync(Guid academiaId, Guid? treinadorId, CancellationToken ct);
+    /// <summary>Põe (ou tira, com nulo) o treinador e o auxiliar que escalam o time da base da academia, junto com os donos.</summary>
+    Task DefinirTreinadorDaBaseAsync(Guid academiaId, Guid? treinadorId, Guid? auxiliarId, CancellationToken ct);
 
     /// <summary>Vitrine pública: academia de cada time da base e de cada atleta, complementos e quem aceita proposta.</summary>
     Task<AcademiaVitrineDto> VitrineAsync(CancellationToken ct);
 
     /// <summary>Os times da base que o treinador do token escala por indicação da CBFV.</summary>
-    Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>> BasesQueTreinoAsync(string? token, CancellationToken ct);
+    Task<IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia, bool Auxiliar)>> BasesQueTreinoAsync(string? token, CancellationToken ct);
 
     // ── Influência ─────────────────────────────────────────────────────────────
     Task<IReadOnlyList<AcademiaInfluenciaDto>> InfluenciasAsync(int temporada, bool principal, CancellationToken ct);

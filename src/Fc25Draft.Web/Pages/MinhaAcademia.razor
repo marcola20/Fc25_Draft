@@ -31,7 +31,7 @@
             <div class="card mb-3">
                 <div class="card-body d-flex flex-wrap align-items-center gap-3">
                     <div>
-                        <div class="h6 mb-1">Você é o treinador do @b.TimeBase</div>
+                        <div class="h6 mb-1">Você é o @(b.Auxiliar ? "auxiliar" : "treinador") do @b.TimeBase</div>
                         <div class="small text-muted">A CBFV pôs você para escalar o time da Liga de Base da academia @b.Academia. Elenco, caixa e negócios são dos donos.</div>
                     </div>
                     <a class="btn btn-primary btn-sm ms-auto" href="/times/@b.TimeBaseId/escalacoes">Abrir a escalação</a>
@@ -263,6 +263,10 @@
                         @if (ac.TreinadorBase is not null)
                         {
                             <p class="mb-2">Treinador da base posto pela CBFV: <strong>@ac.TreinadorBase</strong>, que também pode mexer na escalação (só nela).</p>
+                        }
+                        @if (ac.AuxiliarBase is not null)
+                        {
+                            <p class="mb-2">Auxiliar da base posto pela CBFV: <strong>@ac.AuxiliarBase</strong>, que também pode mexer na escalação (só nela).</p>
                         }
                         <a class="btn btn-primary btn-sm" href="/times/@ac.TimeBaseId/escalacoes">Abrir a escalação do @ac.TimeBase</a>
                     </div>
@@ -953,7 +957,7 @@
     private bool _ocupado, _carregando = true;
     private string? _erro, _ok;
     private Guid? _carregada;
-    private IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia)>? _basesQueTreino;
+    private IReadOnlyList<(Guid TimeBaseId, string TimeBase, string Academia, bool Auxiliar)>? _basesQueTreino;
 
     protected override void OnInitialized()
     {

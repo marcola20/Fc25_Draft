@@ -37,7 +37,9 @@ public record AcademiaResumoDto(
     bool SouDono,
     int TemporadasInadimplente,
     Guid? TreinadorBaseId = null,
-    string? TreinadorBase = null);
+    string? TreinadorBase = null,
+    Guid? AuxiliarBaseId = null,
+    string? AuxiliarBase = null);
 
 public record AcademiaAtletaDto(
     Guid VinculoId,
