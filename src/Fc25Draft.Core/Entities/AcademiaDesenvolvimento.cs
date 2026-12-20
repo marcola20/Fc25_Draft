@@ -58,7 +58,7 @@ public class AcademiaPotencial
 }
 
 /// <summary>
-/// Conta de PD de um atleta numa temporada e a distribuição que o admin escolheu. Enquanto <see cref="AplicadoEm"/> é nulo,
+/// Conta de PD de um atleta numa temporada e a distribuição final (dos donos + potencial, ou do admin na academia sem dono). Enquanto <see cref="AplicadoEm"/> é nulo,
 /// é rascunho (recalculado a cada abertura, preservando a distribuição). Depois de aplicado fica congelado.
 /// </summary>
 public class AcademiaPdAtleta
@@ -102,8 +102,37 @@ public class AcademiaPdAtleta
     public int? PotencialDepois { get; set; }
     public string? PotencialMotivo { get; set; }
 
+    // ── Escolha dos donos (Marcola, 20/12/2026) ──────────────────────────────────
+    // Academia com dono: os donos distribuem até o prazo (AcademiaPdPrazo) os PD SEM o do potencial; na dupla, um propõe e
+    // o outro confirma (proposta sem resposta vale no fim do prazo). No fim do prazo a escolha é juntada em Livres com o
+    // PD do potencial (pela sugestão); quem não escolheu fica com a sugestão inteira. Depois disso o admin pode ajustar.
+
+    /// <summary>PD dos donos por atributo (25 números), sem o PD do potencial. Nulo = ainda não escolheram.</summary>
+    public string? DonosLivres { get; set; }
+    public int? DonosAtributoEspecial { get; set; }
+
+    /// <summary>Clube que salvou a escolha dos donos (na dupla, quem propôs).</summary>
+    public Guid? DonosPropostoPorId { get; set; }
+    public DateTime? DonosPropostoEm { get; set; }
+
+    /// <summary>Confirmada pelo outro sócio (ou dono sozinho, que já vale ao salvar).</summary>
+    public DateTime? DonosConfirmadoEm { get; set; }
+
+    /// <summary>Quando a escolha dos donos foi juntada em <see cref="Livres"/> (fim do prazo). Nulo = ainda não.</summary>
+    public DateTime? JuntadoEm { get; set; }
+
     public Academia Academia { get; set; } = null!;
     public Player Jogador { get; set; } = null!;
+}
+
+/// <summary>Prazo para os donos das academias escolherem os PD da temporada (o admin marca quando a Liga de Base acaba).</summary>
+public class AcademiaPdPrazo
+{
+    public int Temporada { get; set; }
+
+    /// <summary>Fim do prazo (UTC).</summary>
+    public DateTime FechaEm { get; set; }
+    public DateTime MarcadoEm { get; set; }
 }
 
 /// <summary>Registro de cada PD aplicado: atleta, atributo, quantidade, origem e temporada (Art. 36).</summary>

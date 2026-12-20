@@ -26,7 +26,9 @@
         PD-base da categoria + idade (15–17 +2 · 18–19 +1) + potencial (90+ +2 · 80–89 +1 · até 64 −1) + desempenho na Liga de Base
         (@AcademiasDesenvolvimento.JogosMinimos+ jogos: média ≥ 7,0 +1 · ≥ 8,0 +2) + departamentos (CT, Técnico <em>ou</em> Físico, Análise com média ≥ 6,5).
         Máximo @AcademiasDesenvolvimento.TetoPd PD por atleta e @AcademiasDesenvolvimento.MaxPdPorAtributo no mesmo atributo.
-        Você escolhe o atributo de cada PD (a sugestão põe nos que mais pesam no overall da posição). Ao aplicar, os atributos sobem,
+        <strong>Academia com dono:</strong> os donos escolhem até o prazo abaixo (na dupla, um propõe e o outro confirma; proposta sem resposta vale),
+        sem ver o PD do potencial, que entra sozinho pela sugestão no fim do prazo; quem não escolher fica com a sugestão. Você só ajusta depois do prazo.
+        <strong>Academia sem dono:</strong> você escolhe (a sugestão põe nos atributos que mais pesam no overall da posição). Ao aplicar, os atributos sobem,
         o overall é recalculado, as mudanças vão para o Editor PES e o potencial evolui (abandono −5, estagnação −2/−4, evolução +1, recuperação +2).
     </p>
 
@@ -40,6 +42,15 @@
         </select>
         @if (_previa is { AplicadoEm: null } p)
         {
+            <span class="small text-muted ms-2">Prazo dos donos</span>
+            <input type="datetime-local" class="form-control form-control-sm" style="max-width: 13rem" @bind="_prazo" />
+            <button class="btn btn-sm btn-outline-primary" @onclick="MarcarPrazoAsync" disabled="@_ocupado">@(p.PrazoDonos is null ? "Abrir o prazo" : "Mudar o prazo")</button>
+            @if (p.PrazoDonos is DateTime pz)
+            {
+                var acabou = pz <= DateTime.UtcNow;
+                <span class="badge @(acabou ? "bg-secondary" : "bg-warning text-dark")">@(acabou ? "prazo acabou" : "aberto até") @ParaBrasilia(pz).ToString("dd/MM HH:mm")</span>
+                <button class="btn btn-link btn-sm p-0" @onclick="TirarPrazoAsync" disabled="@_ocupado">tirar</button>
+            }
             <button class="btn btn-sm btn-outline-primary" @onclick="() => SugerirAsync(false)" disabled="@_ocupado">Sugerir para os pendentes</button>
             <button class="btn btn-sm btn-outline-secondary" @onclick="() => SugerirAsync(true)" disabled="@_ocupado">Refazer todas pela sugestão</button>
             <button class="btn btn-sm btn-success ms-auto" @onclick="AplicarAsync" disabled="@(_ocupado || p.Linhas.Count == 0)">Aplicar os PD de @_temporada</button>
@@ -98,10 +109,11 @@
                                     <td class="text-center fw-semibold">@l.Total</td>
                                     <td class="small">
                                         @Distribuicao(l)
+                                        @if (l.Donos is not null) { <div class="text-muted">@l.Donos</div> }
                                         @if (l.Problema is not null) { <div class="text-danger">@l.Problema</div> }
                                     </td>
                                     <td>
-                                        @if (_previa.AplicadoEm is null && l.Atributos is not null && l.Total > 0)
+                                        @if (_previa.AplicadoEm is null && l.Atributos is not null && l.Total > 0 && !l.Travada)
                                         {
                                             <button class="btn btn-link btn-sm p-0" @onclick="() => Editar(l)" disabled="@_ocupado">editar</button>
                                         }
@@ -111,7 +123,8 @@
                                 {
                                     <tr>
                                         <td colspan="10" class="bg-light">
-                                            @Editor(l, ed)
+                                            <PdDistribuicaoEditor Edicao="ed" Atributos="l.Atributos!" Livres="l.Livres" Especial="l.Total - l.Livres"
+                                                                  PodeTrocarEspecial="l.PodeTrocarEspecial" Ocupado="_ocupado" OnSalvar="SalvarAsync" />
                                         </td>
                                     </tr>
                                 }
@@ -125,18 +138,10 @@
 </div>
 
 @code {
-    private sealed class Edicao
-    {
-        public Guid Id { get; init; }
-        public int[] Livres { get; init; } = [];
-        public int? Especial { get; set; }
-        public DepartamentoAcademia? Departamento { get; set; }
-    }
-
     private int _temporada;
     private List<int> _temporadas = [];
     private AcademiaPdPreviaDto? _previa;
-    private Edicao? _editando;
+    private PdDistribuicaoEditor.PdEdicao? _editando;
     private bool _ocupado;
     private string? _erro, _ok;
 
@@ -159,6 +164,7 @@
     private async Task CarregarAsync()
     {
         _previa = await DevSvc.PreviaPdAsync(_temporada, CancellationToken.None);
+        _prazo = _previa.PrazoDonos is DateTime pz ? ParaBrasilia(pz) : HorarioDeBrasilia.Agora(TimeProvider.System).Date.AddDays(3).AddHours(23).AddMinutes(59);
         if (_editando is not null && _previa.Linhas.All(l => l.Id != _editando.Id)) _editando = null;
     }
 
@@ -200,82 +206,10 @@
     {
         _editando = _editando?.Id == l.Id
             ? null
-            : new Edicao { Id = l.Id, Livres = l.Distribuicao.ToArray(), Especial = l.AtributoEspecial, Departamento = l.Especial };
+            : new PdDistribuicaoEditor.PdEdicao { Id = l.Id, Livres = l.Distribuicao.ToArray(), Especial = l.AtributoEspecial, Departamento = l.Especial };
     }
 
-    private RenderFragment Editor(AcademiaPdLinhaDto l, Edicao ed) => __builder =>
-    {
-        var usados = ed.Livres.Sum();
-        var especial = l.Total - l.Livres; // PD do departamento que coube no total
-        var grupoEspecial = ed.Departamento is DepartamentoAcademia d ? AcademiasDesenvolvimento.AtributosDoEspecial(d) : [];
-        <div class="d-flex gap-3 align-items-center flex-wrap mb-2 small">
-            <span>PD livres: <strong class="@(usados == l.Livres ? "text-success" : "text-danger")">@usados / @l.Livres</strong></span>
-            @if (especial > 0)
-            {
-                <span>
-                    PD do departamento:
-                    @if (l.PodeTrocarEspecial)
-                    {
-                        <select class="form-select form-select-sm d-inline-block w-auto" @onchange="e => TrocarDepartamento(ed, e)">
-                            <option value="@DepartamentoAcademia.DesenvolvimentoTecnico" selected="@(ed.Departamento == DepartamentoAcademia.DesenvolvimentoTecnico)">Técnico (Passe/Finalização)</option>
-                            <option value="@DepartamentoAcademia.PreparacaoFisica" selected="@(ed.Departamento == DepartamentoAcademia.PreparacaoFisica)">Físico</option>
-                        </select>
-                    }
-                    else
-                    {
-                        <strong>@(ed.Departamento == DepartamentoAcademia.PreparacaoFisica ? "Físico" : "Técnico (Passe/Finalização)")</strong>
-                    }
-                    → <strong class="@(ed.Especial is null ? "text-danger" : "text-success")">@(ed.Especial is int ei ? AtributosPes.Todos[ei].Nome : "escolha com ★")</strong>
-                </span>
-            }
-            <button class="btn btn-sm btn-outline-secondary ms-auto" @onclick="() => Limpar(ed)">Limpar</button>
-            <button class="btn btn-sm btn-primary" @onclick="() => SalvarAsync(ed)" disabled="@_ocupado">Salvar</button>
-        </div>
-        <div class="row g-2">
-            @foreach (var g in AtributosPes.PorGrupo)
-            {
-                <div class="col-md-3 col-6">
-                    <div class="fw-medium small mb-1">@g.Key</div>
-                    @foreach (var a in g)
-                    {
-                        var i = AtributosPes.Todos.ToList().IndexOf(a);
-                        var atual = l.Atributos![i];
-                        var n = ed.Livres[i] + (ed.Especial == i ? 1 : 0);
-                        <div class="d-flex align-items-center gap-1 small mb-1">
-                            <span class="flex-grow-1 text-truncate" title="@a.Nome">@a.Nome</span>
-                            <span class="text-muted">@atual@(n > 0 ? $"→{atual + n}" : "")</span>
-                            <button class="btn btn-outline-secondary btn-sm py-0 px-1" @onclick="() => Mudar(ed, i, -1)" disabled="@(ed.Livres[i] == 0)">−</button>
-                            <span class="fw-semibold" style="min-width: 1.2em; text-align: center;">@(ed.Livres[i] > 0 ? ed.Livres[i].ToString() : "")</span>
-                            <button class="btn btn-outline-secondary btn-sm py-0 px-1" @onclick="() => Mudar(ed, i, 1)"
-                                    disabled="@(usados >= l.Livres || n >= AcademiasDesenvolvimento.MaxPdPorAtributo || atual + n >= AtributosPes.Maximo)">+</button>
-                            @if (especial > 0 && grupoEspecial.Contains(i))
-                            {
-                                <button class="btn btn-sm py-0 px-1 @(ed.Especial == i ? "btn-warning" : "btn-outline-warning")" title="PD do departamento aqui"
-                                        @onclick="() => ed.Especial = ed.Especial == i ? null : i">★</button>
-                            }
-                        </div>
-                    }
-                </div>
-            }
-        </div>
-    };
-
-    private static void Mudar(Edicao ed, int i, int delta) => ed.Livres[i] = Math.Max(0, ed.Livres[i] + delta);
-
-    private static void Limpar(Edicao ed)
-    {
-        Array.Clear(ed.Livres);
-        ed.Especial = null;
-    }
-
-    private static void TrocarDepartamento(Edicao ed, ChangeEventArgs e)
-    {
-        if (!Enum.TryParse<DepartamentoAcademia>(e.Value?.ToString(), out var d) || d == ed.Departamento) return;
-        ed.Departamento = d;
-        ed.Especial = null;
-    }
-
-    private Task SalvarAsync(Edicao ed) => Rodar(async () =>
+    private Task SalvarAsync(PdDistribuicaoEditor.PdEdicao ed) => Rodar(async () =>
     {
         await DevSvc.SalvarDistribuicaoAsync(ed.Id, ed.Livres, ed.Especial, ed.Departamento, CancellationToken.None);
         _editando = null;
@@ -289,6 +223,29 @@
         _editando = null;
         _ok = n == 0 ? "Nada a sugerir." : $"Sugestão aplicada em {n} atleta(s). Confira e ajuste o que quiser antes de aplicar.";
     });
+
+    // Prazo dos donos, escolhido em Brasília.
+    private DateTime? _prazo;
+
+    private static DateTime ParaBrasilia(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), HorarioDeBrasilia.Fuso);
+
+    private async Task MarcarPrazoAsync()
+    {
+        if (_prazo is not DateTime local) { _erro = "Escolha a data e a hora do fim do prazo."; return; }
+        var utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(local, DateTimeKind.Unspecified), HorarioDeBrasilia.Fuso);
+        var aviso = _previa?.PrazoDonos is DateTime antes && antes <= DateTime.UtcNow && utc > DateTime.UtcNow
+            ? " O prazo já tinha acabado: reabrir desfaz os ajustes que você fez nas academias com dono."
+            : "";
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Os donos escolhem os PD de {_temporada} até {local:dd/MM} às {local.ToString("HH:mm")}?{aviso}")) return;
+        await Rodar(async () => _ok = await DevSvc.MarcarPrazoPdAsync(_temporada, utc, CancellationToken.None));
+    }
+
+    private async Task TirarPrazoAsync()
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", "Tirar o prazo dos donos? Eles param de poder escolher e os ajustes que você fez nas academias com dono são desfeitos.")) return;
+        await Rodar(async () => _ok = await DevSvc.MarcarPrazoPdAsync(_temporada, null, CancellationToken.None));
+    }
 
     private async Task AplicarAsync()
     {

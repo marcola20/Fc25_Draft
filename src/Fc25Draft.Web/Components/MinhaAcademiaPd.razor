@@ -1,0 +1,209 @@
+@using Fc25Draft.Core.Utilities
+@inject IAcademiaDesenvolvimentoService DevSvc
+@inject AdminAuthService AdminAuth
+@inject IJSRuntime JSRuntime
+
+@* Aba "PD da temporada" da Minha Academia: os donos escolhem os atributos dos PD dos atletas até o prazo da CBFV
+   (decisão do Marcola, 20/12/2026). O PD do potencial não aparece: entra sozinho no fim do prazo. *@
+<div class="card">
+    <div class="card-body small">
+        @if (_erro is not null)
+        {
+            <div class="alert alert-danger alert-dismissible py-2">@_erro<button type="button" class="btn-close" @onclick="() => _erro = null"></button></div>
+        }
+        @if (_ok is not null)
+        {
+            <div class="alert alert-success alert-dismissible py-2">@_ok<button type="button" class="btn-close" @onclick="() => _ok = null"></button></div>
+        }
+
+        @if (Pd is null)
+        {
+            <p class="text-muted mb-0">Academia sem dono: a CBFV escolhe os PD dos atletas.</p>
+        }
+        else
+        {
+            <p class="text-muted mb-2">
+                Na virada cada atleta ganha PD (pontos de desenvolvimento), que viram atributos no jogo. Vocês escolhem onde vão:
+                no máximo @AcademiasDesenvolvimento.MaxPdPorAtributo no mesmo atributo; o PD do Técnico vai em Passe ou Finalização e o do Físico no grupo Físico (★).
+                @(Pd.Dupla ? "Um sócio propõe e o outro confirma; proposta sem resposta vale no fim do prazo." : "")
+                Quem ficar sem escolha no fim do prazo recebe a sugestão da CBFV (os atributos que mais pesam no overall da posição).
+                A CBFV ainda pode somar pontos por conta própria na virada.
+            </p>
+
+            @if (Pd.AplicadoEm is DateTime aplicado)
+            {
+                <p class="mb-2"><span class="badge bg-success">aplicados em @aplicado.ToLocalTime().ToString("dd/MM/yy")</span> PD de @Pd.Temporada.</p>
+            }
+            else if (Pd.PrazoFechaEm is null)
+            {
+                <p class="mb-0">A CBFV abre o prazo para escolher os PD de @Pd.Temporada quando a Liga de Base acabar.</p>
+            }
+            else if (Pd.PrazoFechaEm is DateTime fim)
+            {
+                <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+                    @if (Pd.Aberto)
+                    {
+                        <span class="badge bg-warning text-dark">prazo até @ParaBrasilia(fim).ToString("dd/MM 'às' HH:mm") · @Falta(fim)</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary">prazo acabou em @ParaBrasilia(fim).ToString("dd/MM 'às' HH:mm")</span>
+                        <span>A CBFV aplica na virada.</span>
+                    }
+                    @if (Pd.PossoEscolher)
+                    {
+                        <span class="ms-auto d-flex gap-2">
+                            @if (Pd.SemEscolha > 0)
+                            {
+                                <button class="btn btn-sm btn-outline-primary" disabled="@_ocupado" @onclick="() => SugestaoAsync(null)">Usar a sugestão nos @Pd.SemEscolha que faltam</button>
+                            }
+                            @if (Pd.EsperandoMeuOk > 0)
+                            {
+                                <button class="btn btn-sm btn-success" disabled="@_ocupado" @onclick="() => ConfirmarAsync(null)">Confirmar as @Pd.EsperandoMeuOk propostas do sócio</button>
+                            }
+                        </span>
+                    }
+                </div>
+            }
+
+            @if (Pd.Linhas.Count > 0)
+            {
+                <div class="table-responsive">
+                    <table class="table table-sm align-middle mb-0">
+                        <thead class="table-light">
+                            <tr>
+                                <th>Atleta</th><th class="text-center">Idade</th><th class="text-center">Over</th><th class="text-center">Jogos</th>
+                                <th class="text-center">Média</th><th>Conta</th><th class="text-center">PD</th><th>Distribuição</th><th></th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var l in Pd.Linhas)
+                            {
+                                <tr class="@(_editando?.Id == l.Id ? "table-active" : "")">
+                                    <td>@l.Nome <span class="text-muted">@l.Posicao</span></td>
+                                    <td class="text-center">@l.Idade</td>
+                                    <td class="text-center">@l.Overall@(l.OverallDepois is int od && od != l.Overall ? $" → {od}" : "")</td>
+                                    <td class="text-center">@l.Jogos</td>
+                                    <td class="text-center">@(l.Media?.ToString("0.00") ?? "—")</td>
+                                    <td class="text-muted text-nowrap">@Conta(l)</td>
+                                    <td class="text-center fw-semibold">@l.Total</td>
+                                    <td>
+                                        @Distribuicao(l)
+                                        <div class="@(l.EsperandoMeuOk || (Pd.Aberto && !l.Escolhido && l.Total > 0) ? "text-danger" : "text-muted")">@l.Situacao</div>
+                                    </td>
+                                    <td class="text-nowrap">
+                                        @if (Pd.PossoEscolher && l.Atributos is not null && l.Total > 0)
+                                        {
+                                            @if (l.EsperandoMeuOk)
+                                            {
+                                                <button class="btn btn-sm btn-success py-0 me-1" disabled="@_ocupado" @onclick="() => ConfirmarAsync(l.Id)">confirmar</button>
+                                            }
+                                            <button class="btn btn-link btn-sm p-0" disabled="@_ocupado" @onclick="() => Editar(l)">@(l.Escolhido ? "mudar" : "escolher")</button>
+                                        }
+                                    </td>
+                                </tr>
+                                @if (_editando is { } ed && ed.Id == l.Id)
+                                {
+                                    <tr>
+                                        <td colspan="9" class="bg-light">
+                                            <PdDistribuicaoEditor Edicao="ed" Atributos="l.Atributos!" Livres="l.Livres" Especial="l.Total - l.Livres"
+                                                                  PodeTrocarEspecial="l.PodeTrocarEspecial" Ocupado="_ocupado" OnSalvar="SalvarAsync"
+                                                                  TextoSalvar="@(Pd.Dupla ? "Propor" : "Salvar")">
+                                                <Botoes>
+                                                    <button class="btn btn-sm btn-outline-primary" disabled="@_ocupado" @onclick="() => SugestaoAsync(l.Id)">Usar a sugestão</button>
+                                                </Botoes>
+                                            </PdDistribuicaoEditor>
+                                        </td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            }
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Guid AcademiaId { get; set; }
+
+    /// <summary>Nulo: academia sem dono.</summary>
+    [Parameter] public AcademiaPdDonosDto? Pd { get; set; }
+
+    /// <summary>Recarrega a página depois de salvar.</summary>
+    [Parameter] public EventCallback OnMudou { get; set; }
+
+    private PdDistribuicaoEditor.PdEdicao? _editando;
+    private bool _ocupado;
+    private string? _erro, _ok;
+
+    private static DateTime ParaBrasilia(DateTime utc) =>
+        TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), HorarioDeBrasilia.Fuso);
+
+    private static string Falta(DateTime fimUtc)
+    {
+        var f = fimUtc - DateTime.UtcNow;
+        return f.TotalDays >= 1 ? $"faltam {(int)f.TotalDays} dia(s) e {f.Hours} h" : f.TotalHours >= 1 ? $"faltam {(int)f.TotalHours} h" : $"faltam {Math.Max(1, f.Minutes)} min";
+    }
+
+    private static string Conta(AcademiaPdDonosLinhaDto l)
+    {
+        var partes = new List<string> { $"base {l.PdBase}" };
+        if (l.PdIdade != 0) partes.Add($"idade +{l.PdIdade}");
+        if (l.PdDesempenho != 0) partes.Add($"desempenho +{l.PdDesempenho}");
+        if (l.PdCentro != 0) partes.Add("CT +1");
+        if (l.PdEspecial != 0) partes.Add(l.Especial == DepartamentoAcademia.PreparacaoFisica ? "Físico +1" : "Técnico +1");
+        if (l.PdAnalise != 0) partes.Add("Análise +1");
+        return string.Join(" · ", partes);
+    }
+
+    private static string Distribuicao(AcademiaPdDonosLinhaDto l)
+    {
+        if (!l.Escolhido) return "";
+        var itens = new List<string>();
+        for (var i = 0; i < l.Distribuicao.Length; i++)
+        {
+            var n = l.Distribuicao[i] + (l.AtributoEspecial == i ? 1 : 0);
+            if (n > 0) itens.Add($"{AtributosPes.Todos[i].Nome} +{n}");
+        }
+        return string.Join(", ", itens);
+    }
+
+    private void Editar(AcademiaPdDonosLinhaDto l) =>
+        _editando = _editando?.Id == l.Id
+            ? null
+            : new PdDistribuicaoEditor.PdEdicao { Id = l.Id, Livres = l.Distribuicao.ToArray(), Especial = l.AtributoEspecial, Departamento = l.Especial };
+
+    private Task SalvarAsync(PdDistribuicaoEditor.PdEdicao ed) => Rodar(async () =>
+    {
+        _ok = await DevSvc.SalvarPdDosDonosAsync(AcademiaId, await AdminAuth.GetTokenAsync(), ed.Id, ed.Livres, ed.Especial, ed.Departamento, CancellationToken.None);
+        _editando = null;
+    });
+
+    private Task ConfirmarAsync(Guid? linhaId) => Rodar(async () =>
+        _ok = await DevSvc.ConfirmarPdDosDonosAsync(AcademiaId, await AdminAuth.GetTokenAsync(), linhaId, CancellationToken.None));
+
+    private async Task SugestaoAsync(Guid? linhaId)
+    {
+        if (linhaId is null && !await JSRuntime.InvokeAsync<bool>("confirm", "Pôr a sugestão em todos os atletas que ainda não têm escolha?")) return;
+        await Rodar(async () =>
+        {
+            _ok = await DevSvc.SugestaoParaDonosAsync(AcademiaId, await AdminAuth.GetTokenAsync(), linhaId, CancellationToken.None);
+            _editando = null;
+        });
+    }
+
+    private async Task Rodar(Func<Task> acao)
+    {
+        _ocupado = true;
+        _erro = null;
+        try
+        {
+            await acao();
+            await OnMudou.InvokeAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; _ok = null; }
+        finally { _ocupado = false; }
+    }
+}

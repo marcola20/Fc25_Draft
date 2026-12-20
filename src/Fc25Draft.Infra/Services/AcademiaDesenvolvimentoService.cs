@@ -254,15 +254,100 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         return resultado;
     }
 
-    /// <summary>Recalcula o rascunho da temporada (quem está em academia agora), preservando as distribuições válidas.</summary>
-    private async Task<(List<AcademiaPdAtleta> Linhas, Dictionary<int, Atleta> Atletas, Dictionary<int, AcademiaPotencial> Potenciais,
-        Dictionary<Guid, Dictionary<DepartamentoAcademia, int>> Departamentos)> RecalcularRascunhoAsync(int temporada, CancellationToken ct)
+    /// <summary>Rascunho da temporada: linhas, atletas e o que decide quem escolhe (academias com dono e o prazo dos donos).</summary>
+    private sealed record Rascunho(List<AcademiaPdAtleta> Linhas, Dictionary<int, Atleta> Atletas, Dictionary<int, AcademiaPotencial> Potenciais,
+        Dictionary<Guid, Dictionary<DepartamentoAcademia, int>> Departamentos, HashSet<Guid> ComDono, AcademiaPdPrazo? Prazo);
+
+    private async Task<HashSet<Guid>> AcademiasComDonoAsync(CancellationToken ct) =>
+        (await _db.AcademiaConcessoes.AsNoTracking().Where(c => c.EncerradaEm == null).Select(c => c.AcademiaId).Distinct()
+            .ToListAsync(ct)).ToHashSet();
+
+    private static int[]? Valores(PlayerAtributos? atributos) => atributos is null ? null : OverallPes.Valores(AtributosPes.ParaDto(atributos));
+
+    /// <summary>A escolha dos donos ainda vale com a conta de hoje (o total muda se entrar jogo novo ou departamento).</summary>
+    private static bool DonosValida(AcademiaPdAtleta l, int[]? valores)
+    {
+        if (l.DonosLivres is null) return false;
+        if (valores is null) return false;
+        var conta = Conta(l);
+        var livres = AcademiasDesenvolvimento.LerLivres(l.DonosLivres);
+        if (livres.Length != OverallPes.NumAtributos || livres.Sum() != conta.LivresDosDonos) return false;
+        if (conta.EspecialDosDonos > 0 && l.DonosAtributoEspecial is null) return false;
+        return AcademiasDesenvolvimento.Validar(valores, livres, conta.LivresDosDonos, l.Especial, conta.EspecialDosDonos,
+            conta.EspecialDosDonos > 0 ? l.DonosAtributoEspecial : null) is null;
+    }
+
+    private static void LimparDonos(AcademiaPdAtleta l)
+    {
+        l.DonosLivres = null;
+        l.DonosAtributoEspecial = null;
+        l.DonosPropostoPorId = null;
+        l.DonosPropostoEm = null;
+        l.DonosConfirmadoEm = null;
+    }
+
+    /// <summary>
+    /// Fim do prazo dos donos: a escolha deles (confirmada ou só proposta) + o PD do potencial pela sugestão; quem não escolheu
+    /// fica com a sugestão inteira. Sem atributos do jogo, espera (o admin vê o problema).
+    /// </summary>
+    private void Juntar(AcademiaPdAtleta l, Atleta a, Dictionary<DepartamentoAcademia, int>? deps)
+    {
+        if (a.Atributos?.PosicaoPes is not int pos) return;
+        var dto = AtributosPes.ParaDto(a.Atributos);
+        var valores = OverallPes.Valores(dto);
+        var conta = Conta(l);
+        if (DonosValida(l, valores))
+        {
+            var esp = conta.EspecialEfetivo > 0 ? l.DonosAtributoEspecial : null;
+            l.Livres = AcademiasDesenvolvimento.EscreverLivres(AcademiasDesenvolvimento.JuntarComPotencial(valores, pos, dto.PeFracoUso,
+                dto.PeFracoPrecisao, AcademiasDesenvolvimento.LerLivres(l.DonosLivres), esp, conta.Livres));
+            l.AtributoEspecial = esp;
+        }
+        else
+        {
+            LimparDonos(l);
+            Sugerir(l, a, deps);
+        }
+        l.JuntadoEm = AgoraUtc;
+    }
+
+    /// <summary>Sugestão para a linha inteira (admin e fim do prazo sem escolha dos donos).</summary>
+    private static void Sugerir(AcademiaPdAtleta l, Atleta a, Dictionary<DepartamentoAcademia, int>? deps)
+    {
+        if (a.Atributos?.PosicaoPes is not int pos) return;
+        var dto = AtributosPes.ParaDto(a.Atributos);
+        var valores = OverallPes.Valores(dto);
+        // Com Técnico e Físico, a sugestão fica com o grupo que mais pesa no overall da posição (goleiro, zagueiro...).
+        if (l.Especial is not null && EspeciaisQueValem(deps, l.Jogos).Count == 2)
+        {
+            var pesos = OverallPes.Pesos(pos, valores, dto.PeFracoUso, dto.PeFracoPrecisao);
+            var melhor = AcademiasDesenvolvimento.AtributosTecnico.Max(i => pesos[i]) >= AcademiasDesenvolvimento.AtributosFisico.Max(i => pesos[i])
+                ? DepartamentoAcademia.DesenvolvimentoTecnico
+                : DepartamentoAcademia.PreparacaoFisica;
+            if (melhor != l.Especial)
+            {
+                l.Especial = melhor;
+                Contar(l, a.PdBase, deps);
+            }
+        }
+        var conta = Conta(l);
+        var (livres, especial) = AcademiasDesenvolvimento.Sugerir(valores, pos, dto.PeFracoUso, dto.PeFracoPrecisao, conta.Livres,
+            l.Especial, conta.EspecialEfetivo);
+        l.Livres = AcademiasDesenvolvimento.EscreverLivres(livres);
+        l.AtributoEspecial = conta.EspecialEfetivo > 0 ? especial : null;
+    }
+
+    /// <summary>
+    /// Recalcula o rascunho da temporada (quem está em academia agora), preservando as distribuições válidas. Com
+    /// <paramref name="soAcademia"/>, só os atletas dela (aba dos donos). No fim do prazo dos donos, junta a escolha deles.
+    /// </summary>
+    private async Task<Rascunho> RecalcularRascunhoAsync(int temporada, CancellationToken ct, Guid? soAcademia = null)
     {
         await PreencherPotenciaisAsync(ct);
         var aniversariosDepois = await _db.EnvelhecimentosTemporada.AsNoTracking().CountAsync(e => e.Temporada > temporada, ct);
 
         var atletas = (await _db.AcademiaVinculos.AsNoTracking()
-                .Where(v => v.SaidaEm == null && !v.Complemento && v.Jogador.Age != null)
+                .Where(v => v.SaidaEm == null && !v.Complemento && v.Jogador.Age != null && (soAcademia == null || v.AcademiaId == soAcademia))
                 .Select(v => new
                 {
                     v.PlayerId, v.Jogador.Name, Posicao = v.Jogador.Position.Name, v.AcademiaId, Academia = v.Academia.Nome,
@@ -280,15 +365,21 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         var departamentos = (await _db.AcademiaDepartamentos.AsNoTracking().ToListAsync(ct))
             .GroupBy(d => d.AcademiaId)
             .ToDictionary(g => g.Key, g => g.ToDictionary(d => d.Tipo, d => d.Nivel));
+        var comDono = await AcademiasComDonoAsync(ct);
+        var prazo = await _db.AcademiaPdPrazos.AsNoTracking().FirstOrDefaultAsync(p => p.Temporada == temporada, ct);
+        var agora = AgoraUtc;
+        var prazoAcabou = prazo is not null && prazo.FechaEm <= agora;
 
-        var linhas = await _db.AcademiaPdAtletas.Where(l => l.Temporada == temporada).ToListAsync(ct);
-        foreach (var sobra in linhas.Where(l => !atletas.ContainsKey(l.PlayerId)).ToList())
+        var linhas = await _db.AcademiaPdAtletas
+            .Where(l => l.Temporada == temporada && (soAcademia == null || l.AcademiaId == soAcademia || ids.Contains(l.PlayerId)))
+            .ToListAsync(ct);
+        foreach (var sobra in linhas.Where(l => !atletas.ContainsKey(l.PlayerId) && (soAcademia == null || l.AcademiaId == soAcademia)).ToList())
         {
             _db.AcademiaPdAtletas.Remove(sobra);
             linhas.Remove(sobra);
         }
+        linhas.RemoveAll(l => !atletas.ContainsKey(l.PlayerId));
 
-        var agora = AgoraUtc;
         foreach (var a in atletas.Values)
         {
             var linha = linhas.FirstOrDefault(l => l.PlayerId == a.PlayerId);
@@ -299,18 +390,27 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 linhas.Add(linha);
             }
             var (j, media) = jogos.GetValueOrDefault(a.PlayerId);
+            if (linha.AcademiaId != a.AcademiaId && linha.AcademiaId != Guid.Empty)
+            {
+                // Trocou de academia: a escolha era dos donos de antes.
+                LimparDonos(linha);
+                linha.JuntadoEm = null;
+                linha.Livres = null;
+                linha.AtributoEspecial = null;
+            }
             linha.AcademiaId = a.AcademiaId;
             linha.Idade = a.Idade;
             linha.Jogos = j;
             linha.Media = media;
             linha.PotencialAntes = potenciais.TryGetValue(a.PlayerId, out var pot) ? pot.Potencial : AcademiasDesenvolvimento.PotencialMinimo;
             linha.AtualizadoEm = agora;
-            Contar(linha, a.PdBase, departamentos.GetValueOrDefault(a.AcademiaId));
+            var deps = departamentos.GetValueOrDefault(a.AcademiaId);
+            Contar(linha, a.PdBase, deps);
 
             // Distribuição que não bate mais com a conta volta a ficar em branco.
             var livres = AcademiasDesenvolvimento.LerLivres(linha.Livres);
             var conta = Conta(linha);
-            var valores = a.Atributos is null ? null : OverallPes.Valores(AtributosPes.ParaDto(a.Atributos));
+            var valores = Valores(a.Atributos);
             if (linha.Livres is not null && (valores is null
                     || livres.Sum() > conta.Livres
                     || AcademiasDesenvolvimento.Validar(valores, livres, livres.Sum(), linha.Especial, conta.EspecialEfetivo,
@@ -320,9 +420,15 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 linha.AtributoEspecial = null;
             }
             if (conta.EspecialEfetivo == 0) linha.AtributoEspecial = null;
+
+            if (comDono.Contains(a.AcademiaId) && linha.JuntadoEm is null)
+            {
+                if (linha.DonosLivres is not null && !DonosValida(linha, valores)) LimparDonos(linha);
+                if (prazoAcabou) Juntar(linha, a, deps);
+            }
         }
         await _db.SaveChangesAsync(ct);
-        return (linhas, atletas, potenciais, departamentos);
+        return new Rascunho(linhas, atletas, potenciais, departamentos, comDono, prazo);
     }
 
     private static AcademiasDesenvolvimento.PdConta Conta(AcademiaPdAtleta l) =>
@@ -358,16 +464,40 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
             .Select(x => x.d)
             .ToList();
 
-    private static string? Problema(AcademiaPdAtleta l, int[]? valores)
+    /// <summary>Academia com dono cuja escolha ainda não foi juntada: o admin espera o prazo.</summary>
+    private static bool EsperandoDonos(AcademiaPdAtleta l, HashSet<Guid> comDono) =>
+        l.AplicadoEm is null && comDono.Contains(l.AcademiaId) && l.JuntadoEm is null;
+
+    private static string? Problema(AcademiaPdAtleta l, int[]? valores, Rascunho? r = null)
     {
         if (l.AplicadoEm is not null) return l.OverallAntes is null && l.Total > 0 ? "Sem atributos do jogo: nada aplicado." : null;
         if (valores is null) return "Sem atributos do jogo: não recebe PD (cadastre no Editor PES antes de aplicar).";
         var conta = Conta(l);
         if (conta.Total == 0) return null;
+        if (r is not null && EsperandoDonos(l, r.ComDono))
+            return r.Prazo is null ? "Os donos escolhem: marque o prazo deles." : "Esperando o prazo dos donos acabar.";
         var livres = AcademiasDesenvolvimento.LerLivres(l.Livres);
         if (livres.Sum() < conta.Livres) return $"Faltam {conta.Livres - livres.Sum()} PD para distribuir.";
         if (conta.EspecialEfetivo > 0 && l.AtributoEspecial is null) return "Falta o atributo do PD do departamento.";
         return AcademiasDesenvolvimento.Validar(valores, livres, conta.Livres, l.Especial, conta.EspecialEfetivo, l.AtributoEspecial);
+    }
+
+    private async Task<Dictionary<Guid, string>> NomesDosTimesAsync(IEnumerable<Guid?> ids, CancellationToken ct)
+    {
+        var lista = ids.OfType<Guid>().Distinct().ToList();
+        return lista.Count == 0 ? new()
+            : await _db.Teams.AsNoTracking().Where(t => lista.Contains(t.TeamId)).ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
+    }
+
+    /// <summary>Situação da escolha dos donos, para o admin.</summary>
+    private static string? SituacaoDosDonos(AcademiaPdAtleta l, bool temDono, Dictionary<Guid, string> nomes)
+    {
+        if (!temDono) return null;
+        if (l.JuntadoEm is not null)
+            return l.DonosLivres is null ? "Donos não escolheram: sugestão." : "Escolha dos donos + PD do potencial.";
+        if (l.DonosLivres is null) return "Donos ainda não escolheram.";
+        var quem = l.DonosPropostoPorId is Guid p && nomes.TryGetValue(p, out var n) ? n : "um dos donos";
+        return l.DonosConfirmadoEm is not null ? $"Escolhido ({quem})." : $"Proposta de {quem}, falta o sócio confirmar.";
     }
 
     public async Task<AcademiaPdPreviaDto> PreviaPdAsync(int temporada, CancellationToken ct)
@@ -375,11 +505,13 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         var fechamento = await _db.AcademiaPdFechamentos.AsNoTracking().FirstOrDefaultAsync(f => f.Temporada == temporada, ct);
         if (fechamento is null)
         {
-            var (linhas, atletas, potenciais, deps) = await RecalcularRascunhoAsync(temporada, ct);
-            return new AcademiaPdPreviaDto(temporada, null, linhas
-                .Select(l => Dto(l, atletas[l.PlayerId], potenciais.GetValueOrDefault(l.PlayerId), deps.GetValueOrDefault(l.AcademiaId)))
+            var r = await RecalcularRascunhoAsync(temporada, ct);
+            var nomes = await NomesDosTimesAsync(r.Linhas.Select(l => l.DonosPropostoPorId), ct);
+            return new AcademiaPdPreviaDto(temporada, null, r.Linhas
+                .Select(l => Dto(l, r.Atletas[l.PlayerId], r.Potenciais.GetValueOrDefault(l.PlayerId), r.Departamentos.GetValueOrDefault(l.AcademiaId),
+                    r, nomes))
                 .OrderBy(l => l.Academia).ThenByDescending(l => l.Total).ThenBy(l => l.Nome)
-                .ToList());
+                .ToList(), r.Prazo?.FechaEm);
         }
 
         var aplicadas = await _db.AcademiaPdAtletas.AsNoTracking()
@@ -390,18 +522,22 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                 l.Jogador.Overall
             })
             .ToListAsync(ct);
+        var prazo = await _db.AcademiaPdPrazos.AsNoTracking().FirstOrDefaultAsync(p => p.Temporada == temporada, ct);
         return new AcademiaPdPreviaDto(temporada, fechamento.AplicadoEm, aplicadas
             .Select(x => Dto(x.Linha, new Atleta(x.Linha.PlayerId, x.Name, x.Posicao, x.Linha.AcademiaId, x.Academia, x.Categoria,
-                x.Linha.PdBase, x.Linha.Idade, x.Overall, null), null, null))
+                x.Linha.PdBase, x.Linha.Idade, x.Overall, null), null, null, null, new()))
             .OrderBy(l => l.Academia).ThenByDescending(l => l.Total).ThenBy(l => l.Nome)
-            .ToList());
+            .ToList(), prazo?.FechaEm);
     }
 
-    private static AcademiaPdLinhaDto Dto(AcademiaPdAtleta l, Atleta a, AcademiaPotencial? pot, Dictionary<DepartamentoAcademia, int>? deps)
+    private static AcademiaPdLinhaDto Dto(AcademiaPdAtleta l, Atleta a, AcademiaPotencial? pot, Dictionary<DepartamentoAcademia, int>? deps,
+        Rascunho? r, Dictionary<Guid, string> nomes)
     {
-        var valores = a.Atributos is null ? null : OverallPes.Valores(AtributosPes.ParaDto(a.Atributos));
+        var valores = Valores(a.Atributos);
         var conta = Conta(l);
-        var podeTrocar = l.AplicadoEm is null && EspeciaisQueValem(deps, l.Jogos).Count == 2;
+        var temDono = r?.ComDono.Contains(l.AcademiaId) ?? (l.DonosLivres is not null || l.JuntadoEm is not null);
+        var travada = r is not null && EsperandoDonos(l, r.ComDono);
+        var podeTrocar = l.AplicadoEm is null && !travada && EspeciaisQueValem(deps, l.Jogos).Count == 2;
         var previsto = l.AplicadoEm is not null
             ? new AcademiasDesenvolvimento.PotencialMudanca(l.PotencialDepois ?? l.PotencialAntes, 0, 0, l.PotencialMotivo ?? "")
             : valores is null
@@ -410,8 +546,8 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         return new AcademiaPdLinhaDto(l.Id, l.PlayerId, a.Nome, a.Posicao, l.AcademiaId, a.Academia, a.Categoria, l.Idade,
             l.OverallAntes ?? a.Overall, l.Jogos, l.Media, l.PotencialAntes, l.PdBase, l.PdIdade, l.PdPotencial, l.PdDesempenho,
             l.PdCentro, l.PdEspecial, l.PdAnalise, l.Total, conta.Livres, l.Especial, podeTrocar,
-            AcademiasDesenvolvimento.LerLivres(l.Livres), l.AtributoEspecial, valores, Problema(l, valores), previsto.Novo, previsto.Motivo,
-            l.AplicadoEm, l.OverallAntes, l.OverallDepois);
+            AcademiasDesenvolvimento.LerLivres(l.Livres), l.AtributoEspecial, valores, Problema(l, valores, r), previsto.Novo, previsto.Motivo,
+            l.AplicadoEm, l.OverallAntes, l.OverallDepois, temDono, SituacaoDosDonos(l, temDono, nomes), travada);
     }
 
     private async Task GarantirAbertaAsync(int temporada, CancellationToken ct)
@@ -429,15 +565,11 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                     ?? throw new KeyNotFoundException("Atleta não encontrado na conta de PD.");
         await GarantirAbertaAsync(linha.Temporada, ct);
         if (linha.Jogador.Atributos is null) throw new InvalidOperationException("Atleta sem atributos do jogo.");
+        if (EsperandoDonos(linha, await AcademiasComDonoAsync(ct)))
+            throw new InvalidOperationException("Os donos desta academia escolhem os PD: você só pode ajustar depois do prazo deles.");
 
         var deps = linha.Academia.Departamentos.ToDictionary(d => d.Tipo, d => d.Nivel);
-        if (especial is DepartamentoAcademia e && e != linha.Especial)
-        {
-            if (!EspeciaisQueValem(deps, linha.Jogos).Contains(e))
-                throw new InvalidOperationException(
-                    $"{AcademiasDesenvolvimento.Departamento(e).Nome} não dá PD a este atleta (Nível II só vale com {AcademiasDesenvolvimento.JogosMinimos}+ jogos).");
-            linha.Especial = e;
-        }
+        TrocarEspecial(linha, especial, deps);
         Contar(linha, linha.Academia.PdBase, deps);
         var conta = Conta(linha);
 
@@ -453,38 +585,27 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         await _db.SaveChangesAsync(ct);
     }
 
+    private static void TrocarEspecial(AcademiaPdAtleta linha, DepartamentoAcademia? especial, Dictionary<DepartamentoAcademia, int> deps)
+    {
+        if (especial is not DepartamentoAcademia e || e == linha.Especial) return;
+        if (!EspeciaisQueValem(deps, linha.Jogos).Contains(e))
+            throw new InvalidOperationException(
+                $"{AcademiasDesenvolvimento.Departamento(e).Nome} não dá PD a este atleta (Nível II só vale com {AcademiasDesenvolvimento.JogosMinimos}+ jogos).");
+        linha.Especial = e;
+    }
+
     public async Task<int> SugerirAsync(int temporada, bool refazerTodas, CancellationToken ct)
     {
         await GarantirAbertaAsync(temporada, ct);
-        var (linhas, atletas, _, departamentos) = await RecalcularRascunhoAsync(temporada, ct);
+        var r = await RecalcularRascunhoAsync(temporada, ct);
         var n = 0;
-        foreach (var l in linhas)
+        foreach (var l in r.Linhas)
         {
-            var a = atletas[l.PlayerId];
-            if (a.Atributos?.PosicaoPes is not int pos) continue;
-            var dto = AtributosPes.ParaDto(a.Atributos);
-            var valores = OverallPes.Valores(dto);
-            if (!refazerTodas && Problema(l, valores) is null) continue;
-
-            // Com Técnico e Físico, a sugestão fica com o grupo que mais pesa no overall da posição (goleiro, zagueiro...).
-            var deps = departamentos.GetValueOrDefault(l.AcademiaId);
-            if (l.Especial is not null && EspeciaisQueValem(deps, l.Jogos).Count == 2)
-            {
-                var pesos = OverallPes.Pesos(pos, valores, dto.PeFracoUso, dto.PeFracoPrecisao);
-                var melhor = AcademiasDesenvolvimento.AtributosTecnico.Max(i => pesos[i]) >= AcademiasDesenvolvimento.AtributosFisico.Max(i => pesos[i])
-                    ? DepartamentoAcademia.DesenvolvimentoTecnico
-                    : DepartamentoAcademia.PreparacaoFisica;
-                if (melhor != l.Especial)
-                {
-                    l.Especial = melhor;
-                    Contar(l, a.PdBase, deps);
-                }
-            }
-            var conta = Conta(l);
-            var (livres, especial) = AcademiasDesenvolvimento.Sugerir(valores, pos, dto.PeFracoUso, dto.PeFracoPrecisao, conta.Livres,
-                l.Especial, conta.EspecialEfetivo);
-            l.Livres = AcademiasDesenvolvimento.EscreverLivres(livres);
-            l.AtributoEspecial = conta.EspecialEfetivo > 0 ? especial : null;
+            var a = r.Atletas[l.PlayerId];
+            if (a.Atributos?.PosicaoPes is null) continue;
+            if (EsperandoDonos(l, r.ComDono)) continue; // durante o prazo, quem escolhe são os donos
+            if (!refazerTodas && Problema(l, Valores(a.Atributos), r) is null) continue;
+            Sugerir(l, a, r.Departamentos.GetValueOrDefault(l.AcademiaId));
             l.AtualizadoEm = AgoraUtc;
             n++;
         }
@@ -496,12 +617,13 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         EmTransacaoAsync(async () =>
         {
             await GarantirAbertaAsync(temporada, ct);
-            var (linhas, atletas, potenciais, _) = await RecalcularRascunhoAsync(temporada, ct);
+            var r = await RecalcularRascunhoAsync(temporada, ct);
+            var (linhas, atletas, potenciais) = (r.Linhas, r.Atletas, r.Potenciais);
             if (linhas.Count == 0) throw new InvalidOperationException("Nenhum atleta de academia para receber PD.");
 
             var pendentes = linhas
                 .Where(l => atletas[l.PlayerId].Atributos is not null)
-                .Select(l => (l, Problema: Problema(l, OverallPes.Valores(AtributosPes.ParaDto(atletas[l.PlayerId].Atributos!)))))
+                .Select(l => (l, Problema: Problema(l, OverallPes.Valores(AtributosPes.ParaDto(atletas[l.PlayerId].Atributos!)), r)))
                 .Where(x => x.Problema is not null)
                 .ToList();
             if (pendentes.Count > 0)
@@ -615,6 +737,214 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
                    + (marcos > 0 ? $" {marcos} PR por overall 80/85." : "")
                    + " As mudanças vão para o Editor PES.";
         }, ct);
+
+    // ── Prazo e escolha dos donos (Marcola, 20/12/2026) ─────────────────────────
+
+    public async Task<string> MarcarPrazoPdAsync(int temporada, DateTime? fechaEmUtc, CancellationToken ct)
+    {
+        await GarantirAbertaAsync(temporada, ct);
+        var prazo = await _db.AcademiaPdPrazos.FirstOrDefaultAsync(p => p.Temporada == temporada, ct);
+        var agora = AgoraUtc;
+        if (fechaEmUtc is not DateTime fim)
+        {
+            if (prazo is not null) _db.AcademiaPdPrazos.Remove(prazo);
+        }
+        else
+        {
+            if (prazo is null) _db.AcademiaPdPrazos.Add(prazo = new AcademiaPdPrazo { Temporada = temporada });
+            prazo.FechaEm = DateTime.SpecifyKind(fim, DateTimeKind.Utc);
+            prazo.MarcadoEm = agora;
+        }
+
+        // Sem prazo ou com prazo no futuro, o que foi juntado no fim do prazo volta a ser só a escolha dos donos.
+        var desfeitas = 0;
+        if (fechaEmUtc is null || fechaEmUtc > agora)
+        {
+            var comDono = await AcademiasComDonoAsync(ct);
+            foreach (var l in await _db.AcademiaPdAtletas.Where(l => l.Temporada == temporada && l.JuntadoEm != null && l.AplicadoEm == null).ToListAsync(ct))
+            {
+                if (!comDono.Contains(l.AcademiaId)) continue;
+                l.JuntadoEm = null;
+                l.Livres = null;
+                l.AtributoEspecial = null;
+                desfeitas++;
+            }
+        }
+        await _db.SaveChangesAsync(ct);
+        var texto = fechaEmUtc is DateTime f
+            ? $"Prazo dos donos até {TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(f, DateTimeKind.Utc), HorarioDeBrasilia.Fuso):dd/MM HH\\:mm}."
+            : "Prazo dos donos tirado.";
+        return desfeitas > 0 ? $"{texto} {desfeitas} atleta(s) voltaram para a escolha dos donos." : texto;
+    }
+
+    /// <summary>Temporada da escolha dos donos: a do prazo marcado e ainda não aplicado; sem prazo, a atual.</summary>
+    private async Task<int?> TemporadaDosDonosAsync(CancellationToken ct) =>
+        await _db.AcademiaPdPrazos.AsNoTracking()
+            .Where(p => !_db.AcademiaPdFechamentos.Any(f => f.Temporada == p.Temporada))
+            .OrderByDescending(p => p.Temporada).Select(p => (int?)p.Temporada).FirstOrDefaultAsync(ct)
+        ?? await TemporadaAtualAsync(ct);
+
+    private async Task<(Guid Eu, IReadOnlyList<Guid> Donos)> DonoObrigatorioAsync(Guid academiaId, string? token, CancellationToken ct)
+    {
+        var donos = await _db.DonosDaAcademiaAsync(academiaId, ct);
+        var eu = await _db.TimeIdPorTokenAsync(token, ct);
+        if (eu is not Guid g || !donos.Contains(g)) throw new UnauthorizedAccessException("Só os donos da academia escolhem os PD.");
+        return (g, donos);
+    }
+
+    /// <summary>Prazo aberto agora (marcado, não acabou, PD não aplicados). Devolve a temporada.</summary>
+    private async Task<int> PrazoAbertoAsync(CancellationToken ct)
+    {
+        var temporada = await TemporadaDosDonosAsync(ct) ?? throw new InvalidOperationException("Nenhuma temporada em andamento.");
+        await GarantirAbertaAsync(temporada, ct);
+        var prazo = await _db.AcademiaPdPrazos.AsNoTracking().FirstOrDefaultAsync(p => p.Temporada == temporada, ct);
+        if (prazo is null) throw new InvalidOperationException("A CBFV ainda não abriu o prazo dos PD (abre quando a Liga de Base acaba).");
+        if (prazo.FechaEm <= AgoraUtc) throw new InvalidOperationException("O prazo dos PD acabou.");
+        return temporada;
+    }
+
+    public async Task<AcademiaPdDonosDto?> PdDosDonosAsync(Guid academiaId, string? token, bool admin, CancellationToken ct)
+    {
+        var donos = await _db.DonosDaAcademiaAsync(academiaId, ct);
+        if (donos.Count == 0) return null;
+        var eu = await _db.TimeIdPorTokenAsync(token, ct);
+        var souDono = eu is Guid g && donos.Contains(g);
+        if (!souDono && !admin) return null;
+        var dupla = donos.Count > 1;
+
+        var temporada = await TemporadaDosDonosAsync(ct);
+        if (temporada is not int t) return null;
+        var fechamento = await _db.AcademiaPdFechamentos.AsNoTracking().FirstOrDefaultAsync(f => f.Temporada == t, ct);
+        var prazo = await _db.AcademiaPdPrazos.AsNoTracking().FirstOrDefaultAsync(p => p.Temporada == t, ct);
+        var vazio = new AcademiaPdDonosDto(academiaId, t, prazo?.FechaEm, false, fechamento?.AplicadoEm, false, dupla, 0, 0, 0, []);
+        if (prazo is null && fechamento is null) return vazio;
+
+        List<(AcademiaPdAtleta L, Atleta A)> linhas;
+        if (fechamento is not null)
+        {
+            linhas = (await _db.AcademiaPdAtletas.AsNoTracking()
+                    .Where(l => l.Temporada == t && l.AcademiaId == academiaId)
+                    .Select(l => new { L = l, l.Jogador.Name, Posicao = l.Jogador.Position.Name, l.Jogador.Overall })
+                    .ToListAsync(ct))
+                .Select(x => (x.L, new Atleta(x.L.PlayerId, x.Name, x.Posicao, academiaId, "", default, x.L.PdBase, x.L.Idade, x.Overall, null)))
+                .ToList();
+        }
+        else
+        {
+            var r = await RecalcularRascunhoAsync(t, ct, academiaId);
+            linhas = r.Linhas.Where(l => l.AcademiaId == academiaId).Select(l => (l, r.Atletas[l.PlayerId])).ToList();
+        }
+
+        var aberto = fechamento is null && prazo is not null && prazo.FechaEm > AgoraUtc;
+        var deps = await _db.AcademiaDepartamentos.AsNoTracking().Where(d => d.AcademiaId == academiaId).ToDictionaryAsync(d => d.Tipo, d => d.Nivel, ct);
+        var itens = linhas.Select(x =>
+        {
+            var (l, a) = x;
+            var conta = Conta(l);
+            var valores = Valores(a.Atributos);
+            var escolhido = l.DonosLivres is not null;
+            var meuOk = aberto && escolhido && l.DonosConfirmadoEm is null && l.DonosPropostoPorId != eu && souDono;
+            var situacao =
+                l.AplicadoEm is not null ? (l.OverallDepois is int od && l.OverallAntes is int oa ? $"aplicado: {oa} → {od}" : "aplicado")
+                : conta.TotalDosDonos == 0 ? "nada a distribuir"
+                : valores is null && aberto ? "sem atributos do jogo (a CBFV cadastra)"
+                : l.JuntadoEm is not null ? (escolhido ? "prazo acabou: vale a escolha de vocês" : "prazo acabou: ficou a sugestão da CBFV")
+                : !escolhido ? (aberto ? "falta escolher" : "não escolhido")
+                : l.DonosConfirmadoEm is not null || !dupla ? "escolhido"
+                : l.DonosPropostoPorId == eu ? "você propôs, falta o sócio confirmar"
+                : "o sócio propôs, falta você confirmar";
+            return new AcademiaPdDonosLinhaDto(l.Id, l.PlayerId, a.Nome, a.Posicao, l.Idade, l.OverallAntes ?? a.Overall, l.Jogos, l.Media,
+                l.PdBase, l.PdIdade, l.PdDesempenho, l.PdCentro, l.PdEspecial, l.PdAnalise, conta.TotalDosDonos, conta.LivresDosDonos,
+                l.Especial, aberto && EspeciaisQueValem(deps, l.Jogos).Count == 2,
+                AcademiasDesenvolvimento.LerLivres(l.DonosLivres), l.DonosAtributoEspecial, valores, situacao, meuOk, escolhido, l.OverallDepois);
+        }).OrderByDescending(l => l.Total).ThenBy(l => l.Nome).ToList();
+
+        var pendentes = itens.Where(l => aberto && l.Total > 0 && l.Atributos is not null).ToList();
+        var esperandoSocio = linhas.Count(x => aberto && dupla && x.L.DonosLivres is not null && x.L.DonosConfirmadoEm is null && x.L.DonosPropostoPorId == eu);
+        return vazio with
+        {
+            Aberto = aberto, PossoEscolher = aberto && souDono, Linhas = itens,
+            SemEscolha = pendentes.Count(l => !l.Escolhido), EsperandoMeuOk = pendentes.Count(l => l.EsperandoMeuOk),
+            EsperandoOSocio = esperandoSocio
+        };
+    }
+
+    private void GravarDosDonos(AcademiaPdAtleta l, IReadOnlyList<int> livres, int? especial, Guid eu, int donos)
+    {
+        var agora = AgoraUtc;
+        l.DonosLivres = AcademiasDesenvolvimento.EscreverLivres(livres);
+        l.DonosAtributoEspecial = especial;
+        l.DonosPropostoPorId = eu;
+        l.DonosPropostoEm = agora;
+        l.DonosConfirmadoEm = donos > 1 ? null : agora; // sozinho, já vale; na dupla, o outro confirma
+        l.AtualizadoEm = agora;
+    }
+
+    public async Task<string> SalvarPdDosDonosAsync(Guid academiaId, string? token, Guid linhaId, IReadOnlyList<int> livres, int? atributoEspecial,
+        DepartamentoAcademia? especial, CancellationToken ct)
+    {
+        var (eu, donos) = await DonoObrigatorioAsync(academiaId, token, ct);
+        var temporada = await PrazoAbertoAsync(ct);
+        var r = await RecalcularRascunhoAsync(temporada, ct, academiaId);
+        var linha = r.Linhas.FirstOrDefault(l => l.Id == linhaId && l.AcademiaId == academiaId)
+                    ?? throw new KeyNotFoundException("Atleta não encontrado nos PD da academia.");
+        var atleta = r.Atletas[linha.PlayerId];
+        var valores = Valores(atleta.Atributos) ?? throw new InvalidOperationException("Atleta sem atributos do jogo: a CBFV precisa cadastrar.");
+
+        var deps = r.Departamentos.GetValueOrDefault(academiaId) ?? new();
+        TrocarEspecial(linha, especial, deps);
+        Contar(linha, atleta.PdBase, deps);
+        var conta = Conta(linha);
+        if (conta.TotalDosDonos == 0) throw new InvalidOperationException("Este atleta não tem PD para distribuir.");
+        if (livres.Sum() != conta.LivresDosDonos)
+            throw new InvalidOperationException($"Distribua exatamente {conta.LivresDosDonos} PD (estão {livres.Sum()}).");
+        var esp = conta.EspecialDosDonos > 0 ? atributoEspecial : null;
+        if (conta.EspecialDosDonos > 0 && esp is null) throw new InvalidOperationException("Escolha o atributo do PD do departamento (★).");
+        var problema = AcademiasDesenvolvimento.Validar(valores, livres, conta.LivresDosDonos, linha.Especial, conta.EspecialDosDonos, esp);
+        if (problema is not null) throw new InvalidOperationException(problema);
+
+        GravarDosDonos(linha, livres, esp, eu, donos.Count);
+        await _db.SaveChangesAsync(ct);
+        return donos.Count > 1 ? $"{atleta.Nome}: proposta salva. Falta o sócio confirmar." : $"{atleta.Nome}: PD escolhidos.";
+    }
+
+    public async Task<string> ConfirmarPdDosDonosAsync(Guid academiaId, string? token, Guid? linhaId, CancellationToken ct)
+    {
+        var (eu, _) = await DonoObrigatorioAsync(academiaId, token, ct);
+        var temporada = await PrazoAbertoAsync(ct);
+        var r = await RecalcularRascunhoAsync(temporada, ct, academiaId);
+        var alvo = r.Linhas.Where(l => l.AcademiaId == academiaId && (linhaId == null || l.Id == linhaId)
+                                       && l.DonosLivres is not null && l.DonosConfirmadoEm is null && l.DonosPropostoPorId != eu).ToList();
+        if (alvo.Count == 0) throw new InvalidOperationException("Nenhuma proposta do sócio para confirmar.");
+        var agora = AgoraUtc;
+        foreach (var l in alvo) l.DonosConfirmadoEm = agora;
+        await _db.SaveChangesAsync(ct);
+        return alvo.Count == 1 ? $"{r.Atletas[alvo[0].PlayerId].Nome}: confirmado." : $"{alvo.Count} atletas confirmados.";
+    }
+
+    public async Task<string> SugestaoParaDonosAsync(Guid academiaId, string? token, Guid? linhaId, CancellationToken ct)
+    {
+        var (eu, donos) = await DonoObrigatorioAsync(academiaId, token, ct);
+        var temporada = await PrazoAbertoAsync(ct);
+        var r = await RecalcularRascunhoAsync(temporada, ct, academiaId);
+        var n = 0;
+        foreach (var l in r.Linhas.Where(l => l.AcademiaId == academiaId && (linhaId == null ? l.DonosLivres is null : l.Id == linhaId)))
+        {
+            var a = r.Atletas[l.PlayerId];
+            if (a.Atributos?.PosicaoPes is not int pos) continue;
+            var conta = Conta(l);
+            if (conta.TotalDosDonos == 0) continue;
+            var dto = AtributosPes.ParaDto(a.Atributos);
+            var (livres, especial) = AcademiasDesenvolvimento.Sugerir(OverallPes.Valores(dto), pos, dto.PeFracoUso, dto.PeFracoPrecisao,
+                conta.LivresDosDonos, l.Especial, conta.EspecialDosDonos);
+            GravarDosDonos(l, livres, conta.EspecialDosDonos > 0 ? especial : null, eu, donos.Count);
+            n++;
+        }
+        if (n == 0) throw new InvalidOperationException(linhaId is null ? "Todos os atletas já têm escolha." : "Nada a sugerir para este atleta.");
+        await _db.SaveChangesAsync(ct);
+        var fim = donos.Count > 1 ? " Falta o sócio confirmar." : "";
+        return (n == 1 ? "Sugestão posta em 1 atleta." : $"Sugestão posta em {n} atletas.") + fim;
+    }
 
     private static AcademiaPdLancamento Lancamento(AcademiaPdAtleta l, int indice, int quantidade, string origem, DateTime agora) => new()
     {

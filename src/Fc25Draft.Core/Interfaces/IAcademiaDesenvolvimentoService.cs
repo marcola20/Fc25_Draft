@@ -24,7 +24,7 @@ public interface IAcademiaDesenvolvimentoService
     /// <summary>Correção do admin (Art. 37).</summary>
     Task AjustarPotencialAsync(int playerId, int potencial, CancellationToken ct);
 
-    // ── PD da temporada (só admin) ─────────────────────────────────────────────
+    // ── PD da temporada (admin) ─────────────────────────────────────────────
     /// <summary>Conta de PD de cada atleta (rascunho recalculado até aplicar; depois, o que foi aplicado).</summary>
     Task<AcademiaPdPreviaDto> PreviaPdAsync(int temporada, CancellationToken ct);
 
@@ -35,6 +35,23 @@ public interface IAcademiaDesenvolvimentoService
 
     /// <summary>Aplica os PD nos atributos (EvolucaoPes para o Editor PES) e atualiza o potencial. Uma vez por temporada.</summary>
     Task<string> AplicarPdAsync(int temporada, CancellationToken ct);
+
+    /// <summary>Admin: marca (ou tira, com nulo) o fim do prazo dos donos. Reabrir desfaz o que foi juntado no fim do prazo.</summary>
+    Task<string> MarcarPrazoPdAsync(int temporada, DateTime? fechaEmUtc, CancellationToken ct);
+
+    // ── PD da temporada (donos da academia) ────────────────────────────────────
+    /// <summary>Aba "PD da temporada" da Minha Academia. Nulo se quem vê não é dono (nem admin) ou a academia não tem dono.</summary>
+    Task<AcademiaPdDonosDto?> PdDosDonosAsync(Guid academiaId, string? token, bool admin, CancellationToken ct);
+
+    /// <summary>Dono salva a distribuição de um atleta (na dupla vira proposta para o outro confirmar).</summary>
+    Task<string> SalvarPdDosDonosAsync(Guid academiaId, string? token, Guid linhaId, IReadOnlyList<int> livres, int? atributoEspecial,
+        DepartamentoAcademia? especial, CancellationToken ct);
+
+    /// <summary>Confirma o que o outro sócio propôs (um atleta ou, com nulo, todos).</summary>
+    Task<string> ConfirmarPdDosDonosAsync(Guid academiaId, string? token, Guid? linhaId, CancellationToken ct);
+
+    /// <summary>Preenche com a sugestão (um atleta ou, com nulo, os que ainda não têm escolha).</summary>
+    Task<string> SugestaoParaDonosAsync(Guid academiaId, string? token, Guid? linhaId, CancellationToken ct);
 
     // ── Reputação ──────────────────────────────────────────────────────────────
     Task<IReadOnlyList<AcademiaReputacaoDto>> ReputacaoAsync(int temporada, CancellationToken ct);

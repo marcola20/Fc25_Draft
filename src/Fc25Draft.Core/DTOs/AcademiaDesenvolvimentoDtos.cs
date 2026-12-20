@@ -69,12 +69,65 @@ public record AcademiaPdLinhaDto(
     string MotivoPotencial,
     DateTime? AplicadoEm,
     int? OverallAntes,
-    int? OverallDepois);
+    int? OverallDepois,
+    /// <summary>A academia tem dono: os donos escolhem até o prazo.</summary>
+    bool TemDono,
+    /// <summary>Situação da escolha dos donos (nulo sem dono).</summary>
+    string? Donos,
+    /// <summary>O admin ainda não pode mexer (prazo dos donos não acabou).</summary>
+    bool Travada);
 
 public record AcademiaPdPreviaDto(
     int Temporada,
     DateTime? AplicadoEm,
-    IReadOnlyList<AcademiaPdLinhaDto> Linhas);
+    IReadOnlyList<AcademiaPdLinhaDto> Linhas,
+    /// <summary>Fim do prazo dos donos (UTC); nulo = não marcado.</summary>
+    DateTime? PrazoDonos);
+
+/// <summary>Um atleta na aba de PD dos donos (sem o PD do potencial, que fica escondido).</summary>
+public record AcademiaPdDonosLinhaDto(
+    Guid Id,
+    int PlayerId,
+    string Nome,
+    string? Posicao,
+    int Idade,
+    int Overall,
+    int Jogos,
+    double? Media,
+    int PdBase,
+    int PdIdade,
+    int PdDesempenho,
+    int PdCentro,
+    int PdEspecial,
+    int PdAnalise,
+    /// <summary>Total que os donos distribuem (sem o potencial).</summary>
+    int Total,
+    int Livres,
+    DepartamentoAcademia? Especial,
+    bool PodeTrocarEspecial,
+    int[] Distribuicao,
+    int? AtributoEspecial,
+    int[]? Atributos,
+    string Situacao,
+    /// <summary>O outro sócio propôs e falta eu confirmar.</summary>
+    bool EsperandoMeuOk,
+    bool Escolhido,
+    int? OverallDepois);
+
+public record AcademiaPdDonosDto(
+    Guid AcademiaId,
+    int Temporada,
+    /// <summary>Fim do prazo (UTC); nulo = a CBFV ainda não abriu.</summary>
+    DateTime? PrazoFechaEm,
+    bool Aberto,
+    DateTime? AplicadoEm,
+    /// <summary>Quem vê é dono e o prazo está aberto.</summary>
+    bool PossoEscolher,
+    bool Dupla,
+    int SemEscolha,
+    int EsperandoMeuOk,
+    int EsperandoOSocio,
+    IReadOnlyList<AcademiaPdDonosLinhaDto> Linhas);
 
 public record AcademiaReputacaoDto(
     Guid Id,

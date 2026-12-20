@@ -1,0 +1,103 @@
+@using Fc25Draft.Core.Utilities
+@* Editor da distribuição de PD de um atleta: livres por atributo (+/−) e o PD do departamento (★). Usado pelo admin
+   (/admin/academias/pd) e pelos donos (aba "PD da temporada" da Minha Academia). *@
+
+@{
+    var usados = Edicao.Livres.Sum();
+    var grupoEspecial = Edicao.Departamento is DepartamentoAcademia d ? AcademiasDesenvolvimento.AtributosDoEspecial(d) : [];
+}
+<div class="d-flex gap-3 align-items-center flex-wrap mb-2 small">
+    <span>PD @(Especial > 0 ? "livres" : "para distribuir"): <strong class="@(usados == Livres ? "text-success" : "text-danger")">@usados / @Livres</strong></span>
+    @if (Especial > 0)
+    {
+        <span>
+            PD do departamento:
+            @if (PodeTrocarEspecial)
+            {
+                <select class="form-select form-select-sm d-inline-block w-auto" @onchange="TrocarDepartamento">
+                    <option value="@DepartamentoAcademia.DesenvolvimentoTecnico" selected="@(Edicao.Departamento == DepartamentoAcademia.DesenvolvimentoTecnico)">Técnico (Passe/Finalização)</option>
+                    <option value="@DepartamentoAcademia.PreparacaoFisica" selected="@(Edicao.Departamento == DepartamentoAcademia.PreparacaoFisica)">Físico</option>
+                </select>
+            }
+            else
+            {
+                <strong>@(Edicao.Departamento == DepartamentoAcademia.PreparacaoFisica ? "Físico" : "Técnico (Passe/Finalização)")</strong>
+            }
+            → <strong class="@(Edicao.Especial is null ? "text-danger" : "text-success")">@(Edicao.Especial is int ei ? AtributosPes.Todos[ei].Nome : "escolha com ★")</strong>
+        </span>
+    }
+    <span class="ms-auto d-flex gap-2">
+        @Botoes
+        <button class="btn btn-sm btn-outline-secondary" @onclick="Limpar">Limpar</button>
+        <button class="btn btn-sm btn-primary" @onclick="() => OnSalvar.InvokeAsync(Edicao)" disabled="@Ocupado">@TextoSalvar</button>
+    </span>
+</div>
+<div class="row g-2">
+    @foreach (var g in AtributosPes.PorGrupo)
+    {
+        <div class="col-md-3 col-6">
+            <div class="fw-medium small mb-1">@g.Key</div>
+            @foreach (var a in g)
+            {
+                var i = AtributosPes.Todos.ToList().IndexOf(a);
+                var atual = Atributos[i];
+                var n = Edicao.Livres[i] + (Edicao.Especial == i ? 1 : 0);
+                <div class="d-flex align-items-center gap-1 small mb-1">
+                    <span class="flex-grow-1 text-truncate" title="@a.Nome">@a.Nome</span>
+                    <span class="text-muted">@atual@(n > 0 ? $"→{atual + n}" : "")</span>
+                    <button class="btn btn-outline-secondary btn-sm py-0 px-1" @onclick="() => Mudar(i, -1)" disabled="@(Edicao.Livres[i] == 0)">−</button>
+                    <span class="fw-semibold" style="min-width: 1.2em; text-align: center;">@(Edicao.Livres[i] > 0 ? Edicao.Livres[i].ToString() : "")</span>
+                    <button class="btn btn-outline-secondary btn-sm py-0 px-1" @onclick="() => Mudar(i, 1)"
+                            disabled="@(usados >= Livres || n >= AcademiasDesenvolvimento.MaxPdPorAtributo || atual + n >= AtributosPes.Maximo)">+</button>
+                    @if (Especial > 0 && grupoEspecial.Contains(i))
+                    {
+                        <button class="btn btn-sm py-0 px-1 @(Edicao.Especial == i ? "btn-warning" : "btn-outline-warning")" title="PD do departamento aqui"
+                                @onclick="() => Edicao.Especial = Edicao.Especial == i ? null : i">★</button>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    public sealed class PdEdicao
+    {
+        public Guid Id { get; init; }
+        public int[] Livres { get; init; } = [];
+        public int? Especial { get; set; }
+        public DepartamentoAcademia? Departamento { get; set; }
+    }
+
+    [Parameter, EditorRequired] public PdEdicao Edicao { get; set; } = null!;
+
+    /// <summary>Atributos atuais (25, ordem de AtributosPes.Todos).</summary>
+    [Parameter, EditorRequired] public int[] Atributos { get; set; } = [];
+
+    /// <summary>PD livres a distribuir.</summary>
+    [Parameter] public int Livres { get; set; }
+
+    /// <summary>PD do departamento (Técnico/Físico) que cabe no total.</summary>
+    [Parameter] public int Especial { get; set; }
+
+    [Parameter] public bool PodeTrocarEspecial { get; set; }
+    [Parameter] public bool Ocupado { get; set; }
+    [Parameter] public string TextoSalvar { get; set; } = "Salvar";
+    [Parameter] public RenderFragment? Botoes { get; set; }
+    [Parameter] public EventCallback<PdEdicao> OnSalvar { get; set; }
+
+    private void Mudar(int i, int delta) => Edicao.Livres[i] = Math.Max(0, Edicao.Livres[i] + delta);
+
+    private void Limpar()
+    {
+        Array.Clear(Edicao.Livres);
+        Edicao.Especial = null;
+    }
+
+    private void TrocarDepartamento(ChangeEventArgs e)
+    {
+        if (!Enum.TryParse<DepartamentoAcademia>(e.Value?.ToString(), out var d) || d == Edicao.Departamento) return;
+        Edicao.Departamento = d;
+        Edicao.Especial = null;
+    }
+}

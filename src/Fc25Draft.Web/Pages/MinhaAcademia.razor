@@ -156,6 +156,23 @@
             </div>
         }
 
+        @if (_pd is { Aberto: true } pdAviso && (pdAviso.PossoEscolher || AdminAuth.IsAdmin) && pdAviso.SemEscolha + pdAviso.EsperandoMeuOk + pdAviso.EsperandoOSocio > 0)
+        {
+            <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2">
+                <span>
+                    <strong>PD da temporada:</strong>
+                    @string.Join(" · ", new[]
+                    {
+                        pdAviso.SemEscolha > 0 ? $"{pdAviso.SemEscolha} atleta(s) sem escolha" : null,
+                        pdAviso.EsperandoMeuOk > 0 ? $"{pdAviso.EsperandoMeuOk} proposta(s) do sócio para você confirmar" : null,
+                        pdAviso.EsperandoOSocio > 0 ? $"{pdAviso.EsperandoOSocio} proposta(s) sua(s) esperando o sócio" : null
+                    }.Where(x => x is not null))
+                    — prazo até @TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(pdAviso.PrazoFechaEm!.Value, DateTimeKind.Utc), HorarioDeBrasilia.Fuso).ToString("dd/MM 'às' HH:mm").
+                </span>
+                <button class="btn btn-sm btn-warning ms-auto" @onclick="() => _aba = Aba.Pd">Escolher os PD</button>
+            </div>
+        }
+
         <ul class="nav nav-tabs mb-3">
             @foreach (var (aba, nome) in Abas)
             {
@@ -792,6 +809,10 @@
                 </div>
                 break;
 
+            case Aba.Pd:
+                <MinhaAcademiaPd AcademiaId="ac.AcademiaId" Pd="_pd" OnMudou="CarregarAsync" />
+                break;
+
             case Aba.Extrato:
                 <div class="card">
                     <div class="card-body small">
@@ -855,10 +876,10 @@
     [Parameter] public Guid? AcademiaId { get; set; }
     [CascadingParameter] public AbaAberta? AbaAberta { get; set; }
 
-    private enum Aba { Elenco, Escalacao, SobeDesce, Negocios, Departamentos, Scout, LigaBase, Extrato }
+    private enum Aba { Elenco, Escalacao, SobeDesce, Negocios, Departamentos, Pd, Scout, LigaBase, Extrato }
     private static readonly (Aba, string)[] Abas =
     {
-        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.SobeDesce, "Sobe e desce"), (Aba.Negocios, "Negócios"), (Aba.Departamentos, "Departamentos"),
+        (Aba.Elenco, "Elenco"), (Aba.Escalacao, "Escalação"), (Aba.SobeDesce, "Sobe e desce"), (Aba.Negocios, "Negócios"), (Aba.Departamentos, "Departamentos"), (Aba.Pd, "PD da temporada"),
         (Aba.Scout, "Scout e indicações"), (Aba.LigaBase, "Liga de Base"), (Aba.Extrato, "Caixa e extrato")
     };
 
@@ -905,6 +926,7 @@
     private MinhaAcademiaDto? _m;
     private IReadOnlyList<AcademiaResumoDto>? _todas;
     private AcademiaDepartamentosDto? _deps;
+    private AcademiaPdDonosDto? _pd;
     private AcademiaGestaoDoClubeDto? _gestao;
     private IReadOnlyList<AcademiaScoutAlvoDto>? _alvos;
     private IReadOnlyList<AcademiaIndicavelDto>? _indicaveis;
@@ -942,6 +964,7 @@
             _basesQueTreino = await AcademiaSvc.BasesQueTreinoAsync(token, CancellationToken.None);
             // Admin sem academia escolhida e sem clube dono: lista para escolher.
             _todas = admin ? await AcademiaSvc.ListarAsync(token, AdminAuth.IsPrincipal, CancellationToken.None) : null;
+            _pd = _m is null ? null : await DevSvc.PdDosDonosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin, CancellationToken.None);
             _deps = _m is null ? null
                 : await DevSvc.DepartamentosAsync(_m.Detalhe.Resumo.AcademiaId, token, admin: false, AdminAuth.IsPrincipal, CancellationToken.None);
             _gestao = _m?.Detalhe.Resumo.SouDono == true ? await GestaoSvc.GestaoDoClubeAsync(token, CancellationToken.None) : null;

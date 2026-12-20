@@ -100,6 +100,14 @@ public static class AcademiasDesenvolvimento
         /// <summary>PD especial que cabe no total (limitado pelo teto e pelos negativos).</summary>
         public int EspecialEfetivo => Math.Min(Especial, Total);
         public int Livres => Total - EspecialEfetivo;
+
+        // ── Parte dos donos (decisão do Marcola 20/12/2026): o PD do potencial fica à parte, escondido, e vai pela
+        // sugestão; os donos distribuem o resto. ──
+
+        /// <summary>Total sem o PD do potencial (o que os donos distribuem), limitado a 0–8.</summary>
+        public int TotalDosDonos => Math.Clamp(Soma - Potencial, 0, TetoPd);
+        public int EspecialDosDonos => Math.Min(Especial, TotalDosDonos);
+        public int LivresDosDonos => TotalDosDonos - EspecialDosDonos;
     }
 
     /// <param name="nivelEspecial">Maior nível entre Técnico e Físico (o atleta recebe um dos dois, não os dois).</param>
@@ -114,14 +122,13 @@ public static class AcademiasDesenvolvimento
     }
 
     /// <summary>
-    /// Sugestão de distribuição (o admin pode trocar): o PD especial no atributo do grupo que mais pesa no overall da posição;
+    /// Sugestão de distribuição: o PD especial no atributo do grupo que mais pesa no overall da posição;
     /// os livres em rodízio pelos 4 atributos que mais pesam. Respeita 4 por atributo e o máximo 99.
     /// </summary>
     public static (int[] Livres, int? Especial) Sugerir(IReadOnlyList<int> valores, int pos, int? peUso, int? pePrecisao,
         int livres, DepartamentoAcademia? especial, int pdEspecial)
     {
         var pesos = OverallPes.Pesos(pos, valores, peUso, pePrecisao);
-        var dist = new int[OverallPes.NumAtributos];
         int? escolhido = null;
         if (especial is DepartamentoAcademia d && pdEspecial > 0)
         {
@@ -129,12 +136,37 @@ public static class AcademiasDesenvolvimento
                 .Where(i => valores[i] < AtributosPes.Maximo)
                 .OrderByDescending(i => pesos[i]).Cast<int?>().FirstOrDefault();
         }
+        var dist = new int[OverallPes.NumAtributos];
+        Acrescentar(dist, valores, pesos, escolhido, livres);
+        return (dist, escolhido);
+    }
 
-        bool Cabe(int i) => dist[i] + (escolhido == i ? 1 : 0) < MaxPdPorAtributo
-                            && valores[i] + dist[i] + (escolhido == i ? 1 : 0) < AtributosPes.Maximo;
+    /// <summary>
+    /// Junta a escolha dos donos com o PD do potencial (escondido deles): acrescenta pela sugestão o que falta para
+    /// chegar a <paramref name="livresFinais"/> ou, se o potencial tira PD (até 64), tira dos atributos que menos pesam.
+    /// </summary>
+    public static int[] JuntarComPotencial(IReadOnlyList<int> valores, int pos, int? peUso, int? pePrecisao,
+        IReadOnlyList<int> livresDosDonos, int? atributoEspecial, int livresFinais)
+    {
+        var pesos = OverallPes.Pesos(pos, valores, peUso, pePrecisao);
+        var dist = livresDosDonos.ToArray();
+        var falta = livresFinais - dist.Sum();
+        if (falta > 0) Acrescentar(dist, valores, pesos, atributoEspecial, falta);
+        foreach (var i in Enumerable.Range(0, dist.Length).OrderBy(i => pesos[i]).ToList())
+        {
+            while (falta < 0 && dist[i] > 0) { dist[i]--; falta++; }
+        }
+        return dist;
+    }
+
+    /// <summary>Põe <paramref name="quantos"/> PD em rodízio pelos 4 atributos que mais pesam e ainda cabem.</summary>
+    private static void Acrescentar(int[] dist, IReadOnlyList<int> valores, IReadOnlyList<double> pesos, int? especial, int quantos)
+    {
+        bool Cabe(int i) => dist[i] + (especial == i ? 1 : 0) < MaxPdPorAtributo
+                            && valores[i] + dist[i] + (especial == i ? 1 : 0) < AtributosPes.Maximo;
 
         var ordem = Enumerable.Range(0, dist.Length).OrderByDescending(i => pesos[i]).ToList();
-        var restantes = livres;
+        var restantes = quantos;
         while (restantes > 0)
         {
             var topo = ordem.Where(Cabe).Take(4).ToList();
@@ -147,7 +179,6 @@ public static class AcademiasDesenvolvimento
                 restantes--;
             }
         }
-        return (dist, escolhido);
     }
 
     /// <summary>Confere uma distribuição. Devolve o problema ou nulo.</summary>

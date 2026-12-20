@@ -186,6 +186,7 @@ public class AcademiaPdAtletaConfiguration : IEntityTypeConfiguration<AcademiaPd
         b.ToTable("AcademiaPdAtletas");
         b.HasKey(x => x.Id);
         b.Property(x => x.Livres).HasMaxLength(120);
+        b.Property(x => x.DonosLivres).HasMaxLength(120);
         b.Property(x => x.PotencialMotivo).HasMaxLength(120);
         b.HasIndex(x => new { x.Temporada, x.PlayerId }).IsUnique();
         b.HasOne(x => x.Academia).WithMany().HasForeignKey(x => x.AcademiaId).OnDelete(DeleteBehavior.Cascade);
@@ -210,6 +211,16 @@ public class AcademiaPdFechamentoConfiguration : IEntityTypeConfiguration<Academ
     public void Configure(EntityTypeBuilder<AcademiaPdFechamento> b)
     {
         b.ToTable("AcademiaPdFechamentos");
+        b.HasKey(x => x.Temporada);
+        b.Property(x => x.Temporada).ValueGeneratedNever();
+    }
+}
+
+public class AcademiaPdPrazoConfiguration : IEntityTypeConfiguration<AcademiaPdPrazo>
+{
+    public void Configure(EntityTypeBuilder<AcademiaPdPrazo> b)
+    {
+        b.ToTable("AcademiaPdPrazos");
         b.HasKey(x => x.Temporada);
         b.Property(x => x.Temporada).ValueGeneratedNever();
     }

@@ -762,6 +762,22 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<int?>("DonosAtributoEspecial")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime?>("DonosConfirmadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("DonosLivres")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<DateTime?>("DonosPropostoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("DonosPropostoPorId")
+                        .HasColumnType("uuid");
+
                     b.Property<int?>("Especial")
                         .HasColumnType("integer");
 
@@ -773,6 +789,9 @@ namespace Fc25Draft.Infra.Migrations
 
                     b.Property<int>("Jogos")
                         .HasColumnType("integer");
+
+                    b.Property<DateTime?>("JuntadoEm")
+                        .HasColumnType("timestamp without time zone");
 
                     b.Property<string>("Livres")
                         .HasMaxLength(120)
@@ -900,6 +919,22 @@ namespace Fc25Draft.Infra.Migrations
                     b.HasIndex("Temporada", "PlayerId");
 
                     b.ToTable("AcademiaPdLancamentos", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaPdPrazo", b =>
+                {
+                    b.Property<int>("Temporada")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("FechaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("MarcadoEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.HasKey("Temporada");
+
+                    b.ToTable("AcademiaPdPrazos", (string)null);
                 });
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.AcademiaPotencial", b =>
