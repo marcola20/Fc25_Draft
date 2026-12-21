@@ -467,7 +467,7 @@ public partial class ResultadoPesService : IResultadoPesService
             .ToList() ?? [];
 
         // Números de cada jogador (registro individual do PES), casados já aqui: também desempatam homônimos
-        // nos gols e assistências (o Vitória tem dois "Paulinho"; o registro separa os dois pela posição).
+        // nos eventos (o Vitória tem dois "Paulinho"; o registro separa os dois pela camisa das notas).
         var timeIdDoLado = new Dictionary<string, Guid> { [Casa] = partida.TimeCasaId, [Fora] = partida.TimeForaId };
         var numerosDoJogo = CasarEstatisticas(partidaId, r, elenco, timeIdDoLado);
 
@@ -814,26 +814,32 @@ public partial class ResultadoPesService : IResultadoPesService
         NotasOficiais.AtualizarAsync(_db, x => true, ct);
 
     /// <summary>
-    /// Homônimos num gol ou numa assistência (a linha do tempo do PES só traz o nome): entre os empatados,
-    /// o único que tem gol (ou assistência) no registro individual do jogo. Nenhum ou mais de um: null.
+    /// Homônimos num evento (a linha do tempo do PES só traz o nome), pelo registro individual do jogo: num gol
+    /// ou numa assistência, o único dos empatados que tem gol (ou assistência) lá; em qualquer evento, o único
+    /// dos empatados que jogou (cartão do "Paulinho" do Vitória contra o Sport: só o camisa 8 estava em campo).
+    /// Nenhum ou mais de um: null.
     /// </summary>
     internal static int? DesempatarPeloRegistro(IReadOnlyList<int> empatados, string papel,
         IReadOnlyList<LigaEstatisticaJogador> numerosDoJogo, Guid timeId)
     {
+        var doJogo = numerosDoJogo
+            .Where(n => n.TimeId == timeId && n.JogadorId is int id && empatados.Contains(id))
+            .ToList();
+        static int? Unico(IEnumerable<LigaEstatisticaJogador> numeros)
+        {
+            var ids = numeros.Select(n => n.JogadorId!.Value).Distinct().ToList();
+            return ids.Count == 1 ? ids[0] : null;
+        }
+
         Func<LigaEstatisticaJogador, bool>? fez = papel switch
         {
             "gol" => n => n.Gols > 0,
             "assistencia" => n => n.Assistencias > 0,
             _ => null
         };
-        if (fez is null) return null;
-
-        var comNumero = numerosDoJogo
-            .Where(n => n.TimeId == timeId && n.JogadorId is int id && empatados.Contains(id) && fez(n))
-            .Select(n => n.JogadorId!.Value)
-            .Distinct()
-            .ToList();
-        return comNumero.Count == 1 ? comNumero[0] : null;
+        if (fez is not null && Unico(doJogo.Where(fez)) is int quemFez)
+            return quemFez;
+        return Unico(doJogo);
     }
 
     /// <summary>
