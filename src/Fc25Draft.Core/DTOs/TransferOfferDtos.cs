@@ -18,7 +18,9 @@ public record CreateTransferOfferDto(
     PickRefDto[]? TargetPicks = null,
     PickRefDto[]? OfferedPicks = null,
     decimal? BuybackPrice = null,
-    PickProtecaoDto[]? Protecoes = null);
+    PickProtecaoDto[]? Protecoes = null,
+    // Só na troca: quem vai (dos dois lados) por empréstimo; os outros vão em definitivo.
+    Guid[]? LoanPlayerIds = null);
 
 public record RespondToOfferDto(
     OfferStatus Response);
@@ -63,13 +65,15 @@ public record DireitoDeRecompraDto(
     bool Vale,
     string? Situacao);
 
+/// <param name="IsLoan">Só na troca: este vai por empréstimo, e não em definitivo.</param>
 public record TransferOfferPlayerDto(
     int PlayerId,
     Guid PlayerGuid,
     string Name,
     string Position,
     int Overall,
-    int? Age);
+    int? Age,
+    bool IsLoan = false);
 
 /// <summary>
 /// Jogador colocado como negociável pelo dono, com o preço pedido. <see cref="PediuParaSair"/>: foi sozinho para a

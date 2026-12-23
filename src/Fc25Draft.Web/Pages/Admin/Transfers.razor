@@ -587,7 +587,7 @@ else
                                             <div class="mb-2">
                                                 @foreach (var p in offer.TargetPlayers)
                                                 {
-                                                    <span class="badge bg-danger me-1 mb-1">@p.Name (@p.Position, @p.Overall)</span>
+                                                    <span class="badge bg-danger me-1 mb-1">@p.Name (@p.Position, @p.Overall)@(p.IsLoan ? " · empréstimo" : "")</span>
                                                 }
                                             </div>
                                         }
@@ -598,7 +598,7 @@ else
                                             <div class="mb-2">
                                                 @foreach (var p in offer.OfferedPlayers)
                                                 {
-                                                    <span class="badge bg-success me-1 mb-1">@p.Name (@p.Position, @p.Overall)</span>
+                                                    <span class="badge bg-success me-1 mb-1">@p.Name (@p.Position, @p.Overall)@(p.IsLoan ? " · empréstimo" : "")</span>
                                                 }
                                             </div>
                                         }

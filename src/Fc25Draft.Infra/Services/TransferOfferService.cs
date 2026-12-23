@@ -39,6 +39,24 @@ public class TransferOfferService : ITransferOfferService
         if (dto.Type == OfferType.Swap && distinctOffered.Length == 0 && offeredPicks.Length == 0)
             throw new ArgumentException("Selecione ao menos um jogador ou pick para enviar na troca.");
 
+        // Troca mista: uns vão em definitivo, outros por empréstimo. Empréstimo puro já é todo emprestado.
+        var emprestados = dto.Type == OfferType.Loan ? [] : (dto.LoanPlayerIds ?? []).ToHashSet();
+        if (emprestados.Count > 0)
+        {
+            if (dto.Type != OfferType.Swap)
+                throw new ArgumentException("Escolher empréstimo por jogador só vale na troca.");
+            if (emprestados.Any(id => !distinctTargets.Contains(id) && !distinctOffered.Contains(id)))
+                throw new ArgumentException("Só dá para marcar como empréstimo um jogador que está na troca.");
+
+            // Todos emprestados e sem pick: é o empréstimo comum (não gasta transferência).
+            if (emprestados.Count == distinctTargets.Length + distinctOffered.Length
+                && targetPicks.Length == 0 && offeredPicks.Length == 0)
+            {
+                dto = dto with { Type = OfferType.Loan, BuyOptionPrice = null };
+                emprestados.Clear();
+            }
+        }
+
         if (dto.Type == OfferType.Loan && (targetPicks.Length > 0 || offeredPicks.Length > 0))
             throw new ArgumentException("Empréstimo não leva pick do draft.");
 
@@ -94,6 +112,9 @@ public class TransferOfferService : ITransferOfferService
             {
                 EnsureTransferLimit(cfg, fromTeam);
                 EnsureTransferLimit(cfg, toTeam);
+                foreach (var (tomador, conta) in TomadoresDoEmprestimo(fromTeam, toTeam,
+                             distinctTargets.Count(emprestados.Contains), distinctOffered.Count(emprestados.Contains)))
+                    EnsureLoanLimit(cfg, tomador, conta);
             }
             else
             {
@@ -143,7 +164,8 @@ public class TransferOfferService : ITransferOfferService
 
         await EnsureNotOnLoanAsync(targetPlayers.Concat(offeredPlayers), ct);
         var pediram = await PediramParaSairAsync(targetPlayers.Concat(offeredPlayers), ct);
-        if (dto.Type == OfferType.Loan) EnsureNaoEmprestaQuemPediuParaSair(pediram);
+        EnsureNaoEmprestaQuemPediuParaSair(pediram, targetPlayers.Concat(offeredPlayers)
+            .Where(p => dto.Type == OfferType.Loan || emprestados.Contains(p.PlayerGuid)));
 
         // Os alvos saem do time de destino e os oferecidos saem do time de origem.
         await EnsureElencoAsync(cfg, toTeam, targetPlayers.Count, offeredPlayers.Count, ct,
@@ -194,7 +216,8 @@ public class TransferOfferService : ITransferOfferService
             {
                 OfferId = offer.OfferId,
                 PlayerId = tp.PlayerId,
-                IsTarget = true
+                IsTarget = true,
+                IsLoan = emprestados.Contains(tp.PlayerGuid)
             });
         }
         foreach (var op in offeredPlayers)
@@ -203,7 +226,8 @@ public class TransferOfferService : ITransferOfferService
             {
                 OfferId = offer.OfferId,
                 PlayerId = op.PlayerId,
-                IsTarget = false
+                IsTarget = false,
+                IsLoan = emprestados.Contains(op.PlayerGuid)
             });
         }
 
@@ -299,6 +323,9 @@ public class TransferOfferService : ITransferOfferService
             {
                 EnsureTransferLimit(cfg, offer.FromTeam);
                 EnsureTransferLimit(cfg, offer.ToTeam);
+                foreach (var (tomador, conta) in TomadoresDoEmprestimo(offer.FromTeam, offer.ToTeam,
+                             offer.Players.Count(p => p.IsTarget && p.IsLoan), offer.Players.Count(p => !p.IsTarget && p.IsLoan)))
+                    EnsureLoanLimit(cfg, tomador, conta);
             }
             else
             {
@@ -306,8 +333,8 @@ public class TransferOfferService : ITransferOfferService
             }
 
             await EnsureNotOnLoanAsync(offer.Players.Select(p => p.Player), ct);
-            if (offer.Type == OfferType.Loan)
-                EnsureNaoEmprestaQuemPediuParaSair(await PediramParaSairAsync(offer.Players.Select(p => p.Player), ct));
+            var vaoEmprestados = offer.Players.Where(p => offer.Type == OfferType.Loan || p.IsLoan).Select(p => p.Player).ToList();
+            EnsureNaoEmprestaQuemPediuParaSair(await PediramParaSairAsync(vaoEmprestados, ct), vaoEmprestados);
 
             // A proposta pode ser antiga: os pedidos ainda precisam ser de quem recebeu e os oferecidos de quem mandou.
             var mudaram = offer.Players
@@ -849,8 +876,10 @@ public class TransferOfferService : ITransferOfferService
         string Picks(bool pedidas) => string.Join(", ", offer.Picks.Where(p => p.IsTarget == pedidas)
             .Select(p => $"pick da {p.Rodada}ª rodada do {NomeDoTime(p, nomes)}"
                          + (p.ProtegidaAte is int ate ? $" (protegida até a #{ate})" : "")));
-        var pedidos = string.Join(", ", alvos.Select(p => p.Name).Append(Picks(true)).Where(x => x.Length > 0));
-        var dados = string.Join(", ", oferecidos.Select(p => p.Name).Append(Picks(false)).Where(x => x.Length > 0));
+        // Na troca, marca quem vai só por empréstimo.
+        string Nome(Player p) => VaiEmprestadoNaTroca(offer, p) ? $"{p.Name} (empréstimo)" : p.Name;
+        var pedidos = string.Join(", ", alvos.Select(Nome).Append(Picks(true)).Where(x => x.Length > 0));
+        var dados = string.Join(", ", oferecidos.Select(Nome).Append(Picks(false)).Where(x => x.Length > 0));
         if (pedidos.Length > 0) partes.Add((offer.Type == OfferType.Loan ? "empréstimo de " : "pede ") + pedidos);
         if (dados.Length > 0) partes.Add((offer.Type == OfferType.Loan ? "empresta " : "oferece ") + dados);
         if (offer.Money > 0)
@@ -907,8 +936,10 @@ public class TransferOfferService : ITransferOfferService
         }
 
         var isLoan = offer.Type == OfferType.Loan;
+        // Na troca mista, só estes vão por empréstimo; no empréstimo puro, todos.
+        bool Emprestado(Player p) => isLoan || VaiEmprestadoNaTroca(offer, p);
         var amountCarrierPlayerId = allPlayers.Count > 0
-            ? allPlayers.OrderByDescending(p => p.Overall).ThenBy(p => p.PlayerId).First().PlayerId
+            ? allPlayers.OrderBy(p => Emprestado(p)).ThenByDescending(p => p.Overall).ThenBy(p => p.PlayerId).First().PlayerId
             : (int?)null;
 
         var noteParts = new List<string>();
@@ -917,9 +948,9 @@ public class TransferOfferService : ITransferOfferService
         {
             noteParts.Add($"{(trocaPorEmprestimo ? "Troca por empréstimo" : "Troca")} entre {fromTeam.TeamName} e {toTeam.TeamName}");
             if (targetPlayers.Count > 0)
-                noteParts.Add($"{toTeam.TeamName} envia: {FormatPlayerList(targetPlayers)}");
+                noteParts.Add($"{toTeam.TeamName} envia: {FormatPlayerList(targetPlayers, offer)}");
             if (offeredPlayers.Count > 0)
-                noteParts.Add($"{fromTeam.TeamName} envia: {FormatPlayerList(offeredPlayers)}");
+                noteParts.Add($"{fromTeam.TeamName} envia: {FormatPlayerList(offeredPlayers, offer)}");
         }
         else
         {
@@ -952,6 +983,8 @@ public class TransferOfferService : ITransferOfferService
             noteParts.Add(offer.BuyOptionPrice is decimal opcao
                 ? $"Até o fim da temporada, com opção de compra por {opcao.ToString("C", BrCulture)}"
                 : "Até o fim da temporada");
+        else if (offer.Players.Any(p => p.IsLoan))
+            noteParts.Add("Empréstimo até o fim da temporada");
 
         var historyNotes = string.Join(". ", noteParts);
         if (historyNotes.Length > 400)
@@ -988,12 +1021,9 @@ public class TransferOfferService : ITransferOfferService
             await _db.TransferHistories.AddAsync(new TransferHistory
             {
                 TransferId = Guid.NewGuid(),
-                Type = offer.Type switch
-                {
-                    OfferType.Swap => TransferType.TeamTrade,
-                    OfferType.Loan => TransferType.Loan,
-                    _ => TransferType.TeamSale
-                },
+                Type = Emprestado(player) ? TransferType.Loan
+                    : offer.Type == OfferType.Swap ? TransferType.TeamTrade
+                    : TransferType.TeamSale,
                 PlayerId = player.PlayerId,
                 FromTeamId = offer.ToTeamId,
                 ToTeamId = offer.FromTeamId,
@@ -1003,7 +1033,7 @@ public class TransferOfferService : ITransferOfferService
                 PerformedAtUtc = now,
                 OldOverall = player.Overall,
                 NewOverall = player.Overall,
-                VariacaoEmBaixa = isLoan ? null : pediram.GetValueOrDefault(player.PlayerId)?.Variacao
+                VariacaoEmBaixa = Emprestado(player) ? null : pediram.GetValueOrDefault(player.PlayerId)?.Variacao
             }, ct);
         }
 
@@ -1024,7 +1054,7 @@ public class TransferOfferService : ITransferOfferService
             await _db.TransferHistories.AddAsync(new TransferHistory
             {
                 TransferId = Guid.NewGuid(),
-                Type = isLoan ? TransferType.Loan : TransferType.TeamTrade,
+                Type = Emprestado(player) ? TransferType.Loan : TransferType.TeamTrade,
                 PlayerId = player.PlayerId,
                 FromTeamId = offer.FromTeamId,
                 ToTeamId = offer.ToTeamId,
@@ -1034,28 +1064,28 @@ public class TransferOfferService : ITransferOfferService
                 PerformedAtUtc = now,
                 OldOverall = player.Overall,
                 NewOverall = player.Overall,
-                VariacaoEmBaixa = isLoan ? null : pediram.GetValueOrDefault(player.PlayerId)?.Variacao
+                VariacaoEmBaixa = Emprestado(player) ? null : pediram.GetValueOrDefault(player.PlayerId)?.Variacao
             }, ct);
         }
 
+        await RegisterLoansAsync(offer, fromTeam, toTeam,
+            targetPlayers.Where(Emprestado).ToList(), offeredPlayers.Where(Emprestado).ToList(), cfg, now, ct);
         if (isLoan)
-        {
-            await RegisterLoansAsync(offer, fromTeam, toTeam, targetPlayers, offeredPlayers, cfg, now, ct);
             return;
-        }
 
         // Percentual de revenda: quem vendeu paga as cláusulas antigas sobre o que recebeu por jogador
         // (o dinheiro da proposta dividido pelos jogadores que ele cedeu), e nascem as cláusulas desta venda.
+        // Na troca mista, quem vai emprestado continua do dono: a cláusula dele fica como está.
         var comoSaiu = offer.Type == OfferType.Swap ? "troca" : "venda";
         var recebidoPeloDestino = offer.MoneyPayerTeamId == fromTeam.TeamId ? offer.Money : 0m;
         var recebidoPelaOrigem = offer.MoneyPayerTeamId == toTeam.TeamId ? offer.Money : 0m;
-        foreach (var player in targetPlayers)
+        foreach (var player in targetPlayers.Where(p => !Emprestado(p)))
         {
             await ClausulasDeRevenda.PagarAsync(_db, player.PlayerId, player.Name, toTeam,
                 recebidoPeloDestino / targetPlayers.Count, comoSaiu, now, ct);
             ClausulasDeRevenda.Criar(_db, player.PlayerId, toTeam.TeamId, fromTeam.TeamId, offer.SellOnPercentage, offer.OfferId, now);
         }
-        foreach (var player in offeredPlayers)
+        foreach (var player in offeredPlayers.Where(p => !Emprestado(p)))
         {
             await ClausulasDeRevenda.PagarAsync(_db, player.PlayerId, player.Name, fromTeam,
                 recebidoPelaOrigem / offeredPlayers.Count, comoSaiu, now, ct);
@@ -1063,10 +1093,13 @@ public class TransferOfferService : ITransferOfferService
         }
 
         // Quem saiu de academia: a 1ª transferência entre clubes paga 10% às academias de formação.
-        var movimentosAcademia = targetPlayers.Select(p => new AcademiaReceitas.Movimento(p, toTeam, fromTeam))
-            .Concat(offeredPlayers.Select(p => new AcademiaReceitas.Movimento(p, fromTeam, toTeam)))
+        // Empréstimo não é transferência. Na troca mista o dinheiro não é o preço do jogador (há um emprestado no
+        // negócio), então vale a regra da troca: 10% do valor no site, pago por quem recebe.
+        var trocaMista = allPlayers.Any(Emprestado);
+        var movimentosAcademia = targetPlayers.Where(p => !Emprestado(p)).Select(p => new AcademiaReceitas.Movimento(p, toTeam, fromTeam))
+            .Concat(offeredPlayers.Where(p => !Emprestado(p)).Select(p => new AcademiaReceitas.Movimento(p, fromTeam, toTeam)))
             .ToList();
-        await AcademiaReceitas.PrimeiraTransferenciaAsync(_db, movimentosAcademia, offer.Money, offer.MoneyPayerTeamId, now, ct);
+        await AcademiaReceitas.PrimeiraTransferenciaAsync(_db, movimentosAcademia, trocaMista ? 0m : offer.Money, offer.MoneyPayerTeamId, now, ct);
 
         fromTeam.TransferCount++;
         if (offer.Type == OfferType.Swap)
@@ -1135,9 +1168,8 @@ public class TransferOfferService : ITransferOfferService
         var offersToCancel = await _db.TransferOffers
             .Where(o => o.OfferId != offer.OfferId
                 && o.Status == OfferStatus.Pending
-                && o.Type == OfferType.Loan
-                && ((noLimite.Contains(o.FromTeamId) && o.Players.Any(p => p.IsTarget))
-                    || (noLimite.Contains(o.ToTeamId) && o.Players.Any(p => !p.IsTarget))))
+                && ((noLimite.Contains(o.FromTeamId) && o.Players.Any(p => p.IsTarget && (o.Type == OfferType.Loan || p.IsLoan)))
+                    || (noLimite.Contains(o.ToTeamId) && o.Players.Any(p => !p.IsTarget && (o.Type == OfferType.Loan || p.IsLoan)))))
             .ToListAsync(ct);
 
         foreach (var o in offersToCancel)
@@ -1190,11 +1222,12 @@ public class TransferOfferService : ITransferOfferService
     }
 
     /// <summary>Quem pediu para sair só sai vendido ou trocado: emprestar seria escapar da lista e voltar no fim da temporada.</summary>
-    private static void EnsureNaoEmprestaQuemPediuParaSair(Dictionary<int, PedidoNoVinculo> pediram)
+    private static void EnsureNaoEmprestaQuemPediuParaSair(Dictionary<int, PedidoNoVinculo> pediram, IEnumerable<Player> emprestados)
     {
-        if (pediram.Count > 0)
+        var nomes = emprestados.Where(p => pediram.ContainsKey(p.PlayerId)).Select(p => p.Name).ToList();
+        if (nomes.Count > 0)
             throw new InvalidOperationException(
-                $"{string.Join(", ", pediram.Values.Select(p => p.Nome))} pediu para sair: só sai vendido ou trocado, não emprestado.");
+                $"{string.Join(", ", nomes)} pediu para sair: só sai vendido ou trocado, não emprestado.");
     }
 
     /// <summary>Jogador emprestado fica parado até voltar: não entra em venda, troca nem outro empréstimo.</summary>
@@ -1219,8 +1252,13 @@ public class TransferOfferService : ITransferOfferService
             throw new InvalidOperationException($"O time {team.TeamName} já atingiu o limite de transferências da janela ({team.TransferCount}/{limite}).");
     }
 
-    private static string FormatPlayerList(IReadOnlyCollection<Player> players)
-        => players.Count == 0 ? "Sem jogadores" : string.Join(", ", players.Select(p => $"{p.Name} ({p.Overall})"));
+    private static string FormatPlayerList(IReadOnlyCollection<Player> players, TransferOffer? offer = null)
+        => players.Count == 0 ? "Sem jogadores" : string.Join(", ", players.Select(p =>
+            $"{p.Name} ({p.Overall}{(offer is not null && VaiEmprestadoNaTroca(offer, p) ? ", empréstimo" : "")})"));
+
+    /// <summary>Marcado como empréstimo dentro de uma troca (no empréstimo puro ninguém é marcado).</summary>
+    private static bool VaiEmprestadoNaTroca(TransferOffer offer, Player player)
+        => offer.Players.Any(p => p.PlayerId == player.PlayerId && p.IsLoan);
 
     private static TransferOfferListItemDto MapToDto(TransferOffer offer)
     {
@@ -1265,8 +1303,8 @@ public class TransferOfferService : ITransferOfferService
             offer.Clauses,
             offer.Notes,
             offer.ParentOfferId,
-            targetPlayers.Select(MapPlayerDto).ToList(),
-            offeredPlayers.Select(MapPlayerDto).ToList(),
+            targetPlayers.Select(p => MapPlayerDto(p, VaiEmprestadoNaTroca(offer, p))).ToList(),
+            offeredPlayers.Select(p => MapPlayerDto(p, VaiEmprestadoNaTroca(offer, p))).ToList(),
             offer.CreatedAtUtc,
             offer.UpdatedAtUtc,
             offer.BuyOptionPrice,
@@ -1275,7 +1313,7 @@ public class TransferOfferService : ITransferOfferService
             offer.BuybackPrice);
     }
 
-    private static TransferOfferPlayerDto MapPlayerDto(Player p)
+    private static TransferOfferPlayerDto MapPlayerDto(Player p, bool emprestado)
     {
         return new TransferOfferPlayerDto(
             p.PlayerId,
@@ -1283,7 +1321,8 @@ public class TransferOfferService : ITransferOfferService
             p.Name,
             p.Position?.Name ?? "?",
             p.Overall,
-            p.Age);
+            p.Age,
+            emprestado);
     }
 
     private static bool PlayerBelongsToTeam(Player player, Guid teamId)

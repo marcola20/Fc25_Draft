@@ -349,6 +349,31 @@
                         </div>
                     }
 
+                    @if (_newOfferType == OfferType.Swap && JogadoresDaTroca.Count > 0)
+                    {
+                        <div class="mt-3">
+                            <label class="form-label mb-1">Como cada jogador vai</label>
+                            <div class="small text-muted mb-2">
+                                Quem vai por <strong>empréstimo</strong> volta para o dono no fim da temporada e conta no limite de
+                                empréstimos de quem recebe. A troca conta uma transferência para cada time, a não ser que todos
+                                vão por empréstimo e sem pick: aí ela é só empréstimo.
+                            </div>
+                            @foreach (var (jogador, meu) in JogadoresDaTroca)
+                            {
+                                var guid = jogador.PlayerGuid;
+                                <div @key="guid" class="d-flex flex-wrap gap-2 align-items-center mb-2">
+                                    <select class="form-select form-select-sm w-auto" aria-label="Como @jogador.Nome vai"
+                                            value="@(_loanPlayerIds.Contains(guid) ? "emprestimo" : "definitivo")"
+                                            @onchange="e => DefinirEmprestimo(guid, e.Value?.ToString())">
+                                        <option value="definitivo">Em definitivo</option>
+                                        <option value="emprestimo">Por empréstimo</option>
+                                    </select>
+                                    <span><strong>@jogador.Nome</strong> <span class="text-muted small">(@jogador.Posicao, @jogador.Overall) · vai para o @(meu ? TargetTeamName : MyTeamName)</span></span>
+                                </div>
+                            }
+                        </div>
+                    }
+
                     @if (_picks is { Aberta: true } picks && _newOfferType != OfferType.Loan && Guid.TryParse(_selectedTargetTeamId, out var adversarioId))
                     {
                         var deles = picks.Picks.Where(pk => pk.DonoId == adversarioId && !pk.Usada).ToList();
@@ -548,7 +573,7 @@
                             <div class="col-sm-8">
                                 @foreach (var p in _detailOffer.TargetPlayers)
                                 {
-                                    <span class="badge bg-danger me-1 mb-1">@p.Name (@p.Position, OVR @p.Overall)</span>
+                                    <span class="badge bg-danger me-1 mb-1">@p.Name (@p.Position, OVR @p.Overall)@ComoVai(_detailOffer, p)</span>
                                 }
                             </div>
                         </div>
@@ -561,7 +586,7 @@
                             <div class="col-sm-8">
                                 @foreach (var p in _detailOffer.OfferedPlayers)
                                 {
-                                    <span class="badge bg-success me-1 mb-1">@p.Name (@p.Position, OVR @p.Overall)</span>
+                                    <span class="badge bg-success me-1 mb-1">@p.Name (@p.Position, OVR @p.Overall)@ComoVai(_detailOffer, p)</span>
                                 }
                             </div>
                         </div>
@@ -677,6 +702,14 @@
                     }
                     else
                     {
+                        @if (_acceptConfirmOffer.TargetPlayers.Concat(_acceptConfirmOffer.OfferedPlayers).Any(p => p.IsLoan))
+                        {
+                            <p>
+                                Vão por <strong>empréstimo até o fim da temporada</strong>:
+                                @string.Join(", ", _acceptConfirmOffer.TargetPlayers.Concat(_acceptConfirmOffer.OfferedPlayers).Where(p => p.IsLoan).Select(p => p.Name)).
+                                Os outros jogadores vão em definitivo.
+                            </p>
+                        }
                         <p class="mb-0"><strong>Transferências restantes após aceite:</strong> @(Math.Max(0, _maxTransfers - TransferCount - 1)) / @_maxTransfers</p>
                     }
                 </div>
@@ -727,6 +760,24 @@
     private OfferType _newOfferType = OfferType.Sale;
     private HashSet<Guid> _selectedTargetPlayerIds = new();
     private HashSet<Guid> _selectedOfferedPlayerIds = new();
+    /// <summary>Na troca, quem vai por empréstimo (dos dois lados); os outros vão em definitivo.</summary>
+    private HashSet<Guid> _loanPlayerIds = new();
+    private List<(TeamRosterPlayerDto Jogador, bool Meu)> JogadoresDaTroca =>
+        _targetRoster.Where(p => _selectedTargetPlayerIds.Contains(p.PlayerGuid)).Select(p => (p, false))
+            .Concat(_myRoster.Where(p => _selectedOfferedPlayerIds.Contains(p.PlayerGuid)).Select(p => (p, true)))
+            .ToList();
+
+    private void DefinirEmprestimo(Guid playerGuid, string? valor)
+    {
+        if (valor == "emprestimo") _loanPlayerIds.Add(playerGuid);
+        else _loanPlayerIds.Remove(playerGuid);
+    }
+
+    /// <summary>Na troca com alguém emprestado, diz como cada jogador vai.</summary>
+    private static string ComoVai(TransferOfferListItemDto offer, TransferOfferPlayerDto p) =>
+        p.IsLoan ? " · empréstimo"
+        : offer.TargetPlayers.Concat(offer.OfferedPlayers).Any(x => x.IsLoan) ? " · definitivo" : "";
+
     private HashSet<PickRefDto> _selectedTargetPicks = new();
     private HashSet<PickRefDto> _selectedOfferedPicks = new();
     private PicksDoProximoDraftDto? _picks;
@@ -892,12 +943,14 @@
 
     private void ToggleTargetPlayer(Guid playerGuid)
     {
+        _loanPlayerIds.Remove(playerGuid);
         if (!_selectedTargetPlayerIds.Remove(playerGuid))
             _selectedTargetPlayerIds.Add(playerGuid);
     }
 
     private void ToggleOfferedPlayer(Guid playerGuid)
     {
+        _loanPlayerIds.Remove(playerGuid);
         if (!_selectedOfferedPlayerIds.Remove(playerGuid))
             _selectedOfferedPlayerIds.Add(playerGuid);
     }
@@ -1002,18 +1055,10 @@
         _protecaoAte = comProtecao.ToDictionary(pk => pk.Ref, pk => pk.ProtegidaAte!.Value);
         _protecaoDevolucao = comProtecao.ToDictionary(pk => pk.Ref, pk => pk.Compensacao ?? 0m);
 
-        if (_newOfferType == OfferType.Swap)
-        {
-            // Swap: invert target <-> offered
-            _selectedTargetPlayerIds = new HashSet<Guid>(offer.OfferedPlayers.Select(p => p.PlayerGuid));
-            _selectedOfferedPlayerIds = new HashSet<Guid>(offer.TargetPlayers.Select(p => p.PlayerGuid));
-        }
-        else
-        {
-            // Sale/Loan: original TargetPlayers are MY players being sold -> become OfferedPlayers
-            _selectedTargetPlayerIds = new HashSet<Guid>();
-            _selectedOfferedPlayerIds = new HashSet<Guid>(offer.TargetPlayers.Select(p => p.PlayerGuid));
-        }
+        // Os pedidos eram meus (viram oferecidos) e os oferecidos eram deles (viram pedidos), em qualquer tipo.
+        _selectedTargetPlayerIds = offer.OfferedPlayers.Select(p => p.PlayerGuid).ToHashSet();
+        _selectedOfferedPlayerIds = offer.TargetPlayers.Select(p => p.PlayerGuid).ToHashSet();
+        _loanPlayerIds = offer.TargetPlayers.Concat(offer.OfferedPlayers).Where(p => p.IsLoan).Select(p => p.PlayerGuid).ToHashSet();
 
         _ = InvokeAsync(async () =>
         {
@@ -1085,7 +1130,10 @@
                 TargetPicks: _newOfferType == OfferType.Loan || _selectedTargetPicks.Count == 0 ? null : _selectedTargetPicks.ToArray(),
                 OfferedPicks: _newOfferType == OfferType.Loan || _selectedOfferedPicks.Count == 0 ? null : _selectedOfferedPicks.ToArray(),
                 BuybackPrice: PodeTerRecompra && _newOfferBuyback > 0 ? _newOfferBuyback : null,
-                Protecoes: _newOfferType == OfferType.Loan ? null : ProtecoesEscolhidas());
+                Protecoes: _newOfferType == OfferType.Loan ? null : ProtecoesEscolhidas(),
+                LoanPlayerIds: _newOfferType == OfferType.Swap
+                    ? _loanPlayerIds.Where(id => _selectedTargetPlayerIds.Contains(id) || _selectedOfferedPlayerIds.Contains(id)).ToArray()
+                    : null);
 
             await OffersApi.CreateOfferAsync(dto, TeamToken);
             _success = _counterOfferParentId.HasValue ? "Contraproposta enviada!" : "Proposta enviada!";
@@ -1109,6 +1157,7 @@
         _selectedTargetTeamId = string.Empty;
         _selectedTargetPlayerIds.Clear();
         _selectedOfferedPlayerIds.Clear();
+        _loanPlayerIds.Clear();
         _selectedTargetPicks.Clear();
         _selectedOfferedPicks.Clear();
         _protecaoAte.Clear();
@@ -1169,7 +1218,7 @@
                     <strong>Jogadores solicitados:</strong>
                     @foreach (var p in offer.TargetPlayers)
                     {
-                        <span class="badge bg-danger me-1">@p.Name (@p.Position, @p.Overall)</span>
+                        <span class="badge bg-danger me-1">@p.Name (@p.Position, @p.Overall)@ComoVai(offer, p)</span>
                     }
                 </div>
 
@@ -1179,7 +1228,7 @@
                         <strong>Jogadores oferecidos:</strong>
                         @foreach (var p in offer.OfferedPlayers)
                         {
-                            <span class="badge bg-success me-1">@p.Name (@p.Position, @p.Overall)</span>
+                            <span class="badge bg-success me-1">@p.Name (@p.Position, @p.Overall)@ComoVai(offer, p)</span>
                         }
                     </div>
                 }

@@ -11,6 +11,7 @@ public class TransferOfferPlayerConfiguration : IEntityTypeConfiguration<Transfe
         builder.HasKey(x => new { x.OfferId, x.PlayerId });
 
         builder.Property(x => x.IsTarget).IsRequired();
+        builder.Property(x => x.IsLoan).IsRequired().HasDefaultValue(false);
 
         builder.HasOne(x => x.Offer)
             .WithMany(x => x.Players)

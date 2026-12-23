@@ -5925,6 +5925,11 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<int>("PlayerId")
                         .HasColumnType("integer");
 
+                    b.Property<bool>("IsLoan")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("IsTarget")
                         .HasColumnType("boolean");
 
