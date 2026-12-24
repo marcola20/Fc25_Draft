@@ -31,17 +31,20 @@ public class TravaEscalacaoService : ITravaEscalacaoService
                 Competicao = x.Rodada.Liga.Nome,
                 x.Rodada.Numero,
                 x.TravadaEm,
+                Desde = x.GravandoDesde ?? x.TravadaEm,
                 x.TimeId,
                 Nome = x.Time.TeamName,
                 SemEscalacao = x.Retrato == null
             })
             .ToListAsync(ct);
 
+        var gravando = linhas.OrderByDescending(x => x.Desde).FirstOrDefault()?.RodadaId;
         return linhas
             .GroupBy(x => x.RodadaId)
             .Select(g => new RodadaTravadaDto(
                 g.Key, g.First().Competicao, g.First().Numero, g.Min(x => x.TravadaEm),
-                g.OrderBy(x => x.Nome).Select(x => new TimeTravadoDto(x.TimeId, x.Nome, x.SemEscalacao)).ToList()))
+                g.OrderBy(x => x.Nome).Select(x => new TimeTravadoDto(x.TimeId, x.Nome, x.SemEscalacao)).ToList(),
+                g.Key == gravando))
             .OrderBy(r => r.TravadaEm)
             .ToList();
     }
@@ -94,9 +97,8 @@ public class TravaEscalacaoService : ITravaEscalacaoService
             .ToList();
         var times = alvos.Select(a => a.TimeId).Distinct().ToList();
 
-        // O retrato é o que valeria agora: o time já travado em outra rodada leva o retrato de lá
-        // (é ele que está no save), os outros a escalação ativa.
-        var deOutraRodada = await EscalacoesTravadas.ValendoAsync(_db, times.ToArray(), null, ct);
+        // Sempre a escalação ativa de agora, mesmo com o time travado em outra rodada: dá para gravar a Copa e a liga
+        // sem liberar nada no meio, e o que o time mudou depois da primeira vale na segunda.
         var ativas = await _db.TeamLineups.AsNoTracking().AsSplitQuery()
             .Where(l => l.IsActive && times.Contains(l.TeamId))
             .Include(l => l.Slots)
@@ -108,22 +110,27 @@ public class TravaEscalacaoService : ITravaEscalacaoService
         var agora = _time.GetUtcNow().UtcDateTime;
         foreach (var (partidaId, timeId) in alvos)
         {
-            string? retrato;
-            if (deOutraRodada.TryGetValue(timeId, out var outro))
-                retrato = outro is null ? null : EscalacoesTravadas.Serializar(outro);
-            else
-                retrato = ativas.FirstOrDefault(l => l.TeamId == timeId) is { } ativa
-                    ? EscalacoesTravadas.Serializar(EscalacoesTravadas.Retrato(ativa))
-                    : null;
+            var retrato = ativas.FirstOrDefault(l => l.TeamId == timeId) is { } ativa
+                ? EscalacoesTravadas.Serializar(EscalacoesTravadas.Retrato(ativa))
+                : null;
 
             _db.EscalacoesTravadas.Add(new EscalacaoTravada
             {
-                Id = Guid.NewGuid(), RodadaId = rodadaId, PartidaId = partidaId, TimeId = timeId, Retrato = retrato, TravadaEm = agora
+                Id = Guid.NewGuid(), RodadaId = rodadaId, PartidaId = partidaId, TimeId = timeId, Retrato = retrato, TravadaEm = agora,
+                GravandoDesde = agora
             });
         }
         await _db.SaveChangesAsync(ct);
+        await GravarAsync(rodadaId, ct);
 
         return (await RodadasTravadasAsync(ct)).First(r => r.RodadaId == rodadaId);
+    }
+
+    public async Task GravarAsync(Guid rodadaId, CancellationToken ct)
+    {
+        var agora = _time.GetUtcNow().UtcDateTime;
+        await _db.EscalacoesTravadas.Where(x => x.RodadaId == rodadaId)
+            .ExecuteUpdateAsync(s => s.SetProperty(x => x.GravandoDesde, agora), ct);
     }
 
     public async Task DestravarAsync(Guid rodadaId, CancellationToken ct) =>
@@ -133,7 +140,7 @@ public class TravaEscalacaoService : ITravaEscalacaoService
     {
         var trava = await _db.EscalacoesTravadas.AsNoTracking()
             .Where(x => x.TimeId == timeId && x.Partida.Status != PartidaStatus.Encerrada)
-            .OrderBy(x => x.TravadaEm)
+            .OrderByDescending(x => x.TravadaEm)
             .Select(x => new
             {
                 Competicao = x.Rodada.Liga.Nome,

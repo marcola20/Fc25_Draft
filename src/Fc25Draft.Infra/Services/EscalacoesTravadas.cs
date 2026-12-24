@@ -43,7 +43,7 @@ public static class EscalacoesTravadas
     /// Retrato que vale agora para cada time travado (os outros ficam fora do dicionário; valor nulo = travou sem
     /// escalação ativa). Com <paramref name="partidaId"/>, o retrato desse jogo vale mesmo que ele já tenha sido
     /// encerrado (reenvio/encerramento); os outros só enquanto o jogo deles não foi encerrado. O time travado em
-    /// duas rodadas usa a trava mais antiga: foi a que o Editor PES pôs no save.
+    /// duas rodadas usa a que o admin pôs para gravar por último (<see cref="EscalacaoTravada.GravandoDesde"/>).
     /// </summary>
     public static async Task<Dictionary<Guid, RetratoEscalacao?>> ValendoAsync(
         DraftDbContext db, Guid[]? timeIds, Guid? partidaId, CancellationToken ct)
@@ -51,13 +51,13 @@ public static class EscalacoesTravadas
         var q = db.EscalacoesTravadas.AsNoTracking()
             .Where(x => x.Partida.Status != PartidaStatus.Encerrada || x.PartidaId == partidaId);
         if (timeIds is not null) q = q.Where(x => timeIds.Contains(x.TimeId));
-        var linhas = await q.Select(x => new { x.TimeId, x.PartidaId, x.Retrato, x.TravadaEm }).ToListAsync(ct);
+        var linhas = await q.Select(x => new { x.TimeId, x.PartidaId, x.Retrato, Desde = x.GravandoDesde ?? x.TravadaEm }).ToListAsync(ct);
 
         return linhas
             .GroupBy(x => x.TimeId)
             .ToDictionary(g => g.Key, g => Ler(g
                 .OrderByDescending(x => x.PartidaId == partidaId)
-                .ThenBy(x => x.TravadaEm)
+                .ThenByDescending(x => x.Desde)
                 .First().Retrato));
     }
 

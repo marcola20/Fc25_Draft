@@ -14,12 +14,18 @@ public interface ITravaEscalacaoService
     /// <summary>Rodadas com jogo ainda não encerrado, na ordem do calendário, para escolher qual travar.</summary>
     Task<IReadOnlyList<RodadaParaTravarDto>> RodadasParaTravarAsync(CancellationToken ct);
 
-    /// <summary>Marca a rodada como em andamento: retrato da escalação ativa de cada time com jogo aberto nela.</summary>
+    /// <summary>
+    /// Marca a rodada como em andamento: retrato da escalação ativa de agora de cada time com jogo aberto nela, mesmo que
+    /// ele esteja travado em outra. Ela passa a ser a rodada que o Editor PES recebe.
+    /// </summary>
     Task<RodadaTravadaDto> TravarAsync(Guid rodadaId, CancellationToken ct);
+
+    /// <summary>Troca a rodada que o Editor PES recebe (entre as já marcadas), sem mexer nos retratos.</summary>
+    Task GravarAsync(Guid rodadaId, CancellationToken ct);
 
     /// <summary>Desmarca: os times voltam a valer com a escalação ativa de agora.</summary>
     Task DestravarAsync(Guid rodadaId, CancellationToken ct);
 
-    /// <summary>Trava que vale agora para o time (para o aviso na tela de escalação), ou nulo.</summary>
+    /// <summary>Trava mais recente do time (para o aviso na tela de escalação), ou nulo.</summary>
     Task<TravaDoTimeDto?> TravaDoTimeAsync(Guid timeId, CancellationToken ct);
 }

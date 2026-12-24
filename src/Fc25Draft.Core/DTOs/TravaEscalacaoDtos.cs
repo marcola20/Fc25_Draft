@@ -27,9 +27,12 @@ public sealed record RetratoLugar(string SlotCode, string DisplayName, bool IsBe
 /// <summary>Rodada que pode ser marcada como em andamento (tem jogo ainda não encerrado).</summary>
 public sealed record RodadaParaTravarDto(Guid RodadaId, string Competicao, int Numero, DateTime? DataHora, int JogosAbertos);
 
-/// <summary>Rodada em andamento e os times ainda travados nela (os de jogo já liberado saem da lista).</summary>
+/// <summary>
+/// Rodada em andamento e os times ainda travados nela (os de jogo já liberado saem da lista).
+/// <paramref name="Gravando"/>: é a rodada que o Editor PES recebe quando o time está em mais de uma.
+/// </summary>
 public sealed record RodadaTravadaDto(
-    Guid RodadaId, string Competicao, int Numero, DateTime TravadaEm, IReadOnlyList<TimeTravadoDto> Times);
+    Guid RodadaId, string Competicao, int Numero, DateTime TravadaEm, IReadOnlyList<TimeTravadoDto> Times, bool Gravando);
 
 public sealed record TimeTravadoDto(Guid TimeId, string Nome, bool SemEscalacao);
 

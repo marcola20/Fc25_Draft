@@ -2681,6 +2681,9 @@ namespace Fc25Draft.Infra.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<DateTime?>("GravandoDesde")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<Guid>("PartidaId")
                         .HasColumnType("uuid");
 
