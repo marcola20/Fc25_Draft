@@ -70,7 +70,7 @@ public class LigaTemporadaService : ILigaTemporadaService
     public async Task<DatasEspeciaisDaTemporadaDto?> GetDatasEspeciaisAsync(int temporada, CancellationToken ct) =>
         await _db.AberturasTemporada.AsNoTracking()
             .Where(a => a.Temporada == temporada)
-            .Select(a => new DatasEspeciaisDaTemporadaDto(a.JanelaDoMeioAbre, a.JanelaDoMeioFecha, a.PlayoffAcesso))
+            .Select(a => new DatasEspeciaisDaTemporadaDto(a.JanelaDoMeioAbre, a.JanelaDoMeioFecha, a.PlayoffAcesso, a.ComissaoReabertaAte))
             .FirstOrDefaultAsync(ct);
 
     public async Task DefinirDatasEspeciaisAsync(int temporada, DatasEspeciaisDaTemporadaDto datas, CancellationToken ct)
@@ -87,6 +87,7 @@ public class LigaTemporadaService : ILigaTemporadaService
         // A janela fecha no horário dos jogos do dia, como a da pré-temporada.
         registro.JanelaDoMeioFecha = datas.JanelaDoMeioFecha?.Date;
         registro.PlayoffAcesso = datas.PlayoffAcesso?.Date;
+        registro.ComissaoReabertaAte = datas.ComissaoReabertaAte?.Date;
         registro.AtualizadoEm = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
     }

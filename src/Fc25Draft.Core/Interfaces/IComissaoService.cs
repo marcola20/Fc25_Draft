@@ -10,7 +10,7 @@ public interface IComissaoService
 
     /// <summary>
     /// Contrata o cargo para a temporada em andamento: paga na hora, do caixa. Só nas primeiras semanas da temporada
-    /// e uma vez por cargo.
+    /// (ou até o dia em que o admin reabriu, em /admin/temporada) e uma vez por cargo.
     /// </summary>
     Task ContratarAsync(Guid teamId, CargoDaComissao cargo, CancellationToken ct);
 }

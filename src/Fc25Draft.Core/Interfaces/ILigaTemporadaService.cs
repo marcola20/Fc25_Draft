@@ -33,12 +33,13 @@ public interface ILigaTemporadaService
     /// </summary>
     Task<int> DefinirAberturaAsync(int temporada, DateTime abertura, bool reaplicarNasRodadas, CancellationToken ct);
 
-    /// <summary>Janela do meio e playoff de acesso gravados na temporada (nulo se a abertura não foi definida).</summary>
+    /// <summary>Janela do meio, playoff de acesso e reabertura da comissão técnica gravados na temporada (nulo se a abertura não foi definida).</summary>
     Task<DatasEspeciaisDaTemporadaDto?> GetDatasEspeciaisAsync(int temporada, CancellationToken ct);
 
     /// <summary>
     /// Grava a janela do meio (as duas pontas ou nenhuma) e o dia do playoff de acesso (nulo = sábado
     /// seguinte ao último jogo). Só mexe no calendário; abrir e fechar o mercado continua à mão.
+    /// Também grava até que dia a contratação da comissão técnica fica reaberta (nulo = só o prazo normal).
     /// </summary>
     Task DefinirDatasEspeciaisAsync(int temporada, DatasEspeciaisDaTemporadaDto datas, CancellationToken ct);
 

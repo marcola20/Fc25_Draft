@@ -28,12 +28,12 @@ public class ComissaoService : IComissaoService
         var agora = HorarioDeBrasilia.Agora(_time);
         var (temporada, inicio) = await TemporadaAtualAsync(_db, agora, ct);
         var vale = temporada >= ComissaoCriterios.ValeAPartirDaTemporada;
-        DateTime? ate = inicio?.Date.AddDays(ComissaoCriterios.DiasParaContratar);
+        var (ate, reaberta) = await PrazoAsync(temporada, inicio, ct);
         var contratados = await CargosAsync(_db, teamId, temporada, ct);
         var time = await _db.Teams.AsNoTracking().Where(t => t.TeamId == teamId)
             .Select(t => new { t.Budget, t.BudgetBlocked }).FirstOrDefaultAsync(ct);
 
-        return new ComissaoDoTimeDto(temporada, vale, ate, vale && agora < ate, (time?.Budget ?? 0) - (time?.BudgetBlocked ?? 0),
+        return new ComissaoDoTimeDto(temporada, vale, ate, vale && agora < ate, reaberta, (time?.Budget ?? 0) - (time?.BudgetBlocked ?? 0),
             ComissaoDoClube.Cargos.Select(c => new ComissaoCargoDto(c, ComissaoCriterios.Preco(c), contratados.Contains(c))).ToList());
     }
 
@@ -43,7 +43,8 @@ public class ComissaoService : IComissaoService
         var (temporada, inicio) = await TemporadaAtualAsync(_db, agora, ct);
         if (temporada is not int t || t < ComissaoCriterios.ValeAPartirDaTemporada)
             throw new InvalidOperationException($"A comissão técnica começa na temporada {ComissaoCriterios.ValeAPartirDaTemporada}.");
-        if (agora >= inicio!.Value.Date.AddDays(ComissaoCriterios.DiasParaContratar))
+        var (ate, _) = await PrazoAsync(temporada, inicio, ct);
+        if (ate is null || agora >= ate)
             throw new InvalidOperationException(
                 $"A comissão se contrata nas {ComissaoCriterios.DiasParaContratar / 7} primeiras semanas da temporada: o prazo já passou.");
         if (await _db.ComissaoContratos.AnyAsync(c => c.TeamId == teamId && c.Temporada == t && c.Cargo == cargo, ct))
@@ -63,6 +64,21 @@ public class ComissaoService : IComissaoService
             ContratoId = Guid.NewGuid(), TeamId = teamId, Temporada = t, Cargo = cargo, Valor = preco, ContratadoEm = utc
         });
         await _db.SaveChangesAsync(ct);
+    }
+
+    /// <summary>
+    /// Fim do prazo (exclusivo): as primeiras semanas da temporada ou, se for depois, o fim do dia até quando o
+    /// admin reabriu as contratações.
+    /// </summary>
+    private async Task<(DateTime? Ate, bool Reaberta)> PrazoAsync(int? temporada, DateTime? inicio, CancellationToken ct)
+    {
+        DateTime? normal = inicio?.Date.AddDays(ComissaoCriterios.DiasParaContratar);
+        var reabertaAte = await _db.AberturasTemporada.AsNoTracking()
+            .Where(a => a.Temporada == temporada)
+            .Select(a => a.ComissaoReabertaAte)
+            .FirstOrDefaultAsync(ct);
+        var fim = reabertaAte?.Date.AddDays(1);
+        return fim > normal ? (fim, true) : (normal, false);
     }
 
     // ── Para o treino e a virada ───────────────────────────────────────────────

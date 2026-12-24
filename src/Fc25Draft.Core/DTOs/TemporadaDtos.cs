@@ -102,5 +102,9 @@ public record TemporadaViradaMercadoDto(
     int TimesComContador,
     IReadOnlyList<string> MinimosTemporarios);
 
-/// <summary>Datas da temporada fora da conta: janela do meio (abre e fecha) e playoff de acesso; nulas = sem/na conta.</summary>
-public record DatasEspeciaisDaTemporadaDto(DateTime? JanelaDoMeioAbre, DateTime? JanelaDoMeioFecha, DateTime? PlayoffAcesso);
+/// <summary>
+/// Datas da temporada fora da conta: janela do meio (abre e fecha), playoff de acesso e último dia da comissão
+/// técnica reaberta; nulas = sem/na conta.
+/// </summary>
+public record DatasEspeciaisDaTemporadaDto(
+    DateTime? JanelaDoMeioAbre, DateTime? JanelaDoMeioFecha, DateTime? PlayoffAcesso, DateTime? ComissaoReabertaAte);

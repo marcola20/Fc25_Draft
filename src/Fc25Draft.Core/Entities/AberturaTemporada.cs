@@ -20,5 +20,8 @@ public class AberturaTemporada
     /// <summary>Dia do playoff de acesso; nulo = no sábado seguinte ao último jogo.</summary>
     public DateTime? PlayoffAcesso { get; set; }
 
+    /// <summary>Último dia (inclusive) em que o admin reabriu a contratação da comissão técnica; nulo = só o prazo normal.</summary>
+    public DateTime? ComissaoReabertaAte { get; set; }
+
     public DateTime AtualizadoEm { get; set; }
 }

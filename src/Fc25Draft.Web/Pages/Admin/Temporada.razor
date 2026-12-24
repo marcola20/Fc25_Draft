@@ -82,6 +82,8 @@
                     <p class="text-muted small mb-2">
                         Janela do meio da temporada (só aparece no calendário; abrir e fechar o mercado continua à mão) e dia do
                         playoff de acesso. Vazio = sem janela do meio / playoff no sábado seguinte ao último jogo.
+                        Comissão técnica reaberta: todos os times voltam a poder contratar até o fim desse dia; vazio = só nas
+                        @(ComissaoCriterios.DiasParaContratar / 7) primeiras semanas.
                     </p>
                     <div class="d-flex flex-wrap align-items-end gap-3">
                         <div>
@@ -95,6 +97,10 @@
                         <div>
                             <label class="form-label">Playoff de acesso</label>
                             <input type="date" class="form-control" @bind="_playoffAcesso" />
+                        </div>
+                        <div>
+                            <label class="form-label">Comissão técnica reaberta até</label>
+                            <input type="date" class="form-control" @bind="_comissaoAte" />
                         </div>
                         <button class="btn btn-outline-primary mb-1" @onclick="SalvarDatasEspeciais" disabled="@_salvando">Salvar datas</button>
                     </div>
@@ -433,7 +439,7 @@
     private bool _zerarContadores = true, _cancelarPropostas = true, _limparLista = true, _removerMinimos;
     private DateTime? _abertura, _aberturaGravada;
     private bool _remarcarRodadas = true;
-    private DateTime? _janelaAbre, _janelaFecha, _playoffAcesso;
+    private DateTime? _janelaAbre, _janelaFecha, _playoffAcesso, _comissaoAte;
     private string _nomeSupercopa = "";
     private DateTime _dataSupercopa = DateTime.Today;
 
@@ -456,7 +462,8 @@
         _virada = await TemporadaSvc.GetViradaMercadoAsync(CancellationToken.None);
         _abertura = _aberturaGravada;
         var especiais = _temporadas.Count == 0 ? null : await TemporadaSvc.GetDatasEspeciaisAsync(_temporada, CancellationToken.None);
-        (_janelaAbre, _janelaFecha, _playoffAcesso) = (especiais?.JanelaDoMeioAbre, especiais?.JanelaDoMeioFecha, especiais?.PlayoffAcesso);
+        (_janelaAbre, _janelaFecha, _playoffAcesso, _comissaoAte) =
+            (especiais?.JanelaDoMeioAbre, especiais?.JanelaDoMeioFecha, especiais?.PlayoffAcesso, especiais?.ComissaoReabertaAte);
         _resumo = _temporadas.Count == 0 ? null : await TemporadaSvc.GetResumoAsync(_temporada, CancellationToken.None);
         _extras.Clear();
         if (_resumo is null) return;
@@ -523,7 +530,7 @@
         try
         {
             await TemporadaSvc.DefinirDatasEspeciaisAsync(_temporada,
-                new DatasEspeciaisDaTemporadaDto(_janelaAbre, _janelaFecha, _playoffAcesso), CancellationToken.None);
+                new DatasEspeciaisDaTemporadaDto(_janelaAbre, _janelaFecha, _playoffAcesso, _comissaoAte), CancellationToken.None);
             _ok = $"Datas de {_temporada} salvas.";
         }
         catch (Exception ex) { _erro = ex.Message; }

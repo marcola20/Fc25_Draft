@@ -13,7 +13,7 @@
             @if (dados.Vale && dados.ContrataAte is { } ate)
             {
                 <span class="text-muted small">
-                    @(dados.Aberta ? $"contratações até {ate.AddDays(-1).ToString("dd/MM", Br)}" : "prazo de contratação encerrado")
+                    @(dados.Aberta ? $"{(dados.Reaberta ? "contratações reabertas até" : "contratações até")} {ate.AddDays(-1).ToString("dd/MM", Br)}" : "prazo de contratação encerrado")
                 </span>
             }
         </div>

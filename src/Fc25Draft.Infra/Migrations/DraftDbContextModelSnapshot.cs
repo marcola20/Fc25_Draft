@@ -48,6 +48,9 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<DateTime>("AtualizadoEm")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<DateTime?>("ComissaoReabertaAte")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<DateTime?>("JanelaDoMeioAbre")
                         .HasColumnType("timestamp without time zone");
 
