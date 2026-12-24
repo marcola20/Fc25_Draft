@@ -79,7 +79,7 @@ public class EmprestimoService : IEmprestimoService
             throw new InvalidOperationException("O mercado está fechado: a opção de compra só pode ser exercida com a janela aberta.");
         var limite = cfg.MaxTransfersFor(tomador);
         if (tomador.TransferCount >= limite)
-            throw new InvalidOperationException($"O {tomador.TeamName} já atingiu o limite de transferências da janela ({tomador.TransferCount}/{limite}).");
+            throw new InvalidOperationException($"O {tomador.TeamName} já atingiu o limite de transferências da temporada ({tomador.TransferCount}/{limite}).");
 
         var disponivel = decimal.Round(tomador.Budget - tomador.BudgetBlocked, 2, MidpointRounding.AwayFromZero);
         if (disponivel < preco)

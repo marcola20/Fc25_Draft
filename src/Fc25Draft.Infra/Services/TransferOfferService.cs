@@ -1202,8 +1202,8 @@ public class TransferOfferService : ITransferOfferService
         if (borrower.LoanCount + conta <= cfg.MaxLoans)
             return;
         throw new InvalidOperationException(conta == 1 || borrower.LoanCount >= cfg.MaxLoans
-            ? $"O time {borrower.TeamName} já atingiu o limite de empréstimos da janela ({borrower.LoanCount}/{cfg.MaxLoans})."
-            : $"O time {borrower.TeamName} receberia {conta} jogadores emprestados e passaria do limite de empréstimos da janela ({borrower.LoanCount}/{cfg.MaxLoans}).");
+            ? $"O time {borrower.TeamName} já atingiu o limite de empréstimos da temporada ({borrower.LoanCount}/{cfg.MaxLoans})."
+            : $"O time {borrower.TeamName} receberia {conta} jogadores emprestados e passaria do limite de empréstimos da temporada ({borrower.LoanCount}/{cfg.MaxLoans}).");
     }
 
     /// <summary>Quem pediu para sair, com a variação do valor travada (o preço em baixa que vai junto para o clube novo).</summary>
@@ -1249,7 +1249,7 @@ public class TransferOfferService : ITransferOfferService
     {
         var limite = cfg.MaxTransfersFor(team);
         if (team.TransferCount >= limite)
-            throw new InvalidOperationException($"O time {team.TeamName} já atingiu o limite de transferências da janela ({team.TransferCount}/{limite}).");
+            throw new InvalidOperationException($"O time {team.TeamName} já atingiu o limite de transferências da temporada ({team.TransferCount}/{limite}).");
     }
 
     private static string FormatPlayerList(IReadOnlyCollection<Player> players, TransferOffer? offer = null)

@@ -11,7 +11,7 @@ public record TransferConfigDto(
     int? IdadeMaximaDraft = 23);
 
 /// <summary>Contador de vendas rápidas (quick sell) de um time na janela atual.</summary>
-/// <param name="LimiteIndividual">Limite só deste time; nulo usa o limite geral da janela.</param>
+/// <param name="LimiteIndividual">Limite só deste time; nulo usa o limite geral da temporada.</param>
 public record TeamQuickSellStatusDto(
     Guid TeamId,
     string TeamName,
@@ -20,7 +20,7 @@ public record TeamQuickSellStatusDto(
     int? LimiteIndividual = null);
 
 /// <summary>Contador de transferências de um time na janela atual.</summary>
-/// <param name="LimiteIndividual">Limite só deste time; nulo usa o limite geral da janela.</param>
+/// <param name="LimiteIndividual">Limite só deste time; nulo usa o limite geral da temporada.</param>
 public record TeamTransferStatusDto(
     Guid TeamId,
     string TeamName,

@@ -148,17 +148,17 @@
                         <div class="card-body">
                             <div class="row g-3">
                                 <div class="col-12 col-md-4">
-                                    <label class="form-label">Vendas rápidas por janela</label>
+                                    <label class="form-label">Vendas rápidas por temporada</label>
                                     <input type="number" min="0" class="form-control" @bind="_maxQuickSell" />
                                     <div class="form-text">Máximo de quick-sells que um time pode fazer.</div>
                                 </div>
                                 <div class="col-12 col-md-4">
-                                    <label class="form-label">Transferências por janela</label>
+                                    <label class="form-label">Transferências por temporada</label>
                                     <input type="number" min="0" class="form-control" @bind="_maxTransfers" />
                                     <div class="form-text">Máximo de transferências por time.</div>
                                 </div>
                                 <div class="col-12 col-md-4">
-                                    <label class="form-label">Empréstimos por janela</label>
+                                    <label class="form-label">Empréstimos por temporada</label>
                                     <input type="number" min="0" class="form-control" @bind="_maxLoans" />
                                     <div class="form-text">Quantos jogadores um time pode pegar emprestado. Separado das transferências.</div>
                                 </div>
@@ -228,7 +228,7 @@
                         <div class="card-header fw-medium text-danger">Zerar vendas rápidas</div>
                         <div class="card-body">
                             <p class="text-muted small mb-3">
-                                Zera o contador de quick-sells de <strong>todos os times</strong>, liberando o limite da janela novamente.
+                                Zera o contador de quick-sells de <strong>todos os times</strong>, liberando o limite da temporada novamente.
                                 Não desfaz vendas já feitas nem altera o caixa.
                             </p>
                             <button class="btn btn-outline-danger" @onclick="ZerarQuickSells" disabled="@_saving">
@@ -287,7 +287,7 @@
                             </table>
                         </div>
                         <div class="card-footer small text-muted">
-                            <strong>Limite</strong>: em branco usa o limite geral da janela (@_maxQuickSellSalvo); preenchido vale só para aquele time —
+                            <strong>Limite</strong>: em branco usa o limite geral da temporada (@_maxQuickSellSalvo); preenchido vale só para aquele time —
                             é assim que um time novo entra com menos vendas rápidas que os outros.
                             <strong>Restantes</strong>: quantas ele ainda pode fazer agora (limite menos as já feitas).
                         </div>
@@ -296,10 +296,10 @@
 
                 <div class="col-12 col-lg-7">
                     <div class="card border-danger">
-                        <div class="card-header fw-medium text-danger">Transferências por janela dos times</div>
+                        <div class="card-header fw-medium text-danger">Transferências dos times na temporada</div>
                         <div class="card-body">
                             <p class="text-muted small mb-3">
-                                Zera o contador de transferências e o de empréstimos de <strong>todos os times</strong> (use na virada de janela/temporada).
+                                Zera o contador de transferências e o de empréstimos de <strong>todos os times</strong> (a virada de temporada já faz isso).
                                 Não desfaz transferências já feitas. Depois ajuste na tabela quem precisa de valor personalizado.
                             </p>
                             <button class="btn btn-outline-danger" @onclick="ZerarTransferencias" disabled="@_saving">
@@ -358,7 +358,7 @@
                             </table>
                         </div>
                         <div class="card-footer small text-muted">
-                            <strong>Limite</strong>: em branco usa o limite geral da janela (@_maxTransfersSalvo); preenchido vale só para aquele time.
+                            <strong>Limite</strong>: em branco usa o limite geral da temporada (@_maxTransfersSalvo); preenchido vale só para aquele time.
                             <strong>Restantes</strong>: quantas ele ainda pode fazer agora (limite menos as já feitas).
                         </div>
                     </div>
@@ -649,7 +649,7 @@
         {
             var salvo = await TransferCfg.UpdateAsync(new TransferConfigDto(_maxQuickSell, _maxTransfers, _minRoster, _quickSellBloqueado, _maxLoans, _mercadoFechado, _maxRoster, _idadeMaximaDraft), CancellationToken.None);
             AplicarTransf(salvo);
-            // Mudou o limite da janela: o "restantes" de cada time muda junto.
+            // Mudou o limite da temporada: o "restantes" de cada time muda junto.
             _restantesEditados.Clear();
             _limitesEditados.Clear();
             _transfRestantesEditados.Clear();

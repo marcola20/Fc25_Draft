@@ -104,7 +104,7 @@ public class TeamQuickSellService : ITeamQuickSellService
 
                 var maxQuickSell = cfg.MaxQuickSellFor(team);
                 if (team.QuickSellCount >= maxQuickSell)
-                    throw new QuickSellException($"Limite de vendas rápidas da janela atingido ({team.QuickSellCount}/{maxQuickSell}).", StatusCodes.Status429TooManyRequests);
+                    throw new QuickSellException($"Limite de vendas rápidas da temporada atingido ({team.QuickSellCount}/{maxQuickSell}).", StatusCodes.Status429TooManyRequests);
 
                 var now = _timeProvider.GetUtcNow().UtcDateTime;
 

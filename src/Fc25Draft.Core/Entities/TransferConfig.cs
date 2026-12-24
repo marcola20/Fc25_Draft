@@ -7,13 +7,13 @@ public class TransferConfig
 {
     public int Id { get; set; } // singleton, sempre 1
 
-    /// <summary>Máximo de vendas rápidas (quick sell) por janela.</summary>
+    /// <summary>Máximo de vendas rápidas (quick sell) por temporada.</summary>
     public int MaxQuickSellPerWindow { get; set; }
 
-    /// <summary>Máximo de transferências por janela (por time).</summary>
+    /// <summary>Máximo de transferências por temporada (por time).</summary>
     public int MaxTransfers { get; set; }
 
-    /// <summary>Máximo de jogadores que um time pode pegar emprestado por janela.</summary>
+    /// <summary>Máximo de jogadores que um time pode pegar emprestado por temporada.</summary>
     public int MaxLoans { get; set; }
 
     /// <summary>Quantidade mínima de jogadores que um elenco deve manter.</summary>
