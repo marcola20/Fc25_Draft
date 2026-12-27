@@ -516,12 +516,8 @@ public class TreinadorService : ITreinadorService
         var timeIds = passagens.Where(p => p.TreinadorId == treinadorId).Select(p => p.Periodo.TimeId).Distinct().ToList();
         if (timeIds.Count == 0) return Array.Empty<TreinadorConfrontoDto>();
 
-        // O mata-mata de 2008 tem vencedor, mas as partidas ficaram "em andamento": o vencedor na chave também vale
-        // como jogo encerrado.
         var jogos = await _db.LigaPartidas.AsNoTracking()
-            .Where(p => (p.Status == PartidaStatus.Encerrada
-                         || _db.LigaKnockoutJogos.Any(k => k.PartidaId == p.PartidaId && k.VencedorId != null))
-                        && (p.IniciadaEm != null || p.EncerradaEm != null)
+            .Where(p => p.Status == PartidaStatus.Encerrada && (p.IniciadaEm != null || p.EncerradaEm != null)
                         && (timeIds.Contains(p.TimeCasaId) || timeIds.Contains(p.TimeForaId)))
             .Select(p => new ConfrontoTreinadores.Jogo(p.PartidaId, p.Rodada.Liga.Nome,
                 p.TimeCasaId, p.TimeCasa.TeamName, p.TimeForaId, p.TimeFora.TeamName,
