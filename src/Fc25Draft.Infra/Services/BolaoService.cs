@@ -177,7 +177,9 @@ public class BolaoService : IBolaoService
                 p.TreinadorId, p.Nome, clubes.GetValueOrDefault(p.TreinadorId),
                 p.GolsCasa, p.GolsFora,
                 jogo.Encerrado ? Apurar(p, jogo, lances).Total : null,
-                p.JogadorCasa, p.JogadorFora, NomeDoTime(jogo, p.PenaltisId)))
+                NomeDaAposta(p.JogadorCasa, p.ClubeJogadorCasa, jogo.CasaId, jogo),
+                NomeDaAposta(p.JogadorFora, p.ClubeJogadorFora, jogo.ForaId, jogo),
+                NomeDoTime(jogo, p.PenaltisId)))
             .OrderByDescending(p => p.Pontos ?? 0).ThenBy(p => p.Nome)
             .ToArray();
     }
@@ -208,7 +210,9 @@ public class BolaoService : IBolaoService
                             p.TreinadorId, p.Nome, clubes.GetValueOrDefault(p.TreinadorId),
                             p.GolsCasa, p.GolsFora,
                             jogo.Encerrado ? Apurar(p, jogo, lances).Total : null,
-                            p.JogadorCasa, p.JogadorFora, NomeDoTime(jogo, p.PenaltisId)))
+                            NomeDaAposta(p.JogadorCasa, p.ClubeJogadorCasa, jogo.CasaId, jogo),
+                NomeDaAposta(p.JogadorFora, p.ClubeJogadorFora, jogo.ForaId, jogo),
+                NomeDoTime(jogo, p.PenaltisId)))
                         .OrderByDescending(p => p.Pontos ?? 0).ThenBy(p => p.Nome)
                         .ToArray();
                 });
@@ -229,7 +233,9 @@ public class BolaoService : IBolaoService
             .Select(g => new BolaoPalpitesDeAlguemDto(
                 g.Key.TreinadorId, g.Key.Nome, clubes.GetValueOrDefault(g.Key.TreinadorId),
                 g.Select(p => new BolaoPalpiteNoJogoDto(
-                    p.PartidaId, p.GolsCasa, p.GolsFora, p.JogadorCasa, p.JogadorFora,
+                    p.PartidaId, p.GolsCasa, p.GolsFora,
+                    NomeDaAposta(p.JogadorCasa, p.ClubeJogadorCasa, jogos[p.PartidaId].CasaId, jogos[p.PartidaId]),
+                    NomeDaAposta(p.JogadorFora, p.ClubeJogadorFora, jogos[p.PartidaId].ForaId, jogos[p.PartidaId]),
                     jogos[p.PartidaId].Encerrado ? Apurar(p, jogos[p.PartidaId], lances).Total : null,
                     NomeDoTime(jogos[p.PartidaId], p.PenaltisId))).ToList()))
             .OrderBy(p => p.Nome)
@@ -465,12 +471,19 @@ public class BolaoService : IBolaoService
 
     private record Palpite(
         Guid TreinadorId, string Nome, Guid PartidaId, int GolsCasa, int GolsFora,
-        int? JogadorCasaId, string? JogadorCasa, int? JogadorForaId, string? JogadorFora, Guid? PenaltisId);
+        int? JogadorCasaId, string? JogadorCasa, int? JogadorForaId, string? JogadorFora, Guid? PenaltisId,
+        Guid? ClubeJogadorCasa, Guid? ClubeJogadorFora);
 
-    /// <summary>Quem fez gol ou deu assistência no jogo, quem entrou em campo e de que times há retrato da escalação.</summary>
-    private sealed record Lances(HashSet<int> ComGA, HashSet<int> EmCampo, HashSet<Guid> TimesComEscalacao)
+    /// <summary>
+    /// Quem fez gol ou deu assistência no jogo, quem entrou em campo, de que times há retrato da escalação e quem
+    /// já tinha saído do clube quando o jogo acabou. Tudo por time: quem trocou de clube e enfrenta o antigo
+    /// não vale para a aposta do antigo.
+    /// </summary>
+    private sealed record Lances(
+        HashSet<(Guid Time, int Jogador)> ComGA, HashSet<(Guid Time, int Jogador)> EmCampo,
+        HashSet<Guid> TimesComEscalacao, HashSet<(Guid Time, int Jogador)> JaTinhamSaido)
     {
-        public static readonly Lances Vazio = new(new(), new(), new());
+        public static readonly Lances Vazio = new(new(), new(), new(), new());
     }
 
     private sealed record Apuracao(int Placar, int? ExtraCasa, int? ExtraFora, int? Penaltis)
@@ -585,24 +598,26 @@ public class BolaoService : IBolaoService
                 p.TreinadorId, p.Treinador.Nome, p.PartidaId, p.GolsCasa, p.GolsFora,
                 p.JogadorCasaId, p.JogadorCasa != null ? p.JogadorCasa.Name : null,
                 p.JogadorForaId, p.JogadorFora != null ? p.JogadorFora.Name : null,
-                p.PenaltisVencedorId))
+                p.PenaltisVencedorId,
+                p.JogadorCasa != null && p.JogadorCasa.AposentadoNaTemporada == null ? p.JogadorCasa.CurrentTeamId : null,
+                p.JogadorFora != null && p.JogadorFora.AposentadoNaTemporada == null ? p.JogadorFora.CurrentTeamId : null))
             .ToListAsync(ct);
     }
 
     /// <summary>Os lances dos jogos encerrados que têm aposta extra (guardados para as próximas contas).</summary>
     private async Task<IReadOnlyDictionary<Guid, Lances>> LancesAsync(IEnumerable<Jogo> jogos, CancellationToken ct)
     {
-        var faltam = jogos
+        var novos = jogos
             .Where(j => j.Encerrado && j.RegrasNovas && !_lances.ContainsKey(j.PartidaId))
-            .Select(j => j.PartidaId)
-            .Distinct()
-            .ToList();
+            .DistinctBy(j => j.PartidaId)
+            .ToDictionary(j => j.PartidaId);
+        var faltam = novos.Keys.ToList();
 
         if (faltam.Count > 0)
         {
             var eventos = await _db.LigaEventos.AsNoTracking()
                 .Where(e => faltam.Contains(e.PartidaId) && (e.Tipo == TipoEvento.Gol || e.Tipo == TipoEvento.Substituicao))
-                .Select(e => new { e.PartidaId, e.Tipo, e.JogadorId, e.AssistenteId })
+                .Select(e => new { e.PartidaId, e.Tipo, e.TimeId, e.JogadorId, e.AssistenteId })
                 .ToListAsync(ct);
 
             var escalacoes = await _db.LigaEscalacoes.AsNoTracking()
@@ -610,21 +625,86 @@ public class BolaoService : IBolaoService
                 .Select(e => new { e.PartidaId, e.TimeId, e.JogadorId, e.Titular })
                 .ToListAsync(ct);
 
+            // Time sem retrato da escalação: só a história de transferências diz quem já não era de lá.
+            var comEscalacao = escalacoes.Select(e => (e.PartidaId, e.TimeId)).ToHashSet();
+            var semEscalacao = novos.Values
+                .SelectMany(j => new[] { (j.PartidaId, TimeId: j.CasaId), (j.PartidaId, TimeId: j.ForaId) })
+                .Where(x => !comEscalacao.Contains(x))
+                .ToList();
+            var jaSairam = await JaTinhamSaidoAsync(semEscalacao, novos, ct);
+
             foreach (var id in faltam)
             {
                 var gols = eventos.Where(e => e.PartidaId == id && e.Tipo == TipoEvento.Gol).ToList();
-                var entraram = eventos.Where(e => e.PartidaId == id && e.Tipo == TipoEvento.Substituicao).Select(e => e.JogadorId);
+                var entraram = eventos.Where(e => e.PartidaId == id && e.Tipo == TipoEvento.Substituicao)
+                    .Select(e => (e.TimeId, e.JogadorId));
                 var escalados = escalacoes.Where(e => e.PartidaId == id).ToList();
 
                 _lances[id] = new Lances(
-                    gols.Select(e => e.JogadorId).Concat(gols.Select(e => e.AssistenteId).OfType<int>()).ToHashSet(),
-                    escalados.Where(e => e.Titular).Select(e => e.JogadorId).Concat(entraram).ToHashSet(),
-                    escalados.Select(e => e.TimeId).ToHashSet());
+                    gols.Select(e => (e.TimeId, e.JogadorId))
+                        .Concat(gols.Where(e => e.AssistenteId != null).Select(e => (e.TimeId, e.AssistenteId!.Value)))
+                        .ToHashSet(),
+                    escalados.Where(e => e.Titular).Select(e => (e.TimeId, e.JogadorId)).Concat(entraram).ToHashSet(),
+                    escalados.Select(e => e.TimeId).ToHashSet(),
+                    jaSairam.GetValueOrDefault(id) ?? new());
             }
         }
 
         return _lances;
     }
+
+    /// <summary>
+    /// Os jogadores escolhidos nas apostas que, no fim do jogo, já tinham saído do time: a última movimentação
+    /// deles até ali foi uma saída dele.
+    /// </summary>
+    private async Task<Dictionary<Guid, HashSet<(Guid Time, int Jogador)>>> JaTinhamSaidoAsync(
+        IReadOnlyCollection<(Guid PartidaId, Guid TimeId)> lados, IReadOnlyDictionary<Guid, Jogo> jogos, CancellationToken ct)
+    {
+        var resultado = new Dictionary<Guid, HashSet<(Guid Time, int Jogador)>>();
+        if (lados.Count == 0) return resultado;
+
+        var partidas = lados.Select(l => l.PartidaId).Distinct().ToList();
+        var apostas = await _db.BolaoPalpites.AsNoTracking()
+            .Where(p => partidas.Contains(p.PartidaId) && (p.JogadorCasaId != null || p.JogadorForaId != null))
+            .Select(p => new { p.PartidaId, p.JogadorCasaId, p.JogadorForaId })
+            .ToListAsync(ct);
+        var jogadores = apostas.SelectMany(a => new[] { a.JogadorCasaId, a.JogadorForaId }).OfType<int>().Distinct().ToList();
+        if (jogadores.Count == 0) return resultado;
+
+        var movimentos = (await _db.TransferHistories.AsNoTracking()
+                .Where(t => jogadores.Contains(t.PlayerId))
+                .Select(t => new { t.PlayerId, t.FromTeamId, t.ToTeamId, t.PerformedAtUtc })
+                .ToListAsync(ct))
+            .ToLookup(t => t.PlayerId);
+
+        foreach (var (partidaId, timeId) in lados)
+        {
+            var jogo = jogos[partidaId];
+            if ((jogo.EncerradaEm ?? jogo.Quando) is not DateTime fim) continue;
+            var fimUtc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(fim, DateTimeKind.Unspecified), HorarioDeBrasilia.Fuso);
+
+            var escolhidos = apostas.Where(a => a.PartidaId == partidaId)
+                .Select(a => timeId == jogo.CasaId ? a.JogadorCasaId : a.JogadorForaId)
+                .OfType<int>().Distinct();
+            foreach (var jogador in escolhidos)
+            {
+                var ultimo = movimentos[jogador].Where(m => m.PerformedAtUtc <= fimUtc).MaxBy(m => m.PerformedAtUtc);
+                if (ultimo is null || ultimo.FromTeamId != timeId || ultimo.ToTeamId == timeId) continue;
+
+                if (!resultado.TryGetValue(partidaId, out var saidos)) resultado[partidaId] = saidos = new();
+                saidos.Add((timeId, jogador));
+            }
+        }
+
+        return resultado;
+    }
+
+    /// <summary>
+    /// O jogador da aposta G/A como aparece na tela. Antes do fim do jogo, avisa se ele já não é do time;
+    /// depois, quem diz se contou são os pontos.
+    /// </summary>
+    private static string? NomeDaAposta(string? nome, Guid? clubeAtual, Guid timeId, Jogo jogo) =>
+        nome is null || jogo.Encerrado || clubeAtual == timeId ? nome : $"{nome} (saiu do time, não conta)";
 
     private static Apuracao Apurar(Palpite p, Jogo jogo, IReadOnlyDictionary<Guid, Lances> lances)
     {
@@ -643,13 +723,14 @@ public class BolaoService : IBolaoService
 
     /// <summary>
     /// A aposta extra de um lado. Sem retrato da escalação do time não dá para saber quem jogou,
-    /// então o jogador escolhido conta como se tivesse entrado.
+    /// então o jogador escolhido conta como se tivesse entrado — menos quem já tinha saído do clube.
     /// </summary>
     private static int? Lado(int palpite, int gols, int? jogadorId, Guid timeId, Lances lances)
     {
-        var participou = jogadorId is int id && lances.ComGA.Contains(id);
+        var participou = jogadorId is int id && lances.ComGA.Contains((timeId, id));
         var entrou = jogadorId is int j
-            && (participou || lances.EmCampo.Contains(j) || !lances.TimesComEscalacao.Contains(timeId));
+            && (participou || lances.EmCampo.Contains((timeId, j))
+                || (!lances.TimesComEscalacao.Contains(timeId) && !lances.JaTinhamSaido.Contains((timeId, j))));
 
         return BolaoPontuacao.Extra(palpite, gols, jogadorId is not null, participou, entrou);
     }
@@ -700,8 +781,8 @@ public class BolaoService : IBolaoService
                     meu?.GolsFora,
                     apurado?.Total,
                     j.RegrasNovas,
-                    meu?.JogadorCasaId, meu?.JogadorCasa,
-                    meu?.JogadorForaId, meu?.JogadorFora,
+                    meu?.JogadorCasaId, NomeDaAposta(meu?.JogadorCasa, meu?.ClubeJogadorCasa, j.CasaId, j),
+                    meu?.JogadorForaId, NomeDaAposta(meu?.JogadorFora, meu?.ClubeJogadorFora, j.ForaId, j),
                     apurado?.Placar, apurado?.ExtraCasa, apurado?.ExtraFora,
                     JogoAberto(j), j.Quando,
                     j.Eliminatorio, meu?.PenaltisId, apurado?.Penaltis,
