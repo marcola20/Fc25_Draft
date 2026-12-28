@@ -92,6 +92,28 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         concessao is not null && await _db.AcademiaCobrancas.AnyAsync(c => c.AcademiaId == academiaId && c.Tipo == TipoManutencao
             && c.ConcessaoId == concessao.ConcessaoId && c.ValorNaoPago > 0, ct);
 
+    /// <summary>
+    /// Níveis que valem por academia: com dono, o comprado; sem dono, o maior entre o comprado e a média das que têm dono.
+    /// Nada é gravado: acompanha as compras das outras e some quando a academia ganha dono.
+    /// </summary>
+    private async Task<Dictionary<Guid, Dictionary<DepartamentoAcademia, int>>> NiveisQueValemAsync(HashSet<Guid> comDono, CancellationToken ct)
+    {
+        var niveis = (await _db.Academias.AsNoTracking().Select(a => a.AcademiaId).ToListAsync(ct))
+            .ToDictionary(id => id, _ => new Dictionary<DepartamentoAcademia, int>());
+        foreach (var d in await _db.AcademiaDepartamentos.AsNoTracking().ToListAsync(ct))
+            niveis[d.AcademiaId][d.Tipo] = d.Nivel;
+
+        foreach (var tipo in AcademiasDesenvolvimento.Departamentos.Select(r => r.Tipo))
+        {
+            var pelaMedia = AcademiasDesenvolvimento.NivelPelaMedia(tipo,
+                niveis.Where(n => comDono.Contains(n.Key)).Select(n => n.Value.GetValueOrDefault(tipo)).ToList());
+            if (pelaMedia == 0) continue;
+            foreach (var (id, deps) in niveis)
+                if (!comDono.Contains(id)) deps[tipo] = Math.Max(pelaMedia, deps.GetValueOrDefault(tipo));
+        }
+        return niveis;
+    }
+
     public async Task<AcademiaDepartamentosDto?> DepartamentosAsync(Guid academiaId, string? token, bool admin, bool principal, CancellationToken ct)
     {
         var academia = await _db.Academias.AsNoTracking().Include(a => a.Departamentos)
@@ -109,12 +131,14 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         if (await InadimplenteAsync(academiaId, concessao, ct)) bloqueio = "Manutenção em aberto: novos investimentos suspensos até quitar.";
         else if (concessao is null && !admin) bloqueio = "Sem concessão ativa.";
 
+        var valem = (await NiveisQueValemAsync(await AcademiasComDonoAsync(ct), ct)).GetValueOrDefault(academiaId);
         var itens = AcademiasDesenvolvimento.Departamentos.Select(r =>
         {
             var d = academia.Departamentos.FirstOrDefault(x => x.Tipo == r.Tipo);
             var nivel = d?.Nivel ?? 0;
             decimal? proximo = nivel >= 3 ? null : AcademiasDesenvolvimento.CustoPara(r.Tipo, nivel < 2 ? 2 : 3, d?.TotalPago ?? 0);
-            return new AcademiaDepartamentoDto(r.Tipo, r.Nome, r.Efeito, nivel, d?.TotalPago ?? 0, r.NivelII, r.NivelIII, proximo);
+            var vale = valem?.GetValueOrDefault(r.Tipo) ?? 0;
+            return new AcademiaDepartamentoDto(r.Tipo, r.Nome, r.Efeito, nivel, vale > nivel ? vale : 0, d?.TotalPago ?? 0, r.NivelII, r.NivelIII, proximo);
         }).ToList();
 
         return new AcademiaDepartamentosDto(academia.AcademiaId, academia.Nome, principal || souDono ? academia.Saldo : null,
@@ -362,10 +386,8 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
         var ids = atletas.Keys.ToList();
         var jogos = await JogosNaBaseAsync(temporada, ids, ct);
         var potenciais = await _db.AcademiaPotenciais.Where(p => ids.Contains(p.PlayerId)).ToDictionaryAsync(p => p.PlayerId, ct);
-        var departamentos = (await _db.AcademiaDepartamentos.AsNoTracking().ToListAsync(ct))
-            .GroupBy(d => d.AcademiaId)
-            .ToDictionary(g => g.Key, g => g.ToDictionary(d => d.Tipo, d => d.Nivel));
         var comDono = await AcademiasComDonoAsync(ct);
+        var departamentos = await NiveisQueValemAsync(comDono, ct);
         var prazo = await _db.AcademiaPdPrazos.AsNoTracking().FirstOrDefaultAsync(p => p.Temporada == temporada, ct);
         var agora = AgoraUtc;
         var prazoAcabou = prazo is not null && prazo.FechaEm <= agora;
@@ -559,16 +581,17 @@ public class AcademiaDesenvolvimentoService : IAcademiaDesenvolvimentoService
     public async Task SalvarDistribuicaoAsync(Guid linhaId, IReadOnlyList<int> livres, int? atributoEspecial, DepartamentoAcademia? especial,
         CancellationToken ct)
     {
-        var linha = await _db.AcademiaPdAtletas.Include(l => l.Academia).ThenInclude(a => a.Departamentos)
+        var linha = await _db.AcademiaPdAtletas.Include(l => l.Academia)
                         .Include(l => l.Jogador).ThenInclude(j => j.Atributos)
                         .FirstOrDefaultAsync(l => l.Id == linhaId, ct)
                     ?? throw new KeyNotFoundException("Atleta não encontrado na conta de PD.");
         await GarantirAbertaAsync(linha.Temporada, ct);
         if (linha.Jogador.Atributos is null) throw new InvalidOperationException("Atleta sem atributos do jogo.");
-        if (EsperandoDonos(linha, await AcademiasComDonoAsync(ct)))
+        var comDono = await AcademiasComDonoAsync(ct);
+        if (EsperandoDonos(linha, comDono))
             throw new InvalidOperationException("Os donos desta academia escolhem os PD: você só pode ajustar depois do prazo deles.");
 
-        var deps = linha.Academia.Departamentos.ToDictionary(d => d.Tipo, d => d.Nivel);
+        var deps = (await NiveisQueValemAsync(comDono, ct)).GetValueOrDefault(linha.AcademiaId) ?? new();
         TrocarEspecial(linha, especial, deps);
         Contar(linha, linha.Academia.PdBase, deps);
         var conta = Conta(linha);

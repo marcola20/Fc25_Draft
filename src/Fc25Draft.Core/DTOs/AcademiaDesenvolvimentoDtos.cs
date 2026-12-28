@@ -7,6 +7,8 @@ public record AcademiaDepartamentoDto(
     string Nome,
     string Efeito,
     int Nivel,
+    /// <summary>Academia sem dono: nível de graça pela média das outras (0 = nenhum). Vale o maior entre este e o comprado.</summary>
+    int NivelPelaMedia,
     decimal TotalPago,
     decimal CustoNivelII,
     decimal CustoNivelIII,

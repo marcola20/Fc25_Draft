@@ -54,6 +54,17 @@ public static class AcademiasDesenvolvimento
     /// </summary>
     public static bool DepartamentoValePara(int nivel, int jogos) => nivel >= 3 || (nivel == 2 && jogos >= JogosMinimos);
 
+    /// <summary>
+    /// Nível que a academia SEM dono recebe de graça da CBFV num departamento: a média das academias com dono
+    /// (sem = 0, II = 1, III = 2), arredondada para baixo (decisão do usuário 28/12). O Scout fica de fora: sem dono ninguém usa.
+    /// </summary>
+    public static int NivelPelaMedia(DepartamentoAcademia d, IReadOnlyCollection<int> niveisComDono)
+    {
+        if (d == DepartamentoAcademia.ObservacaoECaptacao || niveisComDono.Count == 0) return 0;
+        var media = niveisComDono.Sum(n => n >= 3 ? 2 : n == 2 ? 1 : 0) / niveisComDono.Count;
+        return media == 0 ? 0 : media + 1;
+    }
+
     // ── Grupos de atributos (Art. 45: Técnico = Passe ou Finalização; Físico = grupo Físico) ─────
 
     private static readonly string[] NomesPasse =

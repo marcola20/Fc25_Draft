@@ -78,7 +78,8 @@
         @if (CbfvAdministra)
         {
             <div class="alert alert-info small">
-                <strong>Academia sem dono: a CBFV administra.</strong> Os departamentos são comprados só com o caixa da academia,
+                <strong>Academia sem dono: a CBFV administra.</strong> Os departamentos (menos o Scout) acompanham de graça a média das academias
+                com dono, arredondada para baixo; dá para comprar nível acima dela só com o caixa da academia. Sem dono,
                 os PD são escolhidos pela CBFV e as propostas por atletas são respondidas na aba Negócios — numa venda, o valor
                 todo fica no caixa da academia.
             </div>
@@ -633,7 +634,14 @@
                                 <div class="text-muted mb-1">
                                     CT, Técnico, Físico e Análise dão PD aos atletas na virada (Nível II: só quem jogou @AcademiasDesenvolvimento.JogosMinimos+ partidas da Liga de Base; Nível III: todos).
                                     O Scout dá relatórios de potencial.
-                                    Pagos com o caixa da academia; o que faltar sai dos donos pela divisão da dupla (um cobre o que o outro não tiver).
+                                    @if (ac.Concessao is null)
+                                    {
+                                        <span>Sem dono: vale o maior entre o comprado e a média das academias com dono. O nível da média é da CBFV, sai quando a academia ganhar dono.</span>
+                                    }
+                                    else
+                                    {
+                                        <span>Pagos com o caixa da academia; o que faltar sai dos donos pela divisão da dupla (um cobre o que o outro não tiver).</span>
+                                    }
                                 </div>
                                 @if (deps.Bloqueio is not null) { <div class="text-danger mb-1">@deps.Bloqueio</div> }
                                 <ul class="list-unstyled mb-1">
@@ -641,7 +649,11 @@
                                     {
                                         <li class="d-flex gap-2 align-items-center border-bottom py-1 flex-wrap">
                                             <span class="flex-grow-1" title="@dep.Efeito">@dep.Nome <span class="text-muted">· @dep.Efeito</span></span>
-                                            <span class="badge @(dep.Nivel >= 2 ? "bg-success" : "bg-light text-muted")">@(dep.Nivel switch { 3 => "Nível III", 2 => "Nível II", _ => "não tem" })</span>
+                                            <span class="badge @(dep.Nivel >= 2 ? "bg-success" : "bg-light text-muted")">@(dep.Nivel switch { 3 => "Nível III", 2 => "Nível II", _ => dep.NivelPelaMedia > 0 ? "não comprado" : "não tem" })</span>
+                                            @if (dep.NivelPelaMedia > 0)
+                                            {
+                                                <span class="badge bg-info">Nível @(dep.NivelPelaMedia == 3 ? "III" : "II") pela média</span>
+                                            }
                                             @if (deps.PodeComprar && deps.Bloqueio is null && dep.ProximoCusto is decimal custo)
                                             {
                                                 <button class="btn btn-sm btn-outline-primary py-0" @onclick="() => ComprarDepartamentoAsync(ac, dep)" disabled="@_ocupado">
