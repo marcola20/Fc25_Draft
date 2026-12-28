@@ -25,7 +25,7 @@ else if (_dados is { } dados)
             <span class="fw-semibold">Treino da semana</span>
             <span class="text-muted small">
                 @dados.Semana.ToString("dd/MM", Br) a @dados.FechaEm.AddDays(-1).ToString("dd/MM", Br) ·
-                o treino acontece domingo à meia-noite
+                o treino acontece sábado à meia-noite
             </span>
             <span class="etiqueta numero @(dados.Escolhidos >= Math.Min(dados.Vagas, podem.Count) && podem.Count > 0 ? "sucesso" : "aviso") ms-auto">
                 @dados.Escolhidos de @dados.Vagas

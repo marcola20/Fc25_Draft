@@ -47,8 +47,8 @@ public record TreinoResultadoDto(
     public IEnumerable<string> Subiram => new[] { Atributo, AtributoDoPadrinho, AtributoDoJogo }.OfType<string>();
 }
 
-/// <param name="Semana">Segunda-feira da semana (Brasília).</param>
-/// <param name="FechaEm">Quando o treino acontece (segunda seguinte, 0h de Brasília).</param>
+/// <param name="Semana">Primeiro dia da semana, domingo (Brasília).</param>
+/// <param name="FechaEm">Quando o treino acontece (domingo seguinte, 0h de Brasília).</param>
 /// <param name="UltimaSemana">O que aconteceu no treino da semana passada.</param>
 public record TreinoDoTimeDto(
     DateTime Semana,

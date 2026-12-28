@@ -57,7 +57,7 @@ public class TreinoService : ITreinoService
             .OrderBy(j => j.PorQueNaoTreina is not null).ThenBy(j => j.Idade ?? 99).ThenByDescending(j => j.Overall)
             .ToList();
 
-        var passada = semana.AddDays(-7);
+        var passada = TreinoDaSemana.Anterior(semana);
         var ultima = await _db.TreinosSemanais.AsNoTracking()
             .Where(t => t.TeamId == teamId && t.Semana == passada)
             .Select(t => new TreinoResultadoDto(t.Semana, t.PlayerId, t.Player.Name, t.Foco, t.Atributo,
@@ -382,7 +382,7 @@ public class TreinoService : ITreinoService
     {
         var agora = AgoraBrasilia;
         var semana = TreinoDaSemana.Semana(agora);
-        var lembreteEm = semana.AddDays(((int)TreinoCriterios.DiaDoLembrete + 6) % 7).AddHours(TreinoCriterios.HoraDoLembrete);
+        var lembreteEm = semana.AddDays(((int)TreinoCriterios.DiaDoLembrete - (int)semana.DayOfWeek + 7) % 7).AddHours(TreinoCriterios.HoraDoLembrete);
         if (agora < lembreteEm) return 0;
 
         // Times com técnico ou auxiliar.
@@ -410,8 +410,8 @@ public class TreinoService : ITreinoService
             _db.NotificacoesEnviadas.Add(new NotificacaoEnviada { Chave = chave, EnviadaEm = utc });
             AvisosDoTime.Criar(_db, timeId, AvisosDoTime.Treino,
                 escolhidos == 0
-                    ? $"🏋️ Você ainda não montou o treino da semana: escolha até {limites.Vagas} jovens antes de domingo à noite."
-                    : $"🏋️ Ainda cabe{(faltam > 1 ? "m" : "")} {faltam} jogador{(faltam > 1 ? "es" : "")} no treino da semana: escolha antes de domingo à noite.",
+                    ? $"🏋️ Você ainda não montou o treino da semana: escolha até {limites.Vagas} jovens até sábado à noite."
+                    : $"🏋️ Ainda cabe{(faltam > 1 ? "m" : "")} {faltam} jogador{(faltam > 1 ? "es" : "")} no treino da semana: escolha até sábado à noite.",
                 $"/teams/details/{timeId}?aba=treino", utc);
             avisados++;
         }

@@ -68,7 +68,7 @@ public class NotificacoesService : BackgroundService
         await TentarAsync("vez no draft", s => AvisarVezNoDraftAsync(s, ct));
         // Logo que chega: o papel sai do elenco que ele encontrou.
         await TentarAsync("papel no elenco", s => s.GetRequiredService<IParticipacaoService>().GravarPapeisAsync(ct));
-        // A semana fechou (segunda, 0h de Brasília): o treino acontece e o aviso sai nesta mesma checagem.
+        // A semana fechou (domingo, 0h de Brasília): o treino acontece e o aviso sai nesta mesma checagem.
         await TentarAsync("treino da semana", s => s.GetRequiredService<ITreinoService>().TreinarSemanasFechadasAsync(ct));
         // A loteria terminou: as picks protegidas que caíram dentro da proteção voltam.
         await TentarAsync("picks protegidas", s => s.GetRequiredService<IPicksDoDraftService>().ResolverProtecoesAsync(ct));

@@ -27,7 +27,7 @@
                 <div class="fw-semibold">
                     Semana de @_dados.Semana.ToString("dd/MM", Br) a @_dados.FechaEm.AddDays(-1).ToString("dd/MM", Br)
                 </div>
-                <div class="small text-muted">O treino acontece domingo à meia-noite (Brasília).</div>
+                <div class="small text-muted">O treino acontece sábado à meia-noite, na virada para domingo (Brasília).</div>
             </div>
             <span class="badge @(montaram == _dados.Times.Count ? "bg-success" : "bg-warning text-dark") fs-6">
                 @montaram de @_dados.Times.Count times montaram
@@ -55,7 +55,7 @@
                                 <option value="@Temporada">Temporada inteira</option>
                                 @foreach (var s in Semanas)
                                 {
-                                    <option value="@Chave(s)">@(s == _dados.Semana.AddDays(-7) ? "Semana passada" : "Semana") de @s.ToString("dd/MM", Br)</option>
+                                    <option value="@Chave(s)">@(s == TreinoDaSemana.Anterior(_dados.Semana) ? "Semana passada" : "Semana") de @s.ToString("dd/MM", Br)</option>
                                 }
                             </select>
                         </th>
@@ -187,7 +187,7 @@
 
     /// <summary>As semanas já fechadas da temporada, da mais nova para a mais velha (a passada sempre entra).</summary>
     private List<DateTime> Semanas => _historico.Select(h => h.Resultado.Semana)
-        .Append(_dados!.Semana.AddDays(-7))
+        .Append(TreinoDaSemana.Anterior(_dados!.Semana))
         .Distinct().OrderDescending().ToList();
 
     private static string Chave(DateTime semana) => semana.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
@@ -215,7 +215,7 @@
         {
             _dados = await TreinoSvc.DaLigaAsync(CancellationToken.None);
             _historico = await TreinoSvc.HistoricoDaTemporadaAsync(CancellationToken.None);
-            _vista = Chave(_dados.Semana.AddDays(-7));
+            _vista = Chave(TreinoDaSemana.Anterior(_dados.Semana));
         }
         catch (Exception ex) { _erro = ex.Message; }
     }

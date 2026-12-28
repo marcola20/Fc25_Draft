@@ -12,7 +12,7 @@ public class TreinoSemanal
     public Guid TeamId { get; set; }
     public int PlayerId { get; set; }
 
-    /// <summary>Segunda-feira da semana (data de Brasília, sem hora).</summary>
+    /// <summary>Primeiro dia da semana: domingo, ou segunda até a de 28/12/2026 (data de Brasília, sem hora).</summary>
     public DateTime Semana { get; set; }
 
     public FocoDoTreino Foco { get; set; }

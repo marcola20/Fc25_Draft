@@ -12,8 +12,8 @@ public enum FocoDoTreino : short
 }
 
 /// <summary>
-/// Treino da semana: o time escolhe até 3 jovens do elenco e o foco de cada um; quando a semana fecha (domingo à
-/// noite, Brasília), cada um ganha +1 em um atributo do foco, que vai para o Editor PES como a venda rápida.
+/// Treino da semana: o time escolhe até 3 jovens do elenco e o foco de cada um; quando a semana fecha (sábado à
+/// meia-noite, Brasília), cada um ganha +1 em um atributo do foco, que vai para o Editor PES como a venda rápida.
 /// </summary>
 public static class TreinoCriterios
 {
@@ -112,12 +112,32 @@ public static class TreinoDaSemana
         return null;
     }
 
-    /// <summary>Segunda-feira (Brasília) da semana de <paramref name="agoraBrasilia"/>: a semana vai de segunda a domingo.</summary>
-    public static DateTime Semana(DateTime agoraBrasilia) =>
-        agoraBrasilia.Date.AddDays(-(((int)agoraBrasilia.DayOfWeek + 6) % 7));
+    /// <summary>
+    /// Primeira semana de domingo a sábado (decisão de 28/12/2026: jogo de terça às vezes é feito no domingo, e o
+    /// treino precisa já ter acontecido). Antes ia de segunda a domingo; a de 28/12 foi a da troca, com 6 dias.
+    /// </summary>
+    private static readonly DateTime PrimeiroDomingo = new(2027, 1, 3);
 
-    /// <summary>Quando a semana fecha e o treino acontece: segunda seguinte, 0h de Brasília.</summary>
-    public static DateTime FechaEm(DateTime semana) => semana.AddDays(7);
+    /// <summary>
+    /// Primeiro dia (Brasília) da semana de <paramref name="agoraBrasilia"/>: domingo, ou segunda nas semanas de antes
+    /// de <see cref="PrimeiroDomingo"/>.
+    /// </summary>
+    public static DateTime Semana(DateTime agoraBrasilia)
+    {
+        var dia = agoraBrasilia.Date;
+        var desdeOInicio = dia >= PrimeiroDomingo ? (int)dia.DayOfWeek : ((int)dia.DayOfWeek + 6) % 7;
+        return dia.AddDays(-desdeOInicio);
+    }
+
+    /// <summary>Quando a semana fecha e o treino acontece: domingo seguinte, 0h de Brasília.</summary>
+    public static DateTime FechaEm(DateTime semana)
+    {
+        var fim = semana.AddDays(7);
+        return semana < PrimeiroDomingo && fim > PrimeiroDomingo ? PrimeiroDomingo : fim;
+    }
+
+    /// <summary>A semana antes de <paramref name="semana"/> (não é sempre 7 dias: a da troca teve 6).</summary>
+    public static DateTime Anterior(DateTime semana) => Semana(semana.AddDays(-1));
 
     /// <summary>
     /// Qual atributo do foco sobe (índice em <see cref="AtributosPes.Todos"/>): o que mais pesa no overall da posição
