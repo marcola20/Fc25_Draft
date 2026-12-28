@@ -140,12 +140,14 @@ public static class TreinoDaSemana
     public static DateTime Anterior(DateTime semana) => Semana(semana.AddDays(-1));
 
     /// <summary>
-    /// Qual atributo do foco sobe (índice em <see cref="AtributosPes.Todos"/>): o que mais pesa no overall da posição
-    /// dele (a fórmula do PES), entre os que ainda não estão no máximo; empate é sorteado por jogador e semana. Nulo se
-    /// estão todos no máximo.
+    /// Qual atributo do foco sobe (índice em <see cref="AtributosPes.Todos"/>), em rodízio entre os que ainda não estão
+    /// no máximo: primeiro os que nunca subiram no treino, do que mais pesa no overall da posição dele (a fórmula do
+    /// PES) para o que menos; depois, o que está há mais tempo sem subir. Empate é sorteado por jogador e semana. Nulo
+    /// se estão todos no máximo.
     /// </summary>
+    /// <param name="jaSubiram">Atributos que já subiram no treino dele, do mais antigo para o mais novo (repete).</param>
     public static int? AtributoQueSobe(FocoDoTreino foco, IReadOnlyList<int> valores, int posicaoPes, int? peUso,
-        int? pePrecisao, int playerId, DateTime semana)
+        int? pePrecisao, int playerId, DateTime semana, IReadOnlyList<string> jaSubiram)
     {
         var nomes = TreinoCriterios.Atributos[foco];
         var candidatos = AtributosPes.Todos
@@ -154,6 +156,11 @@ public static class TreinoDaSemana
             .Select(a => a.Indice)
             .ToList();
         if (candidatos.Count == 0) return null;
+
+        // -1 = nunca subiu; senão, quanto menor, há mais tempo.
+        var ultimaVez = candidatos.ToDictionary(i => i, i => jaSubiram.ToList().LastIndexOf(AtributosPes.Todos[i].Nome));
+        var vez = ultimaVez.Values.Min();
+        candidatos = candidatos.Where(i => ultimaVez[i] == vez).ToList();
 
         double Com(int indice)
         {
