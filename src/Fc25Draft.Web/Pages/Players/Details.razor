@@ -41,7 +41,7 @@ else
             <div class="jogador-hero-corpo">
                 <div class="jogador-hero-foto">
                     <FotoJogador PlayerId="@player.PlayerId" Tamanho="120" Versao="@_versaoFoto" Alt="@player.Name" Classe="jogador-hero-img" />
-                    @if (AdminAuth.IsAdmin)
+                    @if (AdminAuth.Pode(AreaAdmin.Fotos))
                     {
                         <div class="jogador-hero-foto-admin">
                             <label class="btn btn-link btn-sm p-0" title="Trocar a foto deste jogador">
@@ -370,7 +370,7 @@ else
 
     private async Task TrocarFotoAsync(ChangeEventArgs _)
     {
-        if (!AdminAuth.IsAdmin || player is null) return;
+        if (!AdminAuth.Pode(AreaAdmin.Fotos) || player is null) return;
         try
         {
             var lida = await JS.InvokeAsync<FotoLida?>("cbfvFoto.ler", "fotoJogadorArquivo");
@@ -386,7 +386,7 @@ else
 
     private async Task RemoverFotoAsync()
     {
-        if (!AdminAuth.IsAdmin || player is null) return;
+        if (!AdminAuth.Pode(AreaAdmin.Fotos) || player is null) return;
         await Fotos.RemoverAsync(player.PlayerId, CancellationToken.None);
         await AtualizarFotoAsync();
     }

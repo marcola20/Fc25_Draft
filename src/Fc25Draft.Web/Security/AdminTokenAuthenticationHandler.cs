@@ -11,6 +11,9 @@ public class AdminTokenAuthenticationHandler : AuthenticationHandler<Authenticat
 {
     public const string SchemeName = "AdminToken";
 
+    /// <summary>Uma por área liberada ao administrador restrito.</summary>
+    public const string ClaimDeArea = "AreaAdmin";
+
     private readonly DraftDbContext _db;
     private readonly IServiceScopeFactory _scopeFactory;
 
@@ -50,7 +53,7 @@ public class AdminTokenAuthenticationHandler : AuthenticationHandler<Authenticat
             return AuthenticateResult.Fail("Token inválido.");
 
         // O admin vem pelo token de admin ou pelo token de treinador da pessoa ligada a ele.
-        var adminToken = await _db.AdminPorTokenAsync(providedToken, Context.RequestAborted);
+        var adminToken = await _db.QualquerAdminPorTokenAsync(providedToken, Context.RequestAborted);
 
         var tokenDeAdmin = adminToken is not null && adminToken.Token == providedToken;
         if (tokenDeAdmin)
@@ -66,11 +69,8 @@ public class AdminTokenAuthenticationHandler : AuthenticationHandler<Authenticat
             var claims = new List<Claim>
             {
                 new(ClaimTypes.Name, "Admin"),
-                new(ClaimTypes.Role, "Admin"),
             };
-
-            if (adminToken!.IsPrincipal)
-                claims.Add(new Claim(ClaimTypes.Role, "AdminPrincipal"));
+            AdicionarPapelDeAdmin(claims, adminToken);
 
             var identity = new ClaimsIdentity(claims, Scheme.Name);
             var principal = new ClaimsPrincipal(identity);
@@ -154,6 +154,13 @@ public class AdminTokenAuthenticationHandler : AuthenticationHandler<Authenticat
     private static void AdicionarPapelDeAdmin(List<Claim> claims, Fc25Draft.Core.Entities.AdminToken? admin)
     {
         if (admin is null) return;
+
+        // Restrito não ganha o papel "Admin": a API de administração continua fechada para ele.
+        if (!admin.AcessoTotal())
+        {
+            claims.AddRange(admin.ListarAreas().Select(a => new Claim(ClaimDeArea, a.ToString())));
+            return;
+        }
 
         claims.Add(new Claim(ClaimTypes.Role, "Admin"));
         if (admin.IsPrincipal)

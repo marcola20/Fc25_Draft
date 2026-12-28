@@ -4,7 +4,8 @@
 @inject AdminAuthService AdminAuth
 @inject AbasService Abas
 
-@* Página com [Authorize(Roles = "Admin")] só é montada para quem o servidor confirmou como admin.
+@* Página com [Authorize(Roles = "Admin")] só é montada para quem o servidor confirmou como admin
+   (ou como administrador restrito com a área da página liberada).
    Antes disso (pré-render, token ainda não lido ou visitante comum) entra AcessoRestrito no lugar,
    dentro do mesmo layout — a página nem chega a carregar os dados. *@
 <RouteView RouteData="@_rotaEfetiva" DefaultLayout="@DefaultLayout" />
@@ -40,7 +41,7 @@
 
     private void AtualizarRota()
     {
-        _rotaEfetiva = !ExigeAdmin(RouteData.PageType) || AdminAuth.IsAdmin
+        _rotaEfetiva = !ExigeAdmin(RouteData.PageType) || AdminAuth.IsAdmin || LiberadaPelaArea(RouteData.PageType)
             ? RouteData
             : new RouteData(typeof(AcessoRestrito), SemParametros);
 
@@ -48,6 +49,12 @@
         var layout = RouteData.PageType.GetCustomAttribute<LayoutAttribute>()?.LayoutType ?? DefaultLayout;
         Abas.DefinirRota(_rotaEfetiva, usaAbas: layout == DefaultLayout, paginaDoEndereco: RouteData.PageType);
     }
+
+    // Administrador restrito: só as páginas das áreas dele.
+    private bool LiberadaPelaArea(Type pagina) =>
+        AdminAuth.Areas.Count > 0 && pagina.GetCustomAttributes<RouteAttribute>()
+            .SelectMany(r => LayoutNavigationService.AreasDaRota(r.Template))
+            .Any(AdminAuth.Areas.Contains);
 
     private static bool ExigeAdmin(Type pagina) => ExigeAdminCache.GetOrAdd(pagina, tipo =>
         tipo.GetCustomAttributes<AuthorizeAttribute>(inherit: true)

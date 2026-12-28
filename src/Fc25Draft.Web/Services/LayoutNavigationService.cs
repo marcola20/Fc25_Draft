@@ -1,3 +1,4 @@
+using Fc25Draft.Core.Enums;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -113,14 +114,14 @@ public class LayoutNavigationService
             new("Chat de Dúvidas", "/admin/chat", "message-circle"),
             new("Eleição da Associação", "/admin/associacao", "vote"),
             new("Artes automáticas", "/admin/artes", "camera")
-        }, RequiredRole: "Admin", CollapseByDefault: true),
+        }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Temporada),
         new("Admin · Academias", new List<MenuItem>
         {
             new("Academias", "/admin/academias", "sprout"),
             new("Sorteio das Academias", "/admin/academias/sorteio", "shuffle"),
             new("PD das Academias", "/admin/academias/pd", "trending-up"),
             new("Treino da Semana", "/admin/treinos", "activity")
-        }, RequiredRole: "Admin", CollapseByDefault: true),
+        }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Academias),
         new("Admin · Mercado", new List<MenuItem>
         {
             new("Negociações", "/admin/negociacoes", "repeat"),
@@ -140,7 +141,7 @@ public class LayoutNavigationService
             new("Dar Pacotes", "/admin/album/pacotes", "package"),
             new("Figurinhas sem Foto", "/admin/album/sem-foto", "camera"),
             new("Páginas Especiais", "/admin/album/especiais", "crown")
-        }, RequiredRole: "Admin", CollapseByDefault: true),
+        }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Album),
         new("Admin · Sistema", new List<MenuItem>
         {
             new("Gerenciar Treinadores", "/admin/treinadores", "user"),
@@ -1009,20 +1010,24 @@ public class LayoutNavigationService
     };
 
     /// <param name="sorteioDaCopaNoAr">A tela do sorteio da Copa só entra no menu enquanto há um sorteio no ar.</param>
-    public IReadOnlyList<MenuGroup> BuildMenu(bool isAdmin, bool isPrincipal = false, bool sorteioDaCopaNoAr = false)
+    public IReadOnlyList<MenuGroup> BuildMenu(bool isAdmin, bool isPrincipal = false, bool sorteioDaCopaNoAr = false,
+        IReadOnlyList<AreaAdmin>? areas = null)
     {
         var groups = new List<MenuGroup>();
 
         foreach (var group in MenuDefinition)
         {
-            if (!IsRoleAllowed(group.RequiredRole, isAdmin, isPrincipal))
+            // Administrador restrito: o grupo da área dele inteiro, ou só os itens soltos liberados pela área.
+            if (!IsRoleAllowed(group.RequiredRole, isAdmin, isPrincipal)
+                && !group.Items.Any(i => LiberadoPelaArea(i.Href, areas)))
             {
                 continue;
             }
 
             // Item escondido em /admin/abas: some para todo mundo; o admin continua vendo, marcado.
             var filteredItems = group.Items
-                .Where(item => IsRoleAllowed(item.RequiredRole, isAdmin, isPrincipal))
+                .Where(item => IsRoleAllowed(item.RequiredRole ?? group.RequiredRole, isAdmin, isPrincipal)
+                    || LiberadoPelaArea(item.Href, areas))
                 .Where(item => sorteioDaCopaNoAr || item.Href != "/copa/sorteio")
                 .Where(item => isAdmin || !EstaEscondida(item.Href))
                 .Select(item => EstaEscondida(item.Href) ? item with { Escondida = true } : item)
@@ -1038,6 +1043,28 @@ public class LayoutNavigationService
 
         return groups;
     }
+
+    private static bool LiberadoPelaArea(string rota, IReadOnlyList<AreaAdmin>? areas) =>
+        areas is { Count: > 0 } && AreasDaRota(rota).Any(areas.Contains);
+
+    /// <summary>
+    /// As áreas de administrador restrito que abrem esta página: a do grupo do menu onde ela (ou a página "mãe"
+    /// dela) está. Vazio: só acesso total. A lista de figurinhas sem foto serve também a quem cuida das fotos.
+    /// </summary>
+    public static IEnumerable<AreaAdmin> AreasDaRota(string rota)
+    {
+        var grupo = MenuDefinition
+            .Where(g => g.RequiredRole is not null)
+            .SelectMany(g => g.Items.Select(i => (g.Area, i.Href)))
+            .Where(x => rota.Equals(x.Href, StringComparison.OrdinalIgnoreCase)
+                || rota.StartsWith(x.Href + "/", StringComparison.OrdinalIgnoreCase))
+            .OrderByDescending(x => x.Href.Length)
+            .FirstOrDefault();
+        if (grupo.Area is AreaAdmin area) yield return area;
+        if (rota.Equals(PaginaDasFotos, StringComparison.OrdinalIgnoreCase)) yield return AreaAdmin.Fotos;
+    }
+
+    private const string PaginaDasFotos = "/admin/album/sem-foto";
 
     /// <summary>O item do menu com esse endereço foi escondido em /admin/abas.</summary>
     public bool EstaEscondida(string? href) => !NuncaEscondidas.Contains(href ?? "") && _escondidas.Escondida(href);

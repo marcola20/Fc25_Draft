@@ -592,11 +592,11 @@ public sealed partial class ChatDuvidasService : IChatDuvidasService
         if (string.IsNullOrWhiteSpace(token)) return null;
 
         var acesso = await _db.AcessoPorTokenAsync(token, ct);
-        var admin = await _db.AdminPorTokenAsync(token, ct);
+        var admin = await _db.QualquerAdminPorTokenAsync(token, ct);
         if (acesso is not null)
             return new QuemPergunta(acesso.TreinadorId, acesso.Nome,
                 acesso.Papel == PapelTreinador.Auxiliar ? "auxiliar" : "treinador",
-                acesso.TimeId, acesso.TimeNome, admin is not null);
+                acesso.TimeId, acesso.TimeNome, admin?.AcessoTotal() == true);
 
         if (admin is not null)
         {
@@ -604,7 +604,7 @@ public sealed partial class ChatDuvidasService : IChatDuvidasService
             var nome = admin.TreinadorId is Guid tid
                 ? await _db.Treinadores.Where(t => t.TreinadorId == tid).Select(t => t.Nome).FirstOrDefaultAsync(ct)
                 : null;
-            return new QuemPergunta(admin.TreinadorId, nome ?? admin.Description ?? "Administrador", null, null, null, true);
+            return new QuemPergunta(admin.TreinadorId, nome ?? admin.Description ?? "Administrador", null, null, null, admin.AcessoTotal());
         }
 
         // Treinador sem clube agora (saiu de um, não entrou em outro).

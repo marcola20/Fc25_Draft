@@ -1,3 +1,4 @@
+@using Fc25Draft.Core.Enums
 @using System
 @using System.Linq
 @using Fc25Draft.Core.DTOs
@@ -250,7 +251,7 @@
         try
         {
             _sorteioNoMenu = SorteioDaCopa.Estado is not null;
-            menuGroups = NavigationService.BuildMenu(AdminAuth.IsAdmin, AdminAuth.IsPrincipal, _sorteioNoMenu);
+            menuGroups = NavigationService.BuildMenu(AdminAuth.IsAdmin, AdminAuth.IsPrincipal, _sorteioNoMenu, AdminAuth.Areas);
             await LogMenuBuiltAsync();
         }
         catch (Exception ex)
@@ -384,6 +385,12 @@
                 ? "Administrador"
                 : $"{quemEntrou.Treinador} · {quemEntrou.TeamName} · Admin";
 
+        if (AdminAuth.Areas.Count > 0)
+        {
+            var areas = $"Admin ({string.Join(", ", AdminAuth.Areas.Select(a => a.Nome()))})";
+            return quemEntrou is null ? areas : $"{quemEntrou.Treinador} · {quemEntrou.TeamName} · {areas}";
+        }
+
         return quemEntrou is null
             ? "Sem clube"
             : $"{quemEntrou.Treinador} · {quemEntrou.TeamName}";
@@ -460,6 +467,8 @@
                     ? quemEntrou is null
                         ? "Modo administrador ativado."
                         : $"Modo administrador ativado. {quemEntrou.Treinador}, {quemEntrou.Papel} do {quemEntrou.TeamName}."
+                    : quemEntrou is null && AdminAuth.Areas.Count > 0
+                        ? $"Você entrou como administrador de: {string.Join(", ", AdminAuth.Areas.Select(a => a.Nome()))}."
                     : quemEntrou is null
                         ? "Você entrou, mas não está em nenhum clube no momento."
                         : $"{quemEntrou.Treinador}, {quemEntrou.Papel} do {quemEntrou.TeamName}.";

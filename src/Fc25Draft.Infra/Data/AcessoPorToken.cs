@@ -1,4 +1,5 @@
 using Fc25Draft.Core.Entities;
+using Fc25Draft.Core.Enums;
 using Microsoft.EntityFrameworkCore;
 
 namespace Fc25Draft.Infra.Data;
@@ -47,10 +48,21 @@ public static class AcessoPorToken
         => await db.TimeIdPorTokenAsync(token, ct) == timeId;
 
     /// <summary>
-    /// O administrador ativo por trás do token: o próprio token de admin ou o token de treinador
-    /// da pessoa ligada a ele. Assim quem é admin e treinador entra com um token só.
+    /// O administrador de acesso total por trás do token. O restrito a algumas áreas não passa aqui:
+    /// o que ele pode fazer confere com a sobrecarga que recebe a área.
     /// </summary>
     public static async Task<AdminToken?> AdminPorTokenAsync(this DraftDbContext db, string? token, CancellationToken ct = default)
+        => await db.QualquerAdminPorTokenAsync(token, ct) is { } admin && admin.AcessoTotal() ? admin : null;
+
+    /// <summary>O administrador do token, se tem acesso total ou a esta área.</summary>
+    public static async Task<AdminToken?> AdminPorTokenAsync(this DraftDbContext db, string? token, AreaAdmin area, CancellationToken ct = default)
+        => await db.QualquerAdminPorTokenAsync(token, ct) is { } admin && admin.Pode(area) ? admin : null;
+
+    /// <summary>
+    /// O administrador ativo por trás do token, total ou restrito: o próprio token de admin ou o token de
+    /// treinador da pessoa ligada a ele. Só diz quem é (login, log); não serve para liberar ação.
+    /// </summary>
+    public static async Task<AdminToken?> QualquerAdminPorTokenAsync(this DraftDbContext db, string? token, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(token)) return null;
 

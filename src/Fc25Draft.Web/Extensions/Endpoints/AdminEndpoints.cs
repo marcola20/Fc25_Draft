@@ -24,7 +24,8 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 var teamName = ctx.User.Identity?.Name;
                 var isAdmin = ctx.User.IsInRole("Admin");
                 var isPrincipal = ctx.User.IsInRole("AdminPrincipal");
-                return Results.Ok(new { status = "ok", teamName, IsAdmin = isAdmin, IsPrincipal = isPrincipal, teamId = teamIdClaim });
+                var areas = ctx.User.FindAll(Fc25Draft.Web.Security.AdminTokenAuthenticationHandler.ClaimDeArea).Select(c => c.Value).ToArray();
+                return Results.Ok(new { status = "ok", teamName, IsAdmin = isAdmin, IsPrincipal = isPrincipal, Areas = areas, teamId = teamIdClaim });
             }).RequireAuthorization();
 
             var adminApi = app.MapGroup("/admin").RequireAuthorization("AdminOnly");

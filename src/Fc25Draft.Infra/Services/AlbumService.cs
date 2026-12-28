@@ -1405,7 +1405,7 @@ public partial class AlbumService : IAlbumService
         var limpo = adminToken?.Trim();
         var adminId = string.IsNullOrEmpty(limpo)
             ? null
-            : (await _db.AdminPorTokenAsync(limpo, ct))?.AdminTokenId;
+            : (await _db.QualquerAdminPorTokenAsync(limpo, ct))?.AdminTokenId;
 
         _db.AdminActionsLogs.Add(new AdminActionsLog
         {

@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Threading.Tasks;
+using Fc25Draft.Core.Enums;
 using Fc25Draft.Web.Security;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
@@ -45,7 +46,14 @@ public class AdminAuthService
     /// <summary>Já leu e validou o token guardado no navegador (no pré-render ainda é false).</summary>
     public bool IsInitialized => _initialized;
 
+    /// <summary>Administrador de acesso total. O restrito fica falso aqui: use <see cref="Pode"/> para o que ele pode.</summary>
     public bool IsAdmin { get; private set; }
+
+    /// <summary>As áreas liberadas do administrador restrito (vazio para os outros).</summary>
+    public IReadOnlyList<AreaAdmin> Areas { get; private set; } = [];
+
+    /// <summary>Se quem entrou administra esta área: acesso total ou restrito com ela liberada.</summary>
+    public bool Pode(AreaAdmin area) => IsAdmin || Areas.Contains(area);
 
     /// <summary>O dono da liga: só ele gerencia os outros administradores.</summary>
     public bool IsPrincipal { get; private set; }
@@ -102,11 +110,13 @@ public class AdminAuthService
                     _token = null;
                     IsAdmin = false;
                     IsPrincipal = false;
+                    Areas = [];
                 }
                 else
                 {
                     IsAdmin = result.IsAdmin;
                     IsPrincipal = result.IsPrincipal;
+                    Areas = result.Areas;
                 }
             }
 
@@ -117,6 +127,7 @@ public class AdminAuthService
             _token = null;
             IsAdmin = false;
             IsPrincipal = false;
+            Areas = [];
             initializationCompleted = true;
         }
         catch (InvalidOperationException ex) when (IsPrerenderInteropException(ex))
@@ -166,7 +177,7 @@ public class AdminAuthService
                 : new(false, "Não foi possível validar o token. Tente novamente.");
         }
 
-        await AplicarAsync(normalizedToken, result.IsAdmin, result.IsPrincipal);
+        await AplicarAsync(normalizedToken, result.IsAdmin, result.IsPrincipal, result.Areas);
         return new(true, null);
     }
 
@@ -181,15 +192,16 @@ public class AdminAuthService
         if (!result.IsValid)
             return false;
 
-        await AplicarAsync(normalizedToken, result.IsAdmin, result.IsPrincipal);
+        await AplicarAsync(normalizedToken, result.IsAdmin, result.IsPrincipal, result.Areas);
         return true;
     }
 
-    private async Task AplicarAsync(string normalizedToken, bool isAdmin, bool isPrincipal)
+    private async Task AplicarAsync(string normalizedToken, bool isAdmin, bool isPrincipal, IReadOnlyList<AreaAdmin> areas)
     {
         _token = normalizedToken;
         IsAdmin = isAdmin;
         IsPrincipal = isPrincipal;
+        Areas = areas;
 
         try
         {
@@ -209,6 +221,7 @@ public class AdminAuthService
         _token = null;
         IsAdmin = false;
         IsPrincipal = false;
+        Areas = [];
 
         await ClearStoredTokenAsync();
 
@@ -217,7 +230,7 @@ public class AdminAuthService
     }
 
     /// <summary><c>Recusado</c>: a API disse que o token não vale (não foi falha de rede).</summary>
-    private async Task<(bool IsValid, bool IsAdmin, bool IsPrincipal, bool Recusado)> ValidateTokenAsync(string token)
+    private async Task<(bool IsValid, bool IsAdmin, bool IsPrincipal, IReadOnlyList<AreaAdmin> Areas, bool Recusado)> ValidateTokenAsync(string token)
     {
         try
         {
@@ -228,15 +241,17 @@ public class AdminAuthService
 
             using var response = await client.GetAsync("api/auth/me");
             if (!response.IsSuccessStatusCode)
-                return (false, false, false,
+                return (false, false, false, [],
                     response.StatusCode is System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden);
 
             var data = await response.Content.ReadFromJsonAsync<AuthMeResponse>();
-            return (true, data?.IsAdmin ?? false, data?.IsPrincipal ?? false, false);
+            return (true, data?.IsAdmin ?? false, data?.IsPrincipal ?? false,
+                (data?.Areas ?? []).Select(a => Enum.TryParse<AreaAdmin>(a, out var area) ? area : (AreaAdmin?)null).OfType<AreaAdmin>().ToList(),
+                false);
         }
         catch (Exception)
         {
-            return (false, false, false, false);
+            return (false, false, false, [], false);
         }
     }
 
@@ -252,7 +267,7 @@ public class AdminAuthService
         }
     }
 
-    private sealed record AuthMeResponse(bool IsAdmin, bool IsPrincipal);
+    private sealed record AuthMeResponse(bool IsAdmin, bool IsPrincipal, string[]? Areas);
 }
 
 public sealed record ResultadoDoLogin(bool Sucesso, string? Mensagem);

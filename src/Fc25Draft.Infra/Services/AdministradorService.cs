@@ -73,6 +73,11 @@ public class AdministradorService : IAdministradorService
         if (admin.IsPrincipal && !request.Ativo)
             throw new InvalidOperationException("O administrador principal não pode ser desativado.");
 
+        if (admin.IsPrincipal && request.Areas is not null)
+            throw new InvalidOperationException("O administrador principal tem sempre acesso total.");
+        if (request.Areas is { Count: 0 })
+            throw new InvalidOperationException("Escolha pelo menos uma área para o administrador restrito.");
+
         string token;
         if (request.TreinadorId is Guid treinadorId)
         {
@@ -91,6 +96,7 @@ public class AdministradorService : IAdministradorService
         admin.Description = nome;
         admin.Token = token;
         admin.TreinadorId = request.TreinadorId;
+        admin.Areas = request.Areas is null ? null : string.Join(",", request.Areas.Distinct());
 
         if (admin.IsActive != request.Ativo)
         {
@@ -191,5 +197,6 @@ public class AdministradorService : IAdministradorService
             t.TreinadorId,
             t.Treinador?.Nome,
             t.CreatedAtUtc,
-            t.LastUsedAtUtc);
+            t.LastUsedAtUtc,
+            t.AcessoTotal() ? null : t.ListarAreas());
 }

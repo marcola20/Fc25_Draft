@@ -1,3 +1,5 @@
+using Fc25Draft.Core.Enums;
+
 namespace Fc25Draft.Core.Entities;
 
 public class AdminToken
@@ -23,4 +25,21 @@ public class AdminToken
     public Guid? TreinadorId { get; set; }
 
     public Treinador? Treinador { get; set; }
+
+    /// <summary>
+    /// Nulo: acesso total. Senão, administrador restrito: só as áreas daqui (nomes de <see cref="AreaAdmin"/>
+    /// separados por vírgula). O principal é sempre total.
+    /// </summary>
+    public string? Areas { get; set; }
+
+    public bool AcessoTotal() => Areas is null;
+
+    public bool Pode(AreaAdmin area) => AcessoTotal() || ListarAreas().Contains(area);
+
+    /// <summary>As áreas liberadas do administrador restrito (vazio para quem tem acesso total).</summary>
+    public IReadOnlyList<AreaAdmin> ListarAreas() =>
+        (Areas ?? "").Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(a => Enum.TryParse<AreaAdmin>(a, out var area) ? area : (AreaAdmin?)null)
+            .OfType<AreaAdmin>()
+            .ToList();
 }

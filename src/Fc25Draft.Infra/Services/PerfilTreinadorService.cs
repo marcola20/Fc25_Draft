@@ -206,7 +206,7 @@ public class PerfilTreinadorService : IPerfilTreinadorService
         var limpo = adminToken?.Trim();
         var id = string.IsNullOrEmpty(limpo)
             ? null
-            : (await _db.AdminPorTokenAsync(limpo, ct))?.AdminTokenId;
+            : (await _db.QualquerAdminPorTokenAsync(limpo, ct))?.AdminTokenId;
         return id?.ToString() ?? "admin";
     }
 }

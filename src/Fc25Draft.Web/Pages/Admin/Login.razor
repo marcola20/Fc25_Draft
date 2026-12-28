@@ -58,7 +58,14 @@
     private string Destino =>
         !string.IsNullOrEmpty(Voltar) && Voltar.StartsWith('/') && !Voltar.StartsWith("//") && !Voltar.StartsWith("/\\")
             ? Voltar
-            : "/admin/liga";
+            : AdminAuth.IsAdmin || !AdminAuth.Areas.Any() ? "/admin/liga"
+            : AdminAuth.Areas[0] switch
+            {
+                Fc25Draft.Core.Enums.AreaAdmin.Fotos => "/admin/album/sem-foto",
+                Fc25Draft.Core.Enums.AreaAdmin.Academias => "/admin/academias",
+                Fc25Draft.Core.Enums.AreaAdmin.Album => "/admin/album",
+                _ => "/admin/liga",
+            };
 
     private string _token = string.Empty;
     private string? _erro;

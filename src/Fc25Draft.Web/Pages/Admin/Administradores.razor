@@ -1,6 +1,7 @@
 @page "/admin/administradores"
 @attribute [Authorize(Roles = "Admin")]
 @using Fc25Draft.Core.DTOs
+@using Fc25Draft.Core.Enums
 @using Fc25Draft.Core.Interfaces
 @using Fc25Draft.Web.Utilities
 @implements IDisposable
@@ -78,9 +79,36 @@
                         }
                     </div>
                 </div>
+                @if (_editando?.Principal != true)
+                {
+                    <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                        <div class="form-check form-switch mb-0">
+                            <input class="form-check-input" type="checkbox" role="switch" id="restrito" @bind="_restrito" />
+                            <label class="form-check-label" for="restrito">Acesso restrito</label>
+                        </div>
+                        @if (_restrito)
+                        {
+                            @foreach (var area in Enum.GetValues<AreaAdmin>())
+                            {
+                                var id = $"area-{area}";
+                                <div class="form-check mb-0">
+                                    <input class="form-check-input" type="checkbox" id="@id" checked="@_areas.Contains(area)"
+                                           @onchange="e => MarcarArea(area, e.Value is true)" />
+                                    <label class="form-check-label" for="@id">@area.Nome()</label>
+                                </div>
+                            }
+                        }
+                        else
+                        {
+                            <span class="small text-muted">Com acesso total ele administra tudo, menos esta página.</span>
+                        }
+                    </div>
+                }
                 <p class="text-muted small mb-0 mt-2">
                     O administrador entra com o token pelo botão de login, como os treinadores.
                     Ligar a um treinador serve para ele palpitar no bolão sem trocar de login.
+                    Com acesso restrito ele só vê e mexe nas áreas marcadas; no resto é um treinador comum.
+                    A mudança vale quando ele abrir o site de novo.
                     O principal não pode ser desativado nem excluído.
                 </p>
             </div>
@@ -111,6 +139,10 @@
                                     @if (a.Principal)
                                     {
                                         <span class="badge bg-warning text-dark ms-1">principal</span>
+                                    }
+                                    @foreach (var area in a.Areas ?? [])
+                                    {
+                                        <span class="badge bg-info text-dark ms-1">@area.Nome()</span>
                                     }
                                     @if (!a.Ativo)
                                     {
@@ -157,6 +189,13 @@
     private string _token = "";
     private string _treinadorSel = "";
     private bool _ativo = true;
+    private bool _restrito;
+    private readonly HashSet<AreaAdmin> _areas = [];
+
+    private void MarcarArea(AreaAdmin area, bool marcada)
+    {
+        if (marcada) _areas.Add(area); else _areas.Remove(area);
+    }
 
     protected override void OnInitialized()
     {
@@ -201,6 +240,9 @@
         _token = a.Token;
         _treinadorSel = a.TreinadorId?.ToString() ?? "";
         _ativo = a.Ativo;
+        _restrito = a.Areas is not null;
+        _areas.Clear();
+        _areas.UnionWith(a.Areas ?? []);
     }
 
     private void LimparFormulario()
@@ -210,6 +252,8 @@
         _token = "";
         _treinadorSel = "";
         _ativo = true;
+        _restrito = false;
+        _areas.Clear();
     }
 
     private async Task Salvar()
@@ -220,7 +264,8 @@
             Guid? treinadorId = Guid.TryParse(_treinadorSel, out var id) ? id : null;
             var meuToken = await Token();
             var salvo = await AdminSvc.SalvarAsync(meuToken,
-                new AdministradorSalvarRequest(_editando?.AdminTokenId, _nome, _token, _ativo, treinadorId),
+                new AdministradorSalvarRequest(_editando?.AdminTokenId, _nome, _token, _ativo, treinadorId,
+                    _restrito ? _areas.Order().ToList() : null),
                 CancellationToken.None);
 
             // Trocou o próprio token na mão: entra com o novo para não cair da página.

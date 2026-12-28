@@ -11,6 +11,7 @@ public class AdminTokenConfiguration : IEntityTypeConfiguration<AdminToken>
         e.HasKey(x => x.AdminTokenId);
         e.Property(x => x.Token).HasMaxLength(500).IsRequired();
         e.Property(x => x.Description).HasMaxLength(500);
+        e.Property(x => x.Areas).HasMaxLength(200);
         e.Property(x => x.IsActive).IsRequired().HasDefaultValue(true);
         e.Property(x => x.IsPrincipal).IsRequired().HasDefaultValue(false);
         e.Property(x => x.CreatedAtUtc).HasColumnType("timestamp with time zone").IsRequired();

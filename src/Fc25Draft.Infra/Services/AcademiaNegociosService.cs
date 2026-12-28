@@ -469,7 +469,7 @@ public class AcademiaNegociosService : IAcademiaNegociosService
             AcademiaConcessao? conc;
             if (await ConcessaoAsync(p.AcademiaId, ct) is null)
             {
-                if (await _db.AdminPorTokenAsync(token, ct) is null)
+                if (await _db.AdminPorTokenAsync(token, Fc25Draft.Core.Enums.AreaAdmin.Academias, ct) is null)
                     throw new UnauthorizedAccessException("A academia está sem donos: quem responde é a CBFV.");
                 academia = await _db.Academias.FirstAsync(a => a.AcademiaId == p.AcademiaId, ct);
                 eu = null;

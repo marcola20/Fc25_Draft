@@ -46,7 +46,7 @@
     }
     else if (_m is null)
     {
-        @if (AdminAuth.IsAdmin && _todas is { Count: > 0 })
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias) && _todas is { Count: > 0 })
         {
             <div class="card mb-3">
                 <div class="card-header fw-medium">Escolha a academia (admin)</div>
@@ -120,7 +120,7 @@
         @if (ac.Concessao is { Parceiro: not null } dupla)
         {
             var meuId = _gestao?.TeamId;
-            var podeMudar = (ac.SouDono && meuId is not null) || AdminAuth.IsAdmin;
+            var podeMudar = (ac.SouDono && meuId is not null) || AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias);
             <div class="card mb-3">
                 <div class="card-body py-2 small">
                     <div class="d-flex flex-wrap align-items-center gap-2">
@@ -165,7 +165,7 @@
             </div>
         }
 
-        @if (_pd is { Aberto: true } pdAviso && (pdAviso.PossoEscolher || AdminAuth.IsAdmin) && pdAviso.SemEscolha + pdAviso.EsperandoMeuOk + pdAviso.EsperandoOSocio > 0)
+        @if (_pd is { Aberto: true } pdAviso && (pdAviso.PossoEscolher || AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias)) && pdAviso.SemEscolha + pdAviso.EsperandoMeuOk + pdAviso.EsperandoOSocio > 0)
         {
             <div class="alert alert-warning py-2 small d-flex flex-wrap align-items-center gap-2">
                 <span>
@@ -334,7 +334,7 @@
                                                 <td>@c.Time</td>
                                                 <td class="text-muted">@c.InicioEm.ToLocalTime().ToString("dd/MM HH:mm")</td>
                                                 <td class="text-end">
-                                                    @if (c.PossoDevolver || (AdminAuth.IsAdmin && !_sd.SouDono))
+                                                    @if (c.PossoDevolver || (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias) && !_sd.SouDono))
                                                     {
                                                         <button class="btn btn-sm btn-outline-secondary" disabled="@_ocupado"
                                                                 @onclick="() => DevolverAsync(c)">Devolver</button>
@@ -447,7 +447,7 @@
                             }
                             else
                             {
-                                var podeMexer = (_neg.SouDono || AdminAuth.IsAdmin) && !pr.Travada;
+                                var podeMexer = (_neg.SouDono || AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias)) && !pr.Travada;
                                 <div class="table-responsive">
                                     <table class="table table-sm align-middle mb-2">
                                         <thead><tr><th></th><th>Atleta</th><th>Posição</th><th class="text-center">Idade</th><th class="text-center">Over</th><th>Situação</th></tr></thead>
@@ -894,7 +894,7 @@
                 break;
         }
 
-        @if (AdminAuth.IsAdmin && _todas is { Count: > 1 })
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias) && _todas is { Count: > 1 })
         {
             <div class="mt-3 small text-muted">
                 Admin, ver outra:
@@ -994,7 +994,7 @@
         {
             await AdminAuth.EnsureInitializedAsync();
             var token = await AdminAuth.GetTokenAsync();
-            var admin = AdminAuth.IsAdmin;
+            var admin = AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias);
             _m = await AcademiaSvc.MinhaAcademiaAsync(token, AcademiaId, admin, AdminAuth.IsPrincipal, CancellationToken.None);
             _basesQueTreino = await AcademiaSvc.BasesQueTreinoAsync(token, CancellationToken.None);
             // Admin sem academia escolhida e sem clube dono: lista para escolher.
@@ -1018,7 +1018,7 @@
     private static string Pct(decimal v) => $"{v:P0}".Replace(" %", "%");
 
     /// <summary>Academia sem dono aberta pelo admin: a CBFV administra (compra departamentos com o caixa dela e responde às propostas).</summary>
-    private bool CbfvAdministra => AdminAuth.IsAdmin && _m is not null && _m.Detalhe.Resumo.Concessao is null;
+    private bool CbfvAdministra => AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias) && _m is not null && _m.Detalhe.Resumo.Concessao is null;
 
     private async Task ComprarDepartamentoAsync(AcademiaResumoDto a, AcademiaDepartamentoDto dep)
     {
@@ -1117,7 +1117,7 @@
     {
         if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Devolver {c.Jogador}?")) return;
         await Rodar(async () => _ok = await GestaoSvc.DevolverAsync(c.CessaoId, await AdminAuth.GetTokenAsync(),
-            admin: !c.PossoDevolver && AdminAuth.IsAdmin, CancellationToken.None));
+            admin: !c.PossoDevolver && AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias), CancellationToken.None));
     }
 
     private async Task MudarDivisaoAsync(Guid academiaId, bool comoAdmin) =>
@@ -1141,7 +1141,7 @@
 
     private async Task SalvarProtecaoAsync(Guid academiaId) =>
         await Rodar(async () => _ok = await NegSvc.SalvarProtecaoAsync(academiaId, await AdminAuth.GetTokenAsync(),
-            admin: AdminAuth.IsAdmin && _neg?.SouDono != true, _proteger.ToList(), CancellationToken.None));
+            admin: AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias) && _neg?.SouDono != true, _proteger.ToList(), CancellationToken.None));
 
     private async Task ResponderProtecaoAsync(Guid academiaId, bool aceita) =>
         await Rodar(async () => _ok = await NegSvc.ResponderProtecaoAsync(academiaId, await AdminAuth.GetTokenAsync(), aceita, CancellationToken.None));
@@ -1162,7 +1162,7 @@
 
     private async Task CancelarCompraAsync(AcademiaCompraFacilitadaDto c) =>
         await Rodar(async () => _ok = await NegSvc.CancelarCompraFacilitadaAsync(c.CompraId, await AdminAuth.GetTokenAsync(),
-            admin: AdminAuth.IsAdmin && _neg?.SouDono != true, CancellationToken.None));
+            admin: AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Academias) && _neg?.SouDono != true, CancellationToken.None));
 
     private async Task ResponderPropostaAsync(AcademiaPropostaDto p, bool aceita)
     {
