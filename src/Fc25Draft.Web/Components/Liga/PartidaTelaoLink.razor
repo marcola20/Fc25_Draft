@@ -4,7 +4,7 @@
 @inject AdminAuthService AdminAuth
 
 @* Faixa do telão no detalhe do jogo: todo mundo vê o botão quando há vídeo; o admin cola o link da estreia. *@
-@if (!string.IsNullOrWhiteSpace(_videoId) || AdminAuth.IsAdmin)
+@if (!string.IsNullOrWhiteSpace(_videoId) || AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
 {
     <div class="d-flex align-items-center gap-2 flex-wrap mb-3 p-2 rounded" style="background:#0b1622;">
         @if (!string.IsNullOrWhiteSpace(_videoId))
@@ -17,7 +17,7 @@
             <span class="small text-white-50"><Icone Nome="tv" Tamanho="14" /> Sem vídeo no telão ainda</span>
         }
 
-        @if (AdminAuth.IsAdmin)
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
         {
             @if (_editando)
             {

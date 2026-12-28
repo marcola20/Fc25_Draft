@@ -78,7 +78,7 @@
                 {
                     <button type="button" class="btn btn-outline-secondary me-auto" @onclick="() => _showEditor = false"><Icone Nome="arrow-left" Tamanho="14" /> Voltar</button>
                 }
-                else if (AdminAuth.IsAdmin && Jogo.TimeCasaId.HasValue && Jogo.TimeForaId.HasValue)
+                else if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada) && Jogo.TimeCasaId.HasValue && Jogo.TimeForaId.HasValue)
                 {
                     <div class="me-auto d-flex gap-2 flex-wrap">
                         @if (!Iniciada)

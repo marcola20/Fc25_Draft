@@ -1,4 +1,6 @@
-﻿// Extensions/Endpoints/AdminEndpoints.cs
+﻿using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
+// Extensions/Endpoints/AdminEndpoints.cs
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Exceptions;
 using Fc25Draft.Core.Interfaces;
@@ -32,13 +34,17 @@ namespace Fc25Draft.Web.Extensions.Endpoints
 
             adminApi.MapGet("/validate", () => Results.Ok(new { status = "ok" }));
 
-            adminApi.MapGet("/offers/pending", async (ITransferOfferService offerService, CancellationToken ct) =>
+            // Fora do grupo acima: estas abrem também para o administrador restrito com a área.
+            var mercado = app.MapGroup("/admin").RequireArea(AreaAdmin.Mercado);
+            var sistema = app.MapGroup("/admin").RequireArea(AreaAdmin.Sistema);
+
+            mercado.MapGet("/offers/pending", async (ITransferOfferService offerService, CancellationToken ct) =>
             {
                 var offers = await offerService.GetAllPendingOffersAsync(ct);
                 return Results.Ok(offers);
             });
 
-            adminApi.MapGet("/lineups", async (
+            sistema.MapGet("/lineups", async (
                 Guid? teamId,
                 ITeamLineupService lineupService,
                 ILoggerFactory loggerFactory,
@@ -63,7 +69,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 }
             });
 
-            adminApi.MapPost("/lineups/{lineupId:guid}/acknowledge", async (
+            sistema.MapPost("/lineups/{lineupId:guid}/acknowledge", async (
                 Guid lineupId,
                 long? seenUpdatedAtTicks,
                 ITeamLineupService lineupService,
@@ -100,7 +106,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 }
             });
 
-            var adminTransferApi = adminApi.MapGroup("/transfer");
+            var adminTransferApi = mercado.MapGroup("/transfer");
 
             adminTransferApi.MapPost("/sell", async (
                 HttpContext httpContext,

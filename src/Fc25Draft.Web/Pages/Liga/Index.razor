@@ -1285,7 +1285,7 @@
                     {
                         <button type="button" class="btn btn-outline-secondary me-auto" @onclick="() => _showEditor = false"><Icone Nome="arrow-left" Tamanho="14" /> Voltar</button>
                     }
-                    else if (AdminAuth.IsAdmin)
+                    else if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
                     {
                         <div class="me-auto d-flex gap-2 flex-wrap align-items-center">
                             <button type="button" class="btn btn-primary" @onclick="EditarStats"><Icone Nome="pencil" Tamanho="14" /> Editar stats</button>
@@ -1544,7 +1544,7 @@
 
     private async Task AlterarStatusPartida(Func<Task> acao)
     {
-        if (!AdminAuth.IsAdmin) return;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada)) return;
         _salvandoPartida = true; _erroPartida = null;
         try
         {

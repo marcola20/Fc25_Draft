@@ -33,7 +33,7 @@
             A votação dos prêmios abre no fim da temporada. Os treinadores elegem o MVP, o ROY, o MIP, o DPOY, o GKOY e o COTY.
             <a href="/premiacao">Ver as regras dos prêmios</a>.
         </div>
-        @if (AdminAuth.IsAdmin)
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
         {
             <a href="/admin/premios" class="btn btn-sm btn-outline-secondary"><Icone Nome="settings" Tamanho="14" /> Montar a votação</a>
         }
@@ -54,7 +54,7 @@
             }
             <span class="badge @CorDaSituacao(v.Situacao)">@TextoDaSituacao(v.Situacao)</span>
             <span class="text-muted small">@v.Votaram de @v.Eleitores já votaram</span>
-            @if (AdminAuth.IsAdmin)
+            @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
             {
                 <a href="/admin/premios?temporada=@v.Temporada" class="btn btn-sm btn-outline-secondary ms-auto"><Icone Nome="settings" Tamanho="14" /> Admin</a>
             }

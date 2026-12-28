@@ -18,7 +18,7 @@
 <PageHeader Title="Escalações (Admin)"
             Subtitle="A escalação ativa de cada equipe — a que vai para o jogo." />
 
-@if (!AdminAuth.IsAdmin)
+@if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Sistema))
 {
     <div class="alert alert-warning" role="alert">
         Entre como administrador para consultar as escalações das equipes.
@@ -287,7 +287,7 @@ else
     protected override async Task OnInitializedAsync()
     {
         await AdminAuth.EnsureInitializedAsync();
-        if (AdminAuth.IsAdmin) await ReloadAsync();
+        if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Sistema)) await ReloadAsync();
         else isLoading = false;
     }
 
@@ -301,7 +301,7 @@ else
 
     private async Task LoadAsync(CancellationToken ct)
     {
-        if (!AdminAuth.IsAdmin) { lineups.Clear(); lineupDetailsState.Clear(); isLoading = false; return; }
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Sistema)) { lineups.Clear(); lineupDetailsState.Clear(); isLoading = false; return; }
 
         isLoading = true;
         errorMessage = null;
@@ -395,7 +395,7 @@ else
     {
         InvokeAsync(async () =>
         {
-            if (!AdminAuth.IsAdmin)
+            if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Sistema))
             {
                 loadCts?.Cancel();
                 lineups.Clear(); lineupDetailsState.Clear(); teams.Clear();

@@ -29,7 +29,7 @@
     }
     else
     {
-        @if (AdminAuth.IsAdmin)
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             <div class="d-flex align-items-center gap-2 mb-3">
                 <label class="form-label mb-0">Time</label>
@@ -46,7 +46,7 @@
 
         @if (_teamId is null)
         {
-            @if (!AdminAuth.IsAdmin)
+            @if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
             {
                 <div class="alert alert-warning">Token não reconhecido como de um time.</div>
             }
@@ -159,7 +159,7 @@
 
             if (!AdminAuth.IsAuthenticated) return;
 
-            if (AdminAuth.IsAdmin)
+            if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
             {
                 _times = await ExpansaoService.ListarTimesAsync(CancellationToken.None);
 

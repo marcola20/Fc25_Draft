@@ -29,7 +29,11 @@ builder.Services
     .AddScheme<AuthenticationSchemeOptions, AdminTokenAuthenticationHandler>(
         AdminTokenAuthenticationHandler.SchemeName, _ => { });
 
-builder.Services.AddAuthorization(o => o.AddPolicy("AdminOnly", p => p.RequireRole("Admin")));
+builder.Services.AddAuthorization(o =>
+{
+    o.AddPolicy("AdminOnly", p => p.RequireRole("Admin"));
+    o.AdicionarPoliticasPorArea();
+});
 // A API de dados do time (/api/meu-time/...) pode ser chamada de um app do treinador em outro endereço.
 builder.Services.AddCors(o => o.AddPolicy(MeuTimeEndpoints.PoliticaCors, p => p
     .AllowAnyOrigin()

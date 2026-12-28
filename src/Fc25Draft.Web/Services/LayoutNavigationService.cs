@@ -128,13 +128,13 @@ public class LayoutNavigationService
             new("Ciclos do Leilão", "/admin/ciclos", "settings"),
             new("Evolução na Venda Rápida", "/admin/venda-rapida", "trending-up"),
             new("Log de Ações", "/admin/log-acoes", "list")
-        }, RequiredRole: "Admin", CollapseByDefault: true),
+        }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Mercado),
         new("Admin · Draft", new List<MenuItem>
         {
             new("Rodar a Loteria", "/admin/loteria", "ticket"),
             new("Draft de Expansão", "/admin/draft-expansao", "plus"),
             new("Listas do Pré-Draft", "/admin/pre-draft", "star")
-        }, RequiredRole: "Admin", CollapseByDefault: true),
+        }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Draft),
         new("Admin · Álbum", new List<MenuItem>
         {
             new("Lançar o Álbum", "/admin/album", "images"),
@@ -144,15 +144,15 @@ public class LayoutNavigationService
         }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Album),
         new("Admin · Sistema", new List<MenuItem>
         {
-            new("Gerenciar Treinadores", "/admin/treinadores", "user"),
-            new("Cadastro de Times", "/teams", "plus"),
+            new("Gerenciar Treinadores", "/admin/treinadores", "user", Area: AreaAdmin.Treinadores),
+            new("Cadastro de Times", "/teams", "plus", Area: AreaAdmin.Times),
             new("Gerenciar Escalações", "/admin/escalacoes", "users"),
             new("Formações e Posições", "/admin/formacoes", "goal"),
             new("Configurações", "/admin/configuracoes", "settings"),
             new("Abas do Site", "/admin/abas", "eye"),
             new("Velocidade do Site", "/admin/desempenho", "zap"),
             new("Administradores", "/admin/administradores", "key", RequiredRole: "AdminPrincipal")
-        }, RequiredRole: "Admin", CollapseByDefault: true)
+        }, RequiredRole: "Admin", CollapseByDefault: true, Area: AreaAdmin.Sistema)
     };
 
     private static readonly Dictionary<string, PageDefinition> PageDefinitions = new(StringComparer.OrdinalIgnoreCase)
@@ -1055,16 +1055,23 @@ public class LayoutNavigationService
     {
         var grupo = MenuDefinition
             .Where(g => g.RequiredRole is not null)
-            .SelectMany(g => g.Items.Select(i => (g.Area, i.Href)))
+            .SelectMany(g => g.Items.Select(i => (Area: i.RequiredRole is null ? i.Area ?? g.Area : null, i.Href)))
             .Where(x => rota.Equals(x.Href, StringComparison.OrdinalIgnoreCase)
                 || rota.StartsWith(x.Href + "/", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(x => x.Href.Length)
             .FirstOrDefault();
         if (grupo.Area is AreaAdmin area) yield return area;
         if (rota.Equals(PaginaDasFotos, StringComparison.OrdinalIgnoreCase)) yield return AreaAdmin.Fotos;
+        if (HistoricosDoMercado.Contains(rota)) yield return AreaAdmin.Mercado;
     }
 
     private const string PaginaDasFotos = "/admin/album/sem-foto";
+
+    // Páginas só de admin que não estão num grupo "Admin" do menu.
+    private static readonly HashSet<string> HistoricosDoMercado = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "/admin/mercado/historico", "/mercado/historico"
+    };
 
     /// <summary>O item do menu com esse endereço foi escondido em /admin/abas.</summary>
     public bool EstaEscondida(string? href) => !NuncaEscondidas.Contains(href ?? "") && _escondidas.Escondida(href);

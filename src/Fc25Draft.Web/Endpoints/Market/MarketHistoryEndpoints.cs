@@ -1,3 +1,4 @@
+using Fc25Draft.Web.Security;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -22,7 +23,7 @@ public static class MarketHistoryEndpoints
         api.MapGet("/market/items/{itemId:guid}/history", HandleItemHistoryAsync).AllowAnonymous();
         api.MapGet("/market/cycles/{cycleId:guid}/history", HandleCycleHistoryAsync).AllowAnonymous();
 
-        var adminHistory = api.MapGroup("/admin/market/history").RequireAuthorization("AdminOnly");
+        var adminHistory = api.MapGroup("/admin/market/history").RequireArea(AreaAdmin.Mercado);
         adminHistory.MapGet(string.Empty, HandleQueryAsync);
         adminHistory.MapGet("/export", HandleExportAsync);
 

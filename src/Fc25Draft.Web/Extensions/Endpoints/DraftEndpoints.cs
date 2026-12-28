@@ -1,4 +1,6 @@
-﻿using Fc25Draft.Core.DTOs;
+﻿using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
+using Fc25Draft.Core.DTOs;
 using Fc25Draft.Infra.Data;
 using Fc25Draft.Web.Hubs;
 using Fc25Draft.Web.Services;
@@ -165,7 +167,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 return draft is null ? Results.NotFound() : Results.Ok(draft);
             }).AllowAnonymous(); 
 
-            var adminDraftProtectedApi = adminDraftApi.RequireAuthorization("AdminOnly");
+            var adminDraftProtectedApi = adminDraftApi.RequireArea(AreaAdmin.Draft);
 
             adminDraftProtectedApi.MapPost("/generate", async (
                 DraftService draftService,

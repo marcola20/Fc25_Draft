@@ -137,7 +137,7 @@
         </div>
     </div>
 
-    @if (AdminAuth.IsAdmin)
+    @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
     {
         <div class="secao-titulo"><h2>Administração</h2></div>
         <div class="painel p-3 mb-4 overall-admin">
@@ -302,7 +302,7 @@
 
     private async Task RecalcularAsync(bool gravar)
     {
-        if (!AdminAuth.IsAdmin) return;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores)) return;
         _processando = true;
         _erro = null;
         try

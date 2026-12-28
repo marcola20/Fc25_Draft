@@ -25,7 +25,7 @@
 {
     <p><em>Carregando...</em></p>
 }
-else if (!AdminAuth.IsAdmin)
+else if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
 {
     <div class="alert alert-warning" role="alert">Apenas administradores podem cadastrar ou editar jogadores.</div>
     <button class="btn btn-secondary" @onclick="Cancel">Voltar</button>
@@ -301,7 +301,7 @@ else
             return;
         }
 
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
         {
             errorMessage = "Entre como administrador para salvar alterações.";
             return;

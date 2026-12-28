@@ -49,7 +49,7 @@
     </div>
 }
 
-@if (authInitialized && AdminAuth.IsAdmin)
+@if (authInitialized && AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
 {
     <AutoPickPlanoAdmin OnSalvo="RecarregarDepoisDoPlanoAsync" />
 }

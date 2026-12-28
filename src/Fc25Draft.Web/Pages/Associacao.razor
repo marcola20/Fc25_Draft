@@ -30,7 +30,7 @@
         <p class="assoc-intro">
             A Associação de Treinadores representa treinadores e auxiliares da CBFV junto à Liga: leva demandas,
             propostas e o resultado de plebiscitos da categoria. A Liga segue soberana e com a palavra final.
-            @if (AdminAuth.IsAdmin)
+            @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
             {
                 <a href="/admin/associacao" class="btn btn-sm btn-outline-secondary ms-2"><Icone Nome="settings" Tamanho="14" /> Admin</a>
             }

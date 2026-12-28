@@ -1,3 +1,5 @@
+using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
 using System.Linq;
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
@@ -20,7 +22,7 @@ public static class MarketCycleEndpoints
 
     public static RouteGroupBuilder MapMarketCycleEndpoints(this RouteGroupBuilder marketApi)
     {
-        var cycles = marketApi.MapGroup("/cycles").RequireAuthorization("AdminOnly");
+        var cycles = marketApi.MapGroup("/cycles").RequireArea(AreaAdmin.Mercado);
         cycles.MapPost("", HandleCreateAsync);
         cycles.MapGet("", HandleQueryAsync);
         cycles.MapGet("/{cycleId:guid}", HandleGetAsync);

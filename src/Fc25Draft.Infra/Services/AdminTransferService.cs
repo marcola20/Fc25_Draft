@@ -676,7 +676,7 @@ public partial class AdminTransferService
         var normalized = adminToken.Trim();
 
         // Tokens dedicados de administrador (mesma regra do AdminTokenAuthenticationHandler).
-        var dedicated = await _dbContext.AdminPorTokenAsync(normalized, ct).ConfigureAwait(false);
+        var dedicated = await _dbContext.AdminPorTokenAsync(normalized, Fc25Draft.Core.Enums.AreaAdmin.Mercado, ct).ConfigureAwait(false);
 
         if (dedicated is not null)
             return dedicated.AdminTokenId;

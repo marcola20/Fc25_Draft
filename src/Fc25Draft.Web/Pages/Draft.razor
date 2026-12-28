@@ -55,7 +55,7 @@
 
 <DraftStateCard IsLoading="@isLoadingState" State="@state" />
 
-<DraftRelogio State="@state" IsAdmin="@AdminAuth.IsAdmin" />
+<DraftRelogio State="@state" IsAdmin="@AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft)" />
 
 @if (AvisoTempo.Ultimo is { } aviso && DateTime.UtcNow - aviso.Em < TimeSpan.FromHours(3) && !_avisoTempoFechado)
 {
@@ -145,14 +145,14 @@
     private bool DisableSelection => state is null || !state.HasDraft || state.DraftCompleted || state.CurrentTeamId is null || isSubmittingPick;
 
     private bool CanGenerateDraft =>
-        AdminAuth.IsAdmin &&
+        AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) &&
         !isGeneratingDraft &&
         !isLoadingState &&
         (state is null || !state.HasDraft || state.DraftCompleted);
 
     private RenderFragment? BuildDraftActions()
     {
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             return null;
         }
@@ -318,7 +318,7 @@
         statusMessage = null;
         statusCss = "alert-success";
 
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             statusCss = "alert-warning";
             statusMessage = "Entre como administrador para gerar o draft.";

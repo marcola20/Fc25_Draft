@@ -418,7 +418,7 @@ public class DraftStateService
             if (!isTeamToken)
             {
                 var timeDoToken = await _db.TimeIdPorTokenAsync(normalizedToken, ct);
-                var isAdmin = await _db.AdminPorTokenAsync(normalizedToken, ct) is not null
+                var isAdmin = await _db.AdminPorTokenAsync(normalizedToken, Fc25Draft.Core.Enums.AreaAdmin.Draft, ct) is not null
                     || await _db.Teams
                         .AsNoTracking()
                         .AnyAsync(t => t.TeamId == timeDoToken && t.IsAdmin, ct);

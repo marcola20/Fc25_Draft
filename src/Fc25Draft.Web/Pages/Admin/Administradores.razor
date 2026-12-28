@@ -81,7 +81,7 @@
                 </div>
                 @if (_editando?.Principal != true)
                 {
-                    <div class="d-flex flex-wrap align-items-center gap-3 mt-3">
+                    <div class="d-flex flex-wrap align-items-start gap-3 mt-3">
                         <div class="form-check form-switch mb-0">
                             <input class="form-check-input" type="checkbox" role="switch" id="restrito" @bind="_restrito" />
                             <label class="form-check-label" for="restrito">Acesso restrito</label>
@@ -94,7 +94,7 @@
                                 <div class="form-check mb-0">
                                     <input class="form-check-input" type="checkbox" id="@id" checked="@_areas.Contains(area)"
                                            @onchange="e => MarcarArea(area, e.Value is true)" />
-                                    <label class="form-check-label" for="@id">@area.Nome()</label>
+                                    <label class="form-check-label" for="@id">@area.Nome() <span class="d-block small text-muted">@area.Descricao()</span></label>
                                 </div>
                             }
                         }

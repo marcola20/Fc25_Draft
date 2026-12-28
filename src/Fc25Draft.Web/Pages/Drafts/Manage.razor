@@ -32,7 +32,7 @@
 }
 else
 {
-    if (!AdminAuth.IsAdmin)
+    if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
     {
         <div class="alert alert-info" role="alert">
             Você está visualizando a lista de drafts. Informe o token de administrador na página inicial para adicionar ou remover rodadas.
@@ -82,7 +82,7 @@ else
                     <dd class="col-sm-9">@selectedDraft.TotalRounds</dd>
                     <dt class="col-sm-3">Idade máxima</dt>
                     <dd class="col-sm-9">
-                        @if (AdminAuth.IsAdmin)
+                        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
                         {
                             <div class="d-flex align-items-center gap-2 flex-wrap">
                                 <input type="number" min="15" max="45" class="form-control form-control-sm" style="width: 90px;"
@@ -100,7 +100,7 @@ else
             </div>
         </div>
 
-        @if (AdminAuth.IsAdmin)
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             <div class="card mb-4">
                 <div class="card-header">Adicionar rodada</div>
@@ -176,7 +176,7 @@ else
                             <span class="ms-2 text-muted">@FormatOverallRange(RoundToDisplay)</span>
                         </div>
                         <div class="d-flex align-items-center gap-2 flex-wrap">
-                            @if (AdminAuth.IsAdmin)
+                            @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
                             {
                                 <span class="text-muted small">Overall</span>
                                 <InputNumber TValue="int?" class="form-control form-control-sm" style="width: 5.5rem;"
@@ -190,7 +190,7 @@ else
                                     Salvar faixa
                                 </button>
                             }
-                            @if (AdminAuth.IsAdmin && CanRemoveRound(RoundToDisplay))
+                            @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) && CanRemoveRound(RoundToDisplay))
                             {
                                 <button class="btn btn-outline-danger btn-sm"
                                         @onclick="() => ConfirmRemoveRoundAsync(RoundToDisplay.RoundNumber)"
@@ -259,7 +259,7 @@ else
         <div class="card mb-4">
             <div class="card-header">Ordem de escolhas</div>
             <div class="card-body">
-                @if (!AdminAuth.IsAdmin)
+                @if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
                 {
                     <div class="alert alert-secondary mb-0" role="alert">Somente administradores podem ajustar as escolhas.</div>
                 }
@@ -348,7 +348,7 @@ else
                                             <select class="form-select form-select-sm"
                                                     value="@pick.TeamId"
                                                     @onchange="e => UpdateOwnerAsync(pick, e)"
-                                                    disabled="@(!AdminAuth.IsAdmin || isProcessing || pick.IsUsed)">
+                                                    disabled="@(!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) || isProcessing || pick.IsUsed)">
                                                 @foreach (var team in teams)
                                                 {
                                                     <option value="@team.TeamId">@team.TeamName (@(string.IsNullOrWhiteSpace(team.OwnerName) ? "Sem responsável" : team.OwnerName))</option>
@@ -608,7 +608,7 @@ else
 
     private async Task UpdateIdadeMaximaAsync()
     {
-        if (!selectedDraftId.HasValue || isProcessing || !AdminAuth.IsAdmin) return;
+        if (!selectedDraftId.HasValue || isProcessing || !AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft)) return;
 
         try
         {
@@ -638,7 +638,7 @@ else
     {
         if (!selectedDraftId.HasValue || isProcessing) return;
 
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             errorMessage = "Somente administradores podem alterar a faixa de overall.";
             successMessage = null;
@@ -675,7 +675,7 @@ else
     {
         if (!selectedDraftId.HasValue || isProcessing) return;
 
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             errorMessage = "Somente administradores podem adicionar rodadas.";
             successMessage = null;
@@ -710,7 +710,7 @@ else
 
     private async Task UpdateOwnerAsync(DraftPickOrderRow pick, ChangeEventArgs args)
     {
-        if (!AdminAuth.IsAdmin || selectedDraftId is null || isProcessing) return;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) || selectedDraftId is null || isProcessing) return;
 
         if (!Guid.TryParse(args.Value?.ToString(), out var teamId))
         {
@@ -746,7 +746,7 @@ else
 
     private async Task SwapPicksAsync()
     {
-        if (!AdminAuth.IsAdmin || selectedDraftId is null || isProcessing) return;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) || selectedDraftId is null || isProcessing) return;
 
         if (!swapPickA.HasValue || !swapPickB.HasValue)
         {
@@ -781,7 +781,7 @@ else
 
     private async Task MovePickAsync()
     {
-        if (!AdminAuth.IsAdmin || selectedDraftId is null || isProcessing) return;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) || selectedDraftId is null || isProcessing) return;
 
         if (!movePickId.HasValue || !moveTargetOverall.HasValue)
         {
@@ -818,7 +818,7 @@ else
     {
         if (!selectedDraftId.HasValue || isProcessing) return;
 
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             errorMessage = "Somente administradores podem remover rodadas.";
             successMessage = null;
@@ -862,7 +862,7 @@ else
 
     private bool CanRemoveRound(DraftRoundDetailsDto round)
     {
-        if (!AdminAuth.IsAdmin || selectedDraft is null) return false;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft) || selectedDraft is null) return false;
 
         var isLastRound = round.RoundNumber == selectedDraft.Rounds.Max(r => r.RoundNumber);
         var hasSelections = round.Picks.Any(p => p.PlayerId.HasValue);

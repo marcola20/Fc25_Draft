@@ -15,7 +15,7 @@
 
 @* Barra de ações (baixar a lista e, para o admin, criar e importar) e um painel só com todos os filtros. *@
 <div class="lista-acoes">
-    @if (AdminAuth.IsAdmin)
+    @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
     {
         <div class="d-flex gap-2" role="group" aria-label="Ações administrativas">
             <button class="btn btn-sm btn-outline-secondary" @onclick="CreatePlayer"><Icone Nome="plus" Tamanho="14" /> Novo jogador</button>
@@ -204,7 +204,7 @@ else
                     </th>
                     <th>Status</th>
                     <th>Time</th>
-                    @if (AdminAuth.IsAdmin)
+                    @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
                     {
                         <th class="text-end"><span class="visually-hidden">Ações</span></th>
                     }
@@ -222,7 +222,7 @@ else
                         <td><span class="etiqueta @(player.Status == "Disponível" ? "sucesso" : "")">@player.Status</span></td>
                         <td class="text-body-secondary">@(string.IsNullOrWhiteSpace(player.TeamName) ? "—" : player.TeamName)</td>
                         @* O nome já leva aos detalhes; editar e excluir só para o admin. *@
-                        @if (AdminAuth.IsAdmin)
+                        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
                         {
                             <td class="text-end text-nowrap">
                                 <button class="btn btn-sm btn-outline-secondary btn-icone" title="Editar" aria-label="Editar @player.Name" @onclick="() => EditPlayer(player.PlayerId)"><Icone Nome="pencil" Tamanho="14" /></button>
@@ -385,7 +385,7 @@ else
             return;
         }
 
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
         {
             importErrorMessage = "Entre como administrador para importar jogadores.";
             importInputKey = Guid.NewGuid().ToString();
@@ -515,7 +515,7 @@ else
 
     private void CreatePlayer()
     {
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
         {
             errorMessage = "Entre como administrador para adicionar jogadores.";
             return;
@@ -526,7 +526,7 @@ else
 
     private void EditPlayer(int id)
     {
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
         {
             errorMessage = "Entre como administrador para editar jogadores.";
             return;
@@ -539,7 +539,7 @@ else
 
     private async Task ConfirmDelete(int id)
     {
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
         {
             errorMessage = "Entre como administrador para excluir jogadores.";
             return;

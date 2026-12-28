@@ -196,7 +196,7 @@ else
 
                 <div class="jogador-hero-acoes">
                     @* Treinador logado com o token do time não é administrador. *@
-                    @if (AdminAuth.IsAdmin)
+                    @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
                     {
                         <button class="btn btn-sm btn-outline-secondary" @onclick='() => Navigation.NavigateTo($"/players/edit/{player.PlayerId}")'>
                             <Icone Nome="pencil" Tamanho="14" /> Editar
@@ -305,7 +305,7 @@ else
     @if (_aba == Aba.Atributos && player.Atributos is { } atributos)
     {
         <AtributosJogador Atributos="atributos" Goleiro="@(player.PositionId == (short)PositionType.Goleiro)"
-                          MostrarIdPes="AdminAuth.IsAdmin" />
+                          MostrarIdPes="AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores)" />
     }
     else if (_aba == Aba.Habilidades && player.Atributos is { } atributosHab)
     {
@@ -325,7 +325,7 @@ else
     }
     else
     {
-        <JogadorVirada @key="@($"virada-{player.PlayerId}")" PlayerId="@player.PlayerId" Admin="@AdminAuth.IsAdmin" />
+        <JogadorVirada @key="@($"virada-{player.PlayerId}")" PlayerId="@player.PlayerId" Admin="@AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores)" />
         <EvolucaoOverall @key="@($"overall-{player.PlayerId}")" PlayerId="@player.PlayerId" />
         <JogadorCarreira @key="player.PlayerId" PlayerId="@player.PlayerId" />
     }

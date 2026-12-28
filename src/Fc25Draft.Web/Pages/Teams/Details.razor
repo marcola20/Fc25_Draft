@@ -108,7 +108,7 @@ else
             <Icone Nome="users" Tamanho="14" /> Gerenciar escalações
         </button>
         <BotaoAgenda TeamId="@Id" Classe="btn-sm btn-outline-secondary" />
-        @if (AdminAuth.IsAdmin)
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Times))
         {
             <button type="button" class="btn btn-outline-secondary btn-sm" @onclick='() => Navigation.NavigateTo($"/teams/edit/{team.TeamId}")'>
                 <Icone Nome="pencil" Tamanho="14" /> Editar
@@ -987,23 +987,23 @@ else
             }
             else if (identity is not null)
             {
-                if (!AdminAuth.IsAdmin)
+                if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Times))
                     _teamTokenErrorMessage = "O token configurado pertence a outro time.";
             }
             else
             {
-                if (!AdminAuth.IsAdmin)
+                if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Times))
                     _teamTokenErrorMessage = "Token inválido.";
             }
         }
         catch (InvalidOperationException ex)
         {
-            if (!AdminAuth.IsAdmin)
+            if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Times))
                 _teamTokenErrorMessage = ex.Message;
         }
         catch
         {
-            if (!AdminAuth.IsAdmin)
+            if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Times))
                 _teamTokenErrorMessage = "Não foi possível validar o token.";
         }
 

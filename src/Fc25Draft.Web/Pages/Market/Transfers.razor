@@ -280,7 +280,7 @@ else
     {
         _editContext = new EditContext(Model);
         await AdminAuth.EnsureInitializedAsync();
-        _isAdmin = AdminAuth.IsAdmin;
+        _isAdmin = AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Mercado);
 
         await Task.WhenAll(
             LoadTeamsAsync(),

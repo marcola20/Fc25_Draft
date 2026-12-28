@@ -18,7 +18,7 @@
 {
     <p><em>Verificando permissões...</em></p>
 }
-else if (!AdminAuth.IsAdmin)
+else if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
 {
     <div class="alert alert-warning" role="alert">
         Acesso restrito. Entre com o token de administrador na página inicial para ver os votos do pré-draft.
@@ -317,7 +317,7 @@ else
         authInitialized = true;
         StateHasChanged();
 
-        if (AdminAuth.IsAdmin)
+        if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             await LoadAsync();
             StateHasChanged();
@@ -338,7 +338,7 @@ else
 
     private async Task LoadAsync()
     {
-        if (!AdminAuth.IsAdmin)
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
         {
             return;
         }
@@ -478,7 +478,7 @@ else
 
         _ = InvokeAsync(async () =>
         {
-            if (AdminAuth.IsAdmin)
+            if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Draft))
             {
                 await LoadAsync();
             }

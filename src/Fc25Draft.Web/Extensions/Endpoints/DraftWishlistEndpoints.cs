@@ -1,3 +1,5 @@
+using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Interfaces;
 
@@ -60,7 +62,7 @@ public static class DraftWishlistEndpoints
             }
         });
 
-        var adminApi = routes.MapGroup("/admin/draft/wishlist").RequireAuthorization("AdminOnly");
+        var adminApi = routes.MapGroup("/admin/draft/wishlist").RequireArea(AreaAdmin.Draft);
 
         adminApi.MapGet(string.Empty, async (IDraftWishlistService service, int? versao, CancellationToken ct) =>
         {

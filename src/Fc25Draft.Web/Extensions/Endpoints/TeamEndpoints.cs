@@ -1,4 +1,6 @@
-﻿using Fc25Draft.Core.DTOs;
+﻿using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
+using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
 using Fc25Draft.Core.Exceptions;
 using Fc25Draft.Core.Interfaces;
@@ -564,7 +566,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             });
 
             // ADMIN
-            var adminTeamsApi = api.MapGroup("/admin/teams").RequireAuthorization("AdminOnly");
+            var adminTeamsApi = api.MapGroup("/admin/teams").RequireArea(AreaAdmin.Times);
 
             adminTeamsApi.MapPost(string.Empty, async (ITeamService teamService, TeamCreateDto dto) =>
             {
@@ -600,7 +602,8 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 catch (InvalidOperationException ex) { return Results.BadRequest(new { message = ex.Message }); }
             });
 
-            adminTeamsApi.MapPost("/adjust-budget", async (
+            // O ajuste de caixa fica na tela de Negociações.
+            api.MapGroup("/admin/teams").RequireArea(AreaAdmin.Mercado).MapPost("/adjust-budget", async (
                 HttpContext httpContext,
                 AdminAdjustBudgetRequestDto request,
                 AdminTransferService adminTransferService,
@@ -632,7 +635,8 @@ namespace Fc25Draft.Web.Extensions.Endpoints
         Guid teamId,
         CancellationToken ct)
     {
-        if (httpContext.User?.IsInRole("Admin") == true)
+        if (httpContext.User?.IsInRole("Admin") == true
+            || httpContext.User?.HasClaim(AdminTokenAuthenticationHandler.ClaimDeArea, nameof(AreaAdmin.Sistema)) == true)
         {
             return null;
         }

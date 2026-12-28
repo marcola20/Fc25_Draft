@@ -1,4 +1,6 @@
-﻿using System;
+﻿using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -177,7 +179,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 return Results.File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "jogadores.xlsx");
             });
 
-            var adminPlayersApi = routes.MapGroup("/admin/players").RequireAuthorization("AdminOnly");
+            var adminPlayersApi = routes.MapGroup("/admin/players").RequireArea(AreaAdmin.Jogadores);
 
             adminPlayersApi.MapPost(string.Empty, async (IPlayerService playerService, IBasePesService basePes, PlayerCreateDto dto) =>
             {

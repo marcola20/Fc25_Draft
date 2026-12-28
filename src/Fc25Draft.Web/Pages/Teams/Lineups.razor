@@ -1073,7 +1073,7 @@ else
         try
         {
             await AdminAuth.EnsureInitializedAsync();
-            if (AdminAuth.IsAdmin)
+            if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Sistema))
             {
                 hasAccess = true;
                 currentTeamToken = null;

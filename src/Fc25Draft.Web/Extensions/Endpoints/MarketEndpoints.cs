@@ -1,4 +1,6 @@
-﻿using Fc25Draft.Core.DTOs;
+﻿using Fc25Draft.Core.Enums;
+using Fc25Draft.Web.Security;
+using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
 using Fc25Draft.Core.Exceptions;
 using Fc25Draft.Core.Interfaces;
@@ -127,7 +129,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             }).AllowAnonymous();
 
             // ADMIN /api/admin/market
-            var adminMarketApi = api.MapGroup("/admin/market").RequireAuthorization("AdminOnly");
+            var adminMarketApi = api.MapGroup("/admin/market").RequireArea(AreaAdmin.Mercado);
             adminMarketApi.MapMarketCycleEndpoints();
 
             adminMarketApi.MapPost("/items/{itemId:guid}/reset-bids", async (

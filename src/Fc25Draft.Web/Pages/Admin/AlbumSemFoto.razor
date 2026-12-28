@@ -77,7 +77,7 @@
                                 </span>
                                 @if (f.TreinadorId is { } pessoa)
                                 {
-                                    if (!AdminAuth.IsAdmin) continue;
+                                    if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Treinadores)) continue;
                                     @* A foto do técnico é a do perfil, que a própria pessoa coloca: o admin avisa ou apaga o que não servir. *@
                                     <a class="btn btn-sm btn-outline-secondary" href="/admin/treinadores" target="_blank" title="A foto é a do perfil da pessoa">Perfil</a>
                                 }

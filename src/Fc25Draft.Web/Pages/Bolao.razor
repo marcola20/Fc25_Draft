@@ -38,7 +38,7 @@
             treinador e auxiliar jogam separado, e quem está sem clube joga também.
         </div>
 
-        @if (AdminAuth.IsAdmin)
+        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
         {
             @foreach (var rodada in _abertas)
             {
@@ -152,7 +152,7 @@
                         </button>
                     </div>
 
-                    @if (AdminAuth.IsAdmin)
+                    @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
                     {
                         <div class="border-top mt-3 pt-3">@PainelDoAdm(rodada)</div>
                     }
@@ -239,7 +239,7 @@
                             </div>
                         }
                         <a href="/bolao/ranking?rodada=@rodada.RodadaId" class="small text-body-secondary">Ver o que o pessoal chutou nessa rodada <Icone Nome="arrow-right" Tamanho="12" /></a>
-                        @if (AdminAuth.IsAdmin)
+                        @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
                         {
                             <div class="mt-2">@PainelDoAdm(rodada)</div>
                         }
@@ -348,7 +348,7 @@
 
             // Painéis do adm que estavam abertos voltam com o que mudou.
             _doPessoal.Clear();
-            if (AdminAuth.IsAdmin)
+            if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
                 foreach (var rodadaId in _painelAberto)
                     _doPessoal[rodadaId] = await BolaoSvc.PalpitesDaRodadaAsync(rodadaId, CancellationToken.None);
         }

@@ -163,7 +163,7 @@ else if (_mosaico is not null)
                                     }
                                     <span class="autor"><NomeTreinador Nome="@m.Autor" Apelido="@perfil?.Apelido" /></span>
                                     <span class="hora">@BrazilTime.FormatDateTime(m.EnviadaEm, "HH:mm")</span>
-                                    @if (AdminAuth.IsAdmin)
+                                    @if (AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada))
                                     {
                                         <button type="button" class="apagar" title="Apagar mensagem" @onclick="() => ApagarAsync(m)"><Icone Nome="x" Tamanho="14" /></button>
                                     }
@@ -526,7 +526,7 @@ else if (_mosaico is not null)
 
     private async Task ApagarAsync(PartidaChatMensagemDto m)
     {
-        if (!AdminAuth.IsAdmin) return;
+        if (!AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Temporada)) return;
         await ChatSvc.ApagarAsync(m.MensagemId, CancellationToken.None);
         AoVivo.Apagar(Sala, m.MensagemId);
     }
