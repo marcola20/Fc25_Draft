@@ -154,18 +154,6 @@ public class TreinoService : ITreinoService
             : await _db.Apadrinhamentos.AsNoTracking().Where(p => p.Temporada == temporada).ToListAsync(ct);
         var comTreinadorDeGoleiros = await ComissaoService.TimesComAsync(_db, temporada, CargoDaComissao.TreinadorDeGoleiros, ct);
 
-        // O que já subiu no treino de cada um, em ordem: o próximo ponto vai para outro atributo do foco (rodízio).
-        var ids = pendentes.Concat(esperandoJogo).Select(t => t.PlayerId).Distinct().ToList();
-        var jaSubiram = (await _db.TreinosSemanais.AsNoTracking()
-                .Where(t => ids.Contains(t.PlayerId) && t.Atributo != null)
-                .OrderBy(t => t.Semana).ThenBy(t => t.AplicadoEm)
-                .Select(t => new { t.PlayerId, t.Atributo, t.AtributoDoPadrinho, t.AtributoDoJogo })
-                .ToListAsync(ct))
-            .GroupBy(t => t.PlayerId)
-            .ToDictionary(g => g.Key, g => g
-                .SelectMany(t => new[] { t.Atributo, t.AtributoDoPadrinho, t.AtributoDoJogo }).OfType<string>().ToList());
-        foreach (var id in ids) jaSubiram.TryAdd(id, []);
-
         var treinaram = 0;
         var evolucoes = new List<(TreinoSemanal Treino, EvolucaoPes Evolucao)>();
         foreach (var t in pendentes)
@@ -190,11 +178,11 @@ public class TreinoService : ITreinoService
 
             var dto = AtributosPes.ParaDto(jogador.Atributos);
             var antes = OverallPes.Valores(dto);
+            var naSemana = new List<string>();
             int? Sobe(IReadOnlyList<int> valores)
             {
-                var qual = TreinoDaSemana.AtributoQueSobe(t.Foco, valores, jogador.Atributos.PosicaoPes.Value,
-                    dto.PeFracoUso, dto.PeFracoPrecisao, t.PlayerId, t.Semana, jaSubiram[t.PlayerId]);
-                if (qual is int q) jaSubiram[t.PlayerId].Add(AtributosPes.Todos[q].Nome);
+                var qual = TreinoDaSemana.AtributoQueSobe(t.Foco, valores, naSemana);
+                if (qual is int q) naSemana.Add(AtributosPes.Todos[q].Nome);
                 return qual;
             }
             if (Sobe(antes) is not int indice)
@@ -206,8 +194,8 @@ public class TreinoService : ITreinoService
             var depois = antes.ToArray();
             depois[indice] = Math.Min(AtributosPes.Maximo, depois[indice] + TreinoCriterios.GanhoPorSemana);
 
-            // Com padrinho no clube (ou, para o goleiro, treinador de goleiros), rende mais: mais um ponto no foco, no
-            // próximo do rodízio. Os dois não somam.
+            // Com padrinho no clube (ou, para o goleiro, treinador de goleiros), rende mais: mais um ponto no foco, em
+            // outro atributo sorteado. Os dois não somam.
             int? extra = null;
             var comPadrinho = pares.Any(p => p.TeamId == t.TeamId && p.AfilhadoId == t.PlayerId && noElenco.Contains((p.TeamId, p.PadrinhoId)));
             var goleiroComTreinador = comTreinadorDeGoleiros.Contains(t.TeamId) && jogador.Atributos.PosicaoPes == 0;
@@ -287,10 +275,8 @@ public class TreinoService : ITreinoService
 
             var dto = AtributosPes.ParaDto(jogador.Atributos);
             var antes = OverallPes.Valores(dto);
-            if (TreinoDaSemana.AtributoQueSobe(t.Foco, antes, jogador.Atributos.PosicaoPes.Value, dto.PeFracoUso,
-                    dto.PeFracoPrecisao, t.PlayerId, t.Semana, jaSubiram[t.PlayerId]) is not int indice)
-                continue;
-            jaSubiram[t.PlayerId].Add(AtributosPes.Todos[indice].Nome);
+            var naSemana = new[] { t.Atributo, t.AtributoDoPadrinho }.OfType<string>().ToList();
+            if (TreinoDaSemana.AtributoQueSobe(t.Foco, antes, naSemana) is not int indice) continue;
 
             var depois = antes.ToArray();
             depois[indice] = Math.Min(AtributosPes.Maximo, depois[indice] + TreinoCriterios.ExtraPorJogar);

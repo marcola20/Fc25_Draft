@@ -64,6 +64,18 @@ using (var scope = app.Services.CreateScope())
     var db = scope.ServiceProvider.GetRequiredService<DraftDbContext>();
     await db.Database.MigrateAsync();
 
+    // Correção de uma vez só: 5 pontos do treino do Dybala, de Aceleração para Contato Físico.
+    try
+    {
+        if (await Fc25Draft.Infra.Services.AjusteTreinoDybala.AplicarAsync(db))
+            app.Logger.LogInformation("Treino do Dybala ajustado: 5 pontos de Aceleração para Contato Físico");
+    }
+    catch (Exception ex)
+    {
+        db.ChangeTracker.Clear();
+        app.Logger.LogError(ex, "Falha ao ajustar o treino do Dybala; tenta de novo na próxima subida");
+    }
+
     // Formações e posições da escalação editadas em /admin/formacoes (sem nada salvo, vale o catálogo de fábrica).
     try
     {
