@@ -14,8 +14,11 @@ namespace Fc25Draft.Infra.Services;
 /// </summary>
 public class PremiacaoService : IPremiacaoService
 {
-    /// <summary>Prêmio de quem cai no playoff da Copa em fase de liga (decidido em 23/11/2026).</summary>
-    private const decimal PremioDoPlayoffDaCopa = 5_000_000m;
+    /// <summary>Prêmio de quem cai no playoff da Copa em fase de liga (5 Mi até 28/12/2026, quando passou a 6).</summary>
+    private const decimal PremioDoPlayoffDaCopa = 6_000_000m;
+
+    /// <summary>Prêmio de quem cai nas quartas da Copa em fase de liga.</summary>
+    private const decimal PremioDasQuartasDaCopa = 8_000_000m;
 
     private const string OrigemLedger = "PREMIACAO";
 
@@ -108,10 +111,14 @@ public class PremiacaoService : IPremiacaoService
                     Valor = item.Valor
                 });
 
-            // A Copa em fase de liga (2011+) tem o playoff: quem cai nele ganha 5 Mi, entre a primeira
-            // fase (4) e as quartas (6). Só entra se a origem ainda não tinha o item.
+            // A Copa em fase de liga (2011+) tem o playoff: quem cai nele ganha 6 Mi, entre a primeira
+            // fase (4) e as quartas (8). Só entra, e só mexe nas quartas, se a origem ainda não tinha o item.
             if (premiacao.Itens.Any(i => i.Tipo == TipoCompetition.Copa && i.Fase is not null)
                 && !premiacao.Itens.Any(i => i.Tipo == TipoCompetition.Copa && i.Fase == FasePremiacao.Playoff))
+            {
+                foreach (var quartas in premiacao.Itens.Where(i => i.Tipo == TipoCompetition.Copa && i.Fase == FasePremiacao.Quartas))
+                    quartas.Valor = PremioDasQuartasDaCopa;
+
                 premiacao.Itens.Add(new PremiacaoItem
                 {
                     PremiacaoItemId = Guid.NewGuid(),
@@ -120,6 +127,7 @@ public class PremiacaoService : IPremiacaoService
                     Fase = FasePremiacao.Playoff,
                     Valor = PremioDoPlayoffDaCopa
                 });
+            }
         }
 
         _db.Premiacoes.Add(premiacao);

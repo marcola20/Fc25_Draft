@@ -11,7 +11,7 @@ public static class PremiacaoLabels
         FasePremiacao.Vice => "Vice-campeão",
         FasePremiacao.Semifinal => "Eliminado nas semifinais",
         FasePremiacao.Quartas => "Eliminado nas quartas",
-        FasePremiacao.Playoff => "Eliminado no playoff",
+        FasePremiacao.Playoff => "Eliminado no playoff (oitavas)",
         FasePremiacao.FaseDeGrupos => "Eliminado na primeira fase",
         _ => fase.ToString()
     };
