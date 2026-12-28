@@ -6,6 +6,7 @@ namespace Fc25Draft.Core.DTOs;
 /// <param name="PorQueNaoTreina">Nulo = pode treinar.</param>
 /// <param name="Foco">O foco escolhido nesta semana (nulo = não está no treino).</param>
 /// <param name="GanhosNaTemporada">Atributos que já subiram no treino nesta temporada.</param>
+/// <param name="Emprestado">Está no clube por empréstimo: treina, mas não entra no apadrinhamento.</param>
 public record TreinoJogadorDto(
     int PlayerId,
     string Nome,
@@ -17,7 +18,8 @@ public record TreinoJogadorDto(
     FocoDoTreino? Foco,
     int GanhosNaTemporada,
     GrupoDePosicao Grupo = GrupoDePosicao.Meio,
-    bool JogouNaSemana = false);
+    bool JogouNaSemana = false,
+    bool Emprestado = false);
 
 /// <summary>O treino que aconteceu (ou não) numa semana.</summary>
 /// <param name="AtributoDoJogo">O que subiu a mais por ele ter entrado em campo na semana.</param>

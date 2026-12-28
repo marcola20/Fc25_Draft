@@ -100,12 +100,14 @@ public static class TreinoDaSemana
         ? [FocoDoTreino.Goleiro, FocoDoTreino.Fisico]
         : [FocoDoTreino.Finalizacao, FocoDoTreino.Passe, FocoDoTreino.Tecnica, FocoDoTreino.Defesa, FocoDoTreino.Fisico];
 
-    /// <summary>Por que ele não pode treinar (nulo = pode).</summary>
+    /// <summary>
+    /// Por que ele não pode treinar (nulo = pode). Emprestado treina pelo clube em que está, com as mesmas regras
+    /// (decisão de 28/12/2026).
+    /// </summary>
     /// <param name="idadeMaxima">Com treinador da base, maior que <see cref="TreinoCriterios.IdadeMaxima"/>.</param>
-    public static string? PorQueNaoTreina(int? idade, int overall, bool temAtributosDoJogo, bool emprestado,
+    public static string? PorQueNaoTreina(int? idade, int overall, bool temAtributosDoJogo,
         int idadeMaxima = TreinoCriterios.IdadeMaxima)
     {
-        if (emprestado) return "emprestado: quem treina é o dono";
         if (!temAtributosDoJogo) return "sem atributos do jogo no site";
         if (idade is not int i || i > idadeMaxima) return $"mais de {idadeMaxima} anos";
         if (overall > TreinoCriterios.OverallMaximo) return $"overall acima de {TreinoCriterios.OverallMaximo}";

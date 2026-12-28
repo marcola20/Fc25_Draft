@@ -39,14 +39,14 @@ else if (_dados is { } dados)
                 <strong>+@TreinoCriterios.ExtraPorJogar a mais se entrou em campo</strong> pelo clube na semana (titular ou
                 do banco). O atributo é <strong>sorteado entre os do foco</strong>; quem ganha mais de um ponto na
                 semana sobe atributos diferentes. Quem passa de
-                @TreinoCriterios.OverallMaximo se forma e sai do treino. Semana sem treino é semana perdida.
+                @TreinoCriterios.OverallMaximo se forma e sai do treino. Emprestado treina pelo clube
+                em que está, e o que ganhar vai com ele quando voltar para o dono. Semana sem treino é semana perdida.
             </p>
             <ul class="list-unstyled small text-muted mb-3">
                 @foreach (var opcao in TreinoDaSemana.Focos(goleiro: false).Append(FocoDoTreino.Goleiro))
                 {
                     <li>@TreinoDaSemana.Emoji(opcao) <strong>@TreinoDaSemana.Nome(opcao):</strong> @string.Join(", ", TreinoCriterios.Atributos[opcao])</li>
                 }
-                <li class="mt-1">Sobe o atributo do foco que mais aumenta o overall na posição do jogador.</li>
             </ul>
 
             @if (podem.Count == 0)
@@ -79,6 +79,10 @@ else if (_dados is { } dados)
                                             <span class="ms-1" title="Afilhado de @dados.Padrinho.PadrinhoNome: rende +@PadrinhoCriterios.ExtraNoTreino a mais no treino"><Icone Nome="handshake" Tamanho="14" Classe="text-body-tertiary" /></span>
                                         }
                                         <span class="text-muted small ms-2">@j.Posicao</span>
+                                        @if (j.Emprestado)
+                                        {
+                                            <span class="etiqueta ms-1" title="Está no clube por empréstimo: o que ele ganhar no treino vai com ele quando voltar para o dono">emprestado</span>
+                                        }
                                         @if (j.JogouNaSemana)
                                         {
                                             <span class="etiqueta sucesso ms-1" title="Entrou em campo nesta semana: se treinar, ganha +@TreinoCriterios.ExtraPorJogar a mais">jogou</span>
@@ -185,7 +189,7 @@ else if (_dados is { } dados)
             {
                 var veteranos = dados.Veteranos ?? [];
                 var padrinhoEscolhido = veteranos.FirstOrDefault(v => v.PlayerId == _padrinhoId);
-                var afilhados = podem.Where(j => padrinhoEscolhido is not null && j.Grupo == padrinhoEscolhido.Grupo).ToList();
+                var afilhados = podem.Where(j => !j.Emprestado && padrinhoEscolhido is not null && j.Grupo == padrinhoEscolhido.Grupo).ToList();
                 @if (veteranos.Count == 0)
                 {
                     <div class="small text-muted">Ninguém no elenco tem @PadrinhoCriterios.IdadeMinima anos ou mais.</div>
@@ -282,7 +286,7 @@ else if (_dados is { } dados)
     @if (naoPodem.Count > 0)
     {
         <p class="small text-muted mb-0">
-            Fora do treino: @naoPodem.Count jogador@(naoPodem.Count == 1 ? "" : "es") (passaram da idade ou do overall, emprestados ou sem atributos do jogo).
+            Fora do treino: @naoPodem.Count jogador@(naoPodem.Count == 1 ? "" : "es") (passaram da idade ou do overall, ou estão sem atributos do jogo).
         </p>
     }
 }

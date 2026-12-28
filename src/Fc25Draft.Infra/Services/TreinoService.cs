@@ -47,12 +47,12 @@ public class TreinoService : ITreinoService
                                                        + (t.Jogou ? TreinoCriterios.ExtraPorJogar : 0)));
         var jogaram = (await JogosDasSemanasAsync([(teamId, semana)], ct))[(teamId, semana)].Jogaram;
 
-        // Quem foi escolhido mas deixou de poder treinar no meio da semana (passou de 85, foi emprestado...) não conta:
+        // Quem foi escolhido mas deixou de poder treinar no meio da semana (passou de 85...) não conta:
         // some da tabela, não ocupa vaga e sai do treino no próximo salvar.
         var jogadores = elenco
             .Select(j => new TreinoJogadorDto(j.PlayerId, j.Nome, j.Posicao, j.Overall, j.Idade, j.Goleiro, j.PorQueNaoTreina,
                 j.PorQueNaoTreina is null && daSemana.TryGetValue(j.PlayerId, out var foco) ? foco : null,
-                ganhos.GetValueOrDefault(j.PlayerId), j.Grupo, jogaram.Contains(j.PlayerId)))
+                ganhos.GetValueOrDefault(j.PlayerId), j.Grupo, jogaram.Contains(j.PlayerId), j.Emprestado))
             // Quem pode treinar primeiro, os mais novos antes.
             .OrderBy(j => j.PorQueNaoTreina is not null).ThenBy(j => j.Idade ?? 99).ThenByDescending(j => j.Overall)
             .ToList();
@@ -448,6 +448,8 @@ public class TreinoService : ITreinoService
             throw new InvalidOperationException("Padrinho e afilhado precisam estar no seu elenco.");
         if (padrinho.Emprestado)
             throw new InvalidOperationException($"{padrinho.Nome} está emprestado: não pode ser padrinho.");
+        if (afilhado.Emprestado)
+            throw new InvalidOperationException($"{afilhado.Nome} está emprestado: treina pelo clube, mas não pode ser afilhado.");
         if (padrinho.Subido || afilhado.Subido)
             throw new InvalidOperationException("Atleta da academia que subiu treina pelo clube, mas não entra no apadrinhamento.");
         if (!(padrinho.Idade >= PadrinhoCriterios.IdadeMinima))
@@ -578,7 +580,7 @@ public class TreinoService : ITreinoService
                 .ToListAsync(ct))
             .Select(r => new JogadorDoElenco(r.PlayerId, r.Name, r.Posicao, r.Overall, r.Age,
                 r.PositionId == (short)PositionType.Goleiro,
-                TreinoDaSemana.PorQueNaoTreina(r.Age, r.Overall, r.TemAtributos, emprestados.Contains(r.PlayerId), limites.IdadeMaxima),
+                TreinoDaSemana.PorQueNaoTreina(r.Age, r.Overall, r.TemAtributos, limites.IdadeMaxima),
                 PapelDoJogador.Grupo(r.PositionId), emprestados.Contains(r.PlayerId)))
             .ToList();
 
@@ -593,7 +595,7 @@ public class TreinoService : ITreinoService
             .ToListAsync(ct);
         foreach (var p in subidos.Where(p => elenco.All(j => j.PlayerId != p.PlayerId)))
             elenco.Add(new JogadorDoElenco(p.PlayerId, p.Name, p.Posicao, p.Overall, p.Age, p.PositionId == (short)PositionType.Goleiro,
-                TreinoDaSemana.PorQueNaoTreina(p.Age, p.Overall, p.TemAtributos, false, limites.IdadeMaxima),
+                TreinoDaSemana.PorQueNaoTreina(p.Age, p.Overall, p.TemAtributos, limites.IdadeMaxima),
                 PapelDoJogador.Grupo(p.PositionId), false, Subido: true));
         return elenco;
     }
