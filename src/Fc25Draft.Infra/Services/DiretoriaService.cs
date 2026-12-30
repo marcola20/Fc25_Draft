@@ -544,6 +544,20 @@ public class DiretoriaService : IDiretoriaService
             .ToList();
     }
 
+    /// <summary>Coletivas respondidas nos jogos da temporada: cada uma sobe a confiança do clube no que ela valia.</summary>
+    private async Task<List<DiretoriaAjusteInput>> ColetivasAsync(IReadOnlyList<LigaInfo> ligas, CancellationToken ct)
+    {
+        if (ligas.Count == 0) return new List<DiretoriaAjusteInput>();
+        var ligaIds = ligas.Select(l => l.LigaId).ToList();
+
+        return (await _db.Coletivas.AsNoTracking()
+                .Where(c => c.RespondidaEm != null && c.Moral > 0 && ligaIds.Contains(c.Partida.Rodada.LigaId))
+                .Select(c => new { c.TimeId, Quando = c.RespondidaEm!.Value, c.Moral })
+                .ToListAsync(ct))
+            .Select(c => new DiretoriaAjusteInput(c.TimeId, c.Quando, EventoDiretoria.Coletiva, Valor: c.Moral))
+            .ToList();
+    }
+
     /// <summary>Confiança de uma temporada já calculada (para a seguinte herdar).</summary>
     /// <param name="Iniciais">Confiança de cada time no começo da temporada.</param>
     /// <param name="Herdados">Times que começaram com a confiança da temporada anterior (mesmo técnico).</param>
@@ -614,6 +628,7 @@ public class DiretoriaService : IDiretoriaService
             .ToList();
         ajustes.AddRange(await SaidasDeTreinadorAsync(ligas, ajustes, anterior?.FimDosJogos, ct));
         ajustes.AddRange(await SaidasDeIdolosAsync(ligas, ct));
+        ajustes.AddRange(await ColetivasAsync(ligas, ct));
 
         var daTemporada = (await JogosComEloAsync(calc, ct)).Where(j => j.Temporada == temporada).ToList();
 
@@ -622,7 +637,8 @@ public class DiretoriaService : IDiretoriaService
         var herdados = anterior is null
             ? new HashSet<Guid>()
             : iniciais.Keys
-                .Where(id => anterior.Pontos.GetValueOrDefault(id) is not { Count: > 0 } lista || lista[^1].Evento != EventoDiretoria.NovoTecnico)
+                .Where(id => anterior.Pontos.GetValueOrDefault(id) is not { Count: > 0 } lista
+                             || lista.LastOrDefault(p => p.Evento != EventoDiretoria.Coletiva)?.Evento != EventoDiretoria.NovoTecnico)
                 .ToHashSet();
 
         var contexto = new DiretoriaContexto(RegrasNovas: regrasNovas, Iniciais: iniciais);

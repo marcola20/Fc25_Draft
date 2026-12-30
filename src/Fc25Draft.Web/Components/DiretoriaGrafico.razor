@@ -34,8 +34,8 @@
             {
                 var (cx, cy) = (X(i + 1), Y(p.Valor));
                 <polygon points="@Num(cx),@Num(cy - 7) @Num(cx + 7),@Num(cy) @Num(cx),@Num(cy + 7) @Num(cx - 7),@Num(cy)"
-                         fill="@(evento == EventoDiretoria.SaidaDeIdolo ? "var(--cbfv-derrota)" : "var(--cbfv-acento)")">
-                    <title>@p.Data.AddHours(-3).ToString("dd/MM") · @p.Competicao@(evento == EventoDiretoria.SaidaDeIdolo ? $" ({p.Variacao.ToString("0", Brasil)})" : "") → @p.Valor.ToString("0", Brasil)</title>
+                         fill="@(evento switch { EventoDiretoria.SaidaDeIdolo => "var(--cbfv-derrota)", EventoDiretoria.Coletiva => "var(--cbfv-azul)", _ => "var(--cbfv-acento)" })">
+                    <title>@p.Data.AddHours(-3).ToString("dd/MM") · @p.Competicao@(evento is EventoDiretoria.SaidaDeIdolo or EventoDiretoria.Coletiva ? $" ({p.Variacao.ToString("+0;-0;0", Brasil)})" : "") → @p.Valor.ToString("0", Brasil)</title>
                 </polygon>
                 continue;
             }
@@ -47,7 +47,7 @@
     </svg>
     <div class="small text-muted">
         Cada bolinha é um jogo (verde vitória, cinza empate, vermelha derrota); o losango dourado é uma decisão da diretoria
-        (voto de confiança ou técnico novo) e o vermelho, a venda ou troca de um ídolo do clube. Passe o mouse para ver o placar e quanto a confiança mudou.
+        (voto de confiança ou técnico novo), o vermelho, a venda ou troca de um ídolo do clube, e o azul, uma entrevista coletiva. Passe o mouse para ver o placar e quanto a confiança mudou.
     </div>
 }
 

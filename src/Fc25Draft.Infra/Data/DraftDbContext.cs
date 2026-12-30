@@ -75,6 +75,12 @@ public class DraftDbContext : DbContext
     public DbSet<Rivalidade> Rivalidades => Set<Rivalidade>();
     public DbSet<Idolo> Idolos => Set<Idolo>();
     public DbSet<ClassicoPremio> ClassicoPremios => Set<ClassicoPremio>();
+    public DbSet<ColetivaConfig> ColetivaConfigs => Set<ColetivaConfig>();
+    public DbSet<ColetivaPergunta> ColetivaPerguntas => Set<ColetivaPergunta>();
+    public DbSet<Coletiva> Coletivas => Set<Coletiva>();
+    public DbSet<ColetivaItem> ColetivaItens => Set<ColetivaItem>();
+    public DbSet<ColetivaVoto> ColetivaVotos => Set<ColetivaVoto>();
+    public DbSet<ColetivaFrase> ColetivaFrases => Set<ColetivaFrase>();
     public DbSet<TreinoSemanal> TreinosSemanais => Set<TreinoSemanal>();
     public DbSet<Apadrinhamento> Apadrinhamentos => Set<Apadrinhamento>();
     public DbSet<ComissaoContrato> ComissaoContratos => Set<ComissaoContrato>();

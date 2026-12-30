@@ -1,0 +1,190 @@
+@page "/coletiva"
+@using Fc25Draft.Core.Utilities
+@using Fc25Draft.Web.Components.Coletiva
+@inject IColetivaService ColetivaSvc
+@inject AdminAuthService AdminAuth
+@inject EscudoService Escudos
+@implements IDisposable
+
+<PageTitle>Entrevista Coletiva</PageTitle>
+
+<div style="max-width: 900px;">
+    @if (_ok is not null)
+    {
+        <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" aria-label="Fechar" @onclick="() => _ok = null"></button></div>
+    }
+    @if (_erro is not null)
+    {
+        <div class="alert alert-danger alert-dismissible">@_erro<button type="button" class="btn-close" aria-label="Fechar" @onclick="() => _erro = null"></button></div>
+    }
+
+    @if (_dados is not { } d)
+    {
+        if (_erro is null) { <Esqueleto /> }
+    }
+    else
+    {
+        <p class="text-body-secondary small mb-3">
+            Depois de cada jogo, a imprensa chama o técnico dos dois clubes. Responde o técnico ou o auxiliar, em até @d.HorasParaResponder horas.
+            @if (d.Moral > 0)
+            {
+                <span>Cada coletiva respondida vale <strong class="text-body-emphasis">+@d.Moral de confiança da diretoria</strong>. Quem não responde não perde nada.</span>
+            }
+            A frase mais votada da rodada ganha <strong class="text-body-emphasis">1 pacote do álbum</strong>.
+        </p>
+
+        @if (!d.Ativa)
+        {
+            <div class="alert alert-secondary">As coletivas estão desligadas no momento.</div>
+        }
+
+        @foreach (var c in d.Pendentes)
+        {
+            <ColetivaFormulario @key="c.ColetivaId" Coletiva="c" OnRespondida="AoResponder" />
+        }
+        @if (d.MeuTimeId is not null && d.Pendentes.Count == 0 && d.Ativa)
+        {
+            <div class="alert alert-secondary">Nenhuma coletiva esperando você. A próxima abre depois do seu próximo jogo.</div>
+        }
+
+        @if (d.Votacoes.Count > 0)
+        {
+            <div class="secao-titulo mt-4"><h2>Frase da rodada</h2></div>
+            @if (d.MeuTimeId is null)
+            {
+                <p class="small text-muted">Treinadores e auxiliares votam: entre com o seu token.</p>
+            }
+            @foreach (var v in d.Votacoes)
+            {
+                <div class="card mb-3" @key="v.RodadaId">
+                    <div class="card-header d-flex flex-wrap gap-2">
+                        <strong>@v.Titulo</strong>
+                        <span class="small text-muted ms-auto">
+                            @v.TotalDeVotos @(v.TotalDeVotos == 1 ? "voto" : "votos") ·
+                            @(v.FechaEm is DateTime f ? $"fecha até {BrazilTime.FormatDateTime(f, "dd/MM 'às' HH:mm")}" : "aberta até o fim da rodada")
+                        </span>
+                    </div>
+                    <ul class="list-group list-group-flush">
+                        @foreach (var frase in v.Frases)
+                        {
+                            var meu = v.MeuVoto == frase.ItemId;
+                            <li class="list-group-item d-flex align-items-center gap-3" @key="frase.ItemId">
+                                <img src="@Escudos.GetEscudo(frase.TimeNome)" alt="@frase.TimeNome" title="@frase.TimeNome" width="28" height="28" />
+                                <div class="flex-grow-1" style="min-width: 0; overflow-wrap: anywhere;">
+                                    <div class="text-body-emphasis">“@frase.Resposta”</div>
+                                    <div class="small text-muted"><NomeTreinador Nome="@frase.Quem.Nome" Apelido="@frase.Quem.Apelido" /> · @frase.Pergunta</div>
+                                </div>
+                                @if (d.MeuTimeId is Guid time && time != frase.TimeId)
+                                {
+                                    <button type="button" class="btn btn-sm text-nowrap @(meu ? "btn-primary" : "btn-outline-secondary")" aria-pressed="@(meu ? "true" : "false")"
+                                            disabled="@(_votando || meu)" @onclick="() => VotarAsync(frase.ItemId)">@(meu ? "Seu voto" : "Votar")</button>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+            }
+        }
+
+        @if (d.Eleitas.Count > 0)
+        {
+            <div class="secao-titulo mt-4"><h2>Frases eleitas</h2></div>
+            <div class="card mb-3">
+                <ul class="list-group list-group-flush">
+                    @foreach (var e in d.Eleitas)
+                    {
+                        <li class="list-group-item d-flex align-items-center gap-3" @key="e.RodadaId">
+                            <Icone Nome="trophy" Tamanho="18" Classe="text-acento" />
+                            <div style="min-width: 0; overflow-wrap: anywhere;">
+                                <div class="text-body-emphasis">“@e.Frase.Resposta”</div>
+                                <div class="small text-muted"><NomeTreinador Nome="@e.Frase.Quem.Nome" Apelido="@e.Frase.Quem.Apelido" /> (@e.Frase.TimeNome) · @e.Titulo · @e.Frase.Votos @(e.Frase.Votos == 1 ? "voto" : "votos")</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+
+        @if (d.Presenca.Count > 0)
+        {
+            <div class="secao-titulo mt-4"><h2>Quem atende a imprensa</h2></div>
+            <div class="painel table-responsive mb-3">
+                <table class="table table-sm align-middle mb-0">
+                    <thead><tr><th>Treinador</th><th class="text-end">Respondeu</th><th class="text-end">Presença</th><th class="text-end">Frases eleitas</th></tr></thead>
+                    <tbody>
+                        @foreach (var p in d.Presenca)
+                        {
+                            <tr @key="p.Quem.TreinadorId">
+                                <td><a href="/treinadores/@p.Quem.TreinadorId"><NomeTreinador Nome="@p.Quem.Nome" Apelido="@p.Quem.Apelido" /></a> <span class="small text-muted">@p.TimeNome</span></td>
+                                <td class="text-end numero">@p.Respondidas de @p.Chamadas</td>
+                                <td class="text-end numero">@p.Percentual%</td>
+                                <td class="text-end numero">@p.FrasesEleitas</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+
+        @if (d.Recentes.Count > 0)
+        {
+            <div class="secao-titulo mt-4"><h2>Últimas coletivas</h2></div>
+            @foreach (var c in d.Recentes)
+            {
+                <ColetivaRespostas @key="c.ColetivaId" Coletiva="c" />
+            }
+        }
+        else
+        {
+            <div class="alert alert-secondary">Ninguém falou com a imprensa ainda.</div>
+        }
+    }
+</div>
+
+@code {
+    private ColetivaPaginaDto? _dados;
+    private string? _ok, _erro;
+    private bool _votando;
+    private readonly SemaphoreSlim _umaPorVez = new(1, 1);
+
+    protected override async Task OnInitializedAsync()
+    {
+        AdminAuth.AuthenticationChanged += AoTrocarDeToken;
+        await CarregarAsync();
+    }
+
+    public void Dispose() => AdminAuth.AuthenticationChanged -= AoTrocarDeToken;
+
+    private void AoTrocarDeToken() => _ = InvokeAsync(async () => { await CarregarAsync(); StateHasChanged(); });
+
+    private async Task CarregarAsync()
+    {
+        await _umaPorVez.WaitAsync();
+        try
+        {
+            await AdminAuth.EnsureInitializedAsync();
+            _dados = await ColetivaSvc.PaginaAsync(await AdminAuth.GetTokenAsync(), CancellationToken.None);
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _umaPorVez.Release(); }
+    }
+
+    private async Task AoResponder(int moral)
+    {
+        _ok = moral > 0 ? $"Coletiva encerrada. A confiança da diretoria subiu até {moral} pontos (o máximo é 100)." : "Coletiva encerrada.";
+        await CarregarAsync();
+    }
+
+    private async Task VotarAsync(Guid itemId)
+    {
+        _votando = true;
+        _erro = null;
+        try
+        {
+            await ColetivaSvc.VotarAsync(await AdminAuth.GetTokenAsync(), itemId, CancellationToken.None);
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        await CarregarAsync();
+        _votando = false;
+    }
+}

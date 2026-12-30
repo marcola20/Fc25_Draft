@@ -1,0 +1,30 @@
+@inject IColetivaService ColetivaSvc
+@inject AdminAuthService AdminAuth
+
+@* Chamada na Minha Área: só aparece com coletiva esperando resposta. *@
+@if (_pendentes.Count > 0)
+{
+    <div class="card mb-3">
+        <div class="card-body d-flex flex-wrap align-items-center gap-3">
+            <Icone Nome="megaphone" Tamanho="20" />
+            <div class="me-auto">
+                <strong>A imprensa está esperando você</strong>
+                <div class="small text-muted">
+                    @string.Join(" · ", _pendentes.Take(2).Select(p => p.Placar))@(_pendentes.Count > 2 ? $" e mais {_pendentes.Count - 2}" : "")
+                    · até @BrazilTime.FormatDateTime(_pendentes[0].FechaEm, "dd/MM 'às' HH:mm")
+                </div>
+            </div>
+            <a href="/coletiva" class="btn btn-sm btn-primary">Dar entrevista</a>
+        </div>
+    </div>
+}
+
+@code {
+    private IReadOnlyList<ColetivaDto> _pendentes = Array.Empty<ColetivaDto>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Complementar: se falhar, a Minha Área segue sem o cartão.
+        try { _pendentes = await ColetivaSvc.PendentesAsync(await AdminAuth.GetTokenAsync(), CancellationToken.None); } catch { }
+    }
+}

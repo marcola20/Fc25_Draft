@@ -2035,6 +2035,197 @@ namespace Fc25Draft.Infra.Migrations
                     b.ToTable("ClausulasRevenda", (string)null);
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.Coletiva", b =>
+                {
+                    b.Property<Guid>("ColetivaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("FechaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("GolsContra")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("GolsPro")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Moral")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("PartidaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime?>("RespondidaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("TecnicoId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TimeId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("TreinadorId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("ColetivaId");
+
+                    b.HasIndex("TecnicoId");
+
+                    b.HasIndex("TimeId");
+
+                    b.HasIndex("TreinadorId");
+
+                    b.HasIndex("PartidaId", "TimeId")
+                        .IsUnique();
+
+                    b.ToTable("Coletivas", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaConfig", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<bool>("Ativa")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("Desde")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<int>("HorasParaResponder")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("Moral")
+                        .HasColumnType("integer");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("ColetivaConfig", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaFrase", b =>
+                {
+                    b.Property<Guid>("RodadaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ApuradaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid?>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Votos")
+                        .HasColumnType("integer");
+
+                    b.HasKey("RodadaId");
+
+                    b.HasIndex("ItemId");
+
+                    b.ToTable("ColetivaFrases", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaItem", b =>
+                {
+                    b.Property<Guid>("ItemId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ColetivaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Oculta")
+                        .HasColumnType("boolean");
+
+                    b.Property<string[]>("Opcoes")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("Ordem")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Pergunta")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<Guid?>("PerguntaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Propria")
+                        .HasColumnType("boolean");
+
+                    b.Property<string>("Resposta")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer");
+
+                    b.HasKey("ItemId");
+
+                    b.HasIndex("ColetivaId");
+
+                    b.HasIndex("PerguntaId");
+
+                    b.ToTable("ColetivaItens", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaPergunta", b =>
+                {
+                    b.Property<Guid>("PerguntaId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("Ativa")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("CriadaEm")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string[]>("Respostas")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<int>("Situacao")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Texto")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.HasKey("PerguntaId");
+
+                    b.ToTable("ColetivaPerguntas", (string)null);
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaVoto", b =>
+                {
+                    b.Property<Guid>("RodadaId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TreinadorId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("Em")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<Guid>("ItemId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("RodadaId", "TreinadorId");
+
+                    b.HasIndex("ItemId");
+
+                    b.HasIndex("TreinadorId");
+
+                    b.ToTable("ColetivaVotos", (string)null);
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.ComissaoContrato", b =>
                 {
                     b.Property<Guid>("ContratoId")
@@ -6881,6 +7072,102 @@ namespace Fc25Draft.Infra.Migrations
                     b.Navigation("Player");
                 });
 
+            modelBuilder.Entity("Fc25Draft.Core.Entities.Coletiva", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.LigaPartida", "Partida")
+                        .WithMany()
+                        .HasForeignKey("PartidaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Treinador", "Tecnico")
+                        .WithMany()
+                        .HasForeignKey("TecnicoId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Fc25Draft.Core.Entities.Team", "Time")
+                        .WithMany()
+                        .HasForeignKey("TimeId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Treinador", "Treinador")
+                        .WithMany()
+                        .HasForeignKey("TreinadorId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Partida");
+
+                    b.Navigation("Tecnico");
+
+                    b.Navigation("Time");
+
+                    b.Navigation("Treinador");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaFrase", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.ColetivaItem", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Fc25Draft.Core.Entities.LigaRodada", "Rodada")
+                        .WithMany()
+                        .HasForeignKey("RodadaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Rodada");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaItem", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.Coletiva", "Coletiva")
+                        .WithMany("Itens")
+                        .HasForeignKey("ColetivaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.ColetivaPergunta", "Origem")
+                        .WithMany()
+                        .HasForeignKey("PerguntaId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("Coletiva");
+
+                    b.Navigation("Origem");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.ColetivaVoto", b =>
+                {
+                    b.HasOne("Fc25Draft.Core.Entities.ColetivaItem", "Item")
+                        .WithMany()
+                        .HasForeignKey("ItemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.LigaRodada", "Rodada")
+                        .WithMany()
+                        .HasForeignKey("RodadaId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Fc25Draft.Core.Entities.Treinador", "Treinador")
+                        .WithMany()
+                        .HasForeignKey("TreinadorId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Item");
+
+                    b.Navigation("Rodada");
+
+                    b.Navigation("Treinador");
+                });
+
             modelBuilder.Entity("Fc25Draft.Core.Entities.ComissaoContrato", b =>
                 {
                     b.HasOne("Fc25Draft.Core.Entities.Team", "Team")
@@ -8601,6 +8888,11 @@ namespace Fc25Draft.Infra.Migrations
             modelBuilder.Entity("Fc25Draft.Core.Entities.ChapaAssociacao", b =>
                 {
                     b.Navigation("Membros");
+                });
+
+            modelBuilder.Entity("Fc25Draft.Core.Entities.Coletiva", b =>
+                {
+                    b.Navigation("Itens");
                 });
 
             modelBuilder.Entity("Fc25Draft.Core.Entities.Draft", b =>

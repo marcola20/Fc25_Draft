@@ -10,7 +10,9 @@ public enum PlantaoCategoria
     Diretoria,
     Carreira,
     // Anúncio de novidade do site publicado pelo admin.
-    Novidade
+    Novidade,
+    // O que os treinadores disseram depois do jogo.
+    Coletiva
 }
 
 /// <summary>Uma notícia do Plantão: manchete, linha fina e para onde o clique leva.</summary>

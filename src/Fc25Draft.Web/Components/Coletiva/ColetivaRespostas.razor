@@ -1,0 +1,33 @@
+@inject EscudoService Escudos
+
+@* O que o treinador disse: quem, sobre qual jogo, pergunta e resposta. *@
+<div class="card mb-3">
+    <div class="card-header d-flex align-items-center gap-2">
+        @if (Coletiva.Quem is { } q)
+        {
+            <FotoTreinador TreinadorId="q.TreinadorId" Versao="@q.VersaoFoto" Tamanho="32" Classe="rounded-circle" />
+            <a href="/treinadores/@q.TreinadorId" class="fw-medium text-body-emphasis"><NomeTreinador Nome="@q.Nome" Apelido="@q.Apelido" /></a>
+        }
+        <img src="@Escudos.GetEscudo(Coletiva.TimeNome)" alt="@Coletiva.TimeNome" title="@Coletiva.TimeNome" width="22" height="22" />
+        @if (ComJogo)
+        {
+            <span class="small text-muted text-end ms-auto">@Coletiva.Placar<br />@Coletiva.Competicao · @Coletiva.Etapa</span>
+        }
+    </div>
+    <div class="card-body">
+        @foreach (var i in Coletiva.Itens)
+        {
+            <div class="mb-3" @key="i.ItemId">
+                <div class="small text-muted">@i.Pergunta</div>
+                <div class="text-body-emphasis" style="overflow-wrap: anywhere;">“@i.Resposta”</div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public ColetivaDto Coletiva { get; set; } = null!;
+
+    /// <summary>Mostra de qual jogo é (fora da página do jogo).</summary>
+    [Parameter] public bool ComJogo { get; set; } = true;
+}

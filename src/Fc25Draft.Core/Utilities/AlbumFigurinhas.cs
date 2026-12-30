@@ -427,6 +427,7 @@ public static class AlbumFigurinhas
         PacoteGanho.OrigemBolao => motivo is null ? "Bolão" : $"Bolão · {motivo}",
         PacoteGanho.OrigemAdmin => motivo is null ? "Da organização" : $"Da organização · {motivo}",
         PacoteGanho.OrigemReciclagem => "Reciclagem de repetidas",
+        PacoteGanho.OrigemColetiva => motivo ?? "Frase da rodada",
         _ => motivo ?? origem
     };
 
@@ -448,6 +449,7 @@ public static class AlbumFigurinhas
                 PacoteGanho.OrigemBolao when motivo is not null => $"Você ganhou 1 pacote pelos {motivo}.",
                 PacoteGanho.OrigemAdmin when motivo is not null => $"Você ganhou 1 pacote da organização: {motivo}.",
                 PacoteGanho.OrigemAdmin => "Você ganhou 1 pacote da organização.",
+                PacoteGanho.OrigemColetiva => "Sua resposta na coletiva foi eleita a frase da rodada: você ganhou 1 pacote.",
                 _ => "Você ganhou 1 pacote."
             };
         }
@@ -489,6 +491,7 @@ public static class AlbumFigurinhas
                 (PacoteGanho.OrigemDiaDeJogo, var n) => $"{n} pelos dias de jogo",
                 (PacoteGanho.OrigemBolao, var n) => $"{n} do bolão",
                 (PacoteGanho.OrigemAdmin, var n) => $"{n} da organização",
+                (PacoteGanho.OrigemColetiva, var n) => $"{n} pela frase da rodada",
                 (_, var n) => $"{n} {(n == 1 ? "outro" : "outros")}"
             })
             .ToList();

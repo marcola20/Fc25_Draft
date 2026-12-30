@@ -1,0 +1,202 @@
+@page "/admin/coletiva"
+@using Fc25Draft.Core.Utilities
+@attribute [Authorize(Roles = "Admin")]
+@inject IColetivaService ColetivaSvc
+
+<PageTitle>Entrevista Coletiva — Admin</PageTitle>
+
+<div>
+    @if (_erro is not null)
+    {
+        <div class="alert alert-danger alert-dismissible">@_erro<button type="button" class="btn-close" aria-label="Fechar" @onclick="() => _erro = null"></button></div>
+    }
+    @if (_ok is not null)
+    {
+        <div class="alert alert-success alert-dismissible">@_ok<button type="button" class="btn-close" aria-label="Fechar" @onclick="() => _ok = null"></button></div>
+    }
+
+    @if (_dados is null)
+    {
+        if (_erro is null) { <Esqueleto /> }
+    }
+    else
+    {
+        <div class="card mb-3">
+            <div class="card-header fw-medium">Ajustes</div>
+            <div class="card-body d-flex flex-wrap align-items-end gap-3">
+                <div class="form-check form-switch mb-1">
+                    <input class="form-check-input" type="checkbox" id="col-ativa" @bind="_ativa" />
+                    <label class="form-check-label" for="col-ativa">Coletivas ligadas</label>
+                </div>
+                <div>
+                    <label class="form-label small" for="col-moral">Confiança por coletiva</label>
+                    <input id="col-moral" type="number" min="0" max="20" class="form-control form-control-sm" style="width: 9rem;" @bind="_moral" />
+                </div>
+                <div>
+                    <label class="form-label small" for="col-horas">Prazo (horas)</label>
+                    <input id="col-horas" type="number" min="1" max="168" class="form-control form-control-sm" style="width: 9rem;" @bind="_horas" />
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" disabled="@_salvando" @onclick="SalvarConfigAsync">Salvar</button>
+                <span class="small text-muted">Vale para as próximas respostas e coletivas: o que já foi respondido não muda.</span>
+            </div>
+        </div>
+
+        <div class="card mb-3">
+            <div class="card-header fw-medium">@(_editando is null ? "Nova pergunta" : "Editar pergunta")</div>
+            <div class="card-body">
+                <label class="form-label small" for="col-sit">Quando a imprensa pergunta</label>
+                <select id="col-sit" class="form-select form-select-sm mb-1" @bind="_situacao">
+                    @foreach (var g in Coletivas.Catalogo.GroupBy(c => Coletivas.Grupo(c.Situacao)).OrderBy(g => g.Key))
+                    {
+                        <optgroup label="@Coletivas.NomeDoGrupo(g.Key)">
+                            @foreach (var s in g)
+                            {
+                                <option value="@s.Situacao">@s.Nome</option>
+                            }
+                        </optgroup>
+                    }
+                </select>
+                <div class="small text-muted mb-2">
+                    @Coletivas.Info(_situacao).Quando. Você pode usar:
+                    @foreach (var v in Coletivas.VariaveisBasicas.Keys.Concat(Coletivas.Info(_situacao).Extras))
+                    {
+                        <code class="me-1" title="@(Coletivas.VariaveisBasicas.GetValueOrDefault(v) ?? Coletivas.VariaveisExtras.GetValueOrDefault(v))">@($"{{{v}}}")</code>
+                    }
+                </div>
+                <label class="form-label small" for="col-texto">Pergunta</label>
+                <textarea id="col-texto" class="form-control form-control-sm mb-2" rows="2" maxlength="@Coletivas.TamanhoDaPergunta" @bind="_texto"></textarea>
+                <label class="form-label small" for="col-resp">Respostas prontas (de 2 a 4, uma por linha)</label>
+                <textarea id="col-resp" class="form-control form-control-sm mb-2" rows="4" @bind="_respostas"></textarea>
+                <div class="form-check mb-3">
+                    <input class="form-check-input" type="checkbox" id="col-p-ativa" @bind="_perguntaAtiva" />
+                    <label class="form-check-label" for="col-p-ativa">Em uso</label>
+                </div>
+                <button type="button" class="btn btn-sm btn-primary" disabled="@_salvando" @onclick="SalvarPerguntaAsync">@(_editando is null ? "Adicionar" : "Salvar pergunta")</button>
+                @if (_editando is not null)
+                {
+                    <button type="button" class="btn btn-sm btn-outline-secondary ms-1" @onclick="Limpar">Cancelar</button>
+                }
+            </div>
+        </div>
+
+        <div class="secao-titulo"><h2>Banco de perguntas (@_dados.Perguntas.Count)</h2></div>
+        @foreach (var info in Coletivas.Catalogo.OrderBy(c => Coletivas.Grupo(c.Situacao)).ThenByDescending(c => c.Peso))
+        {
+            var doTipo = _dados.Perguntas.Where(p => p.Situacao == info.Situacao).ToList();
+            <details class="card mb-2" @key="info.Situacao">
+                <summary class="card-header">
+                    @info.Nome <span class="small text-muted">· @info.Quando · @doTipo.Count(p => p.Ativa) em uso</span>
+                </summary>
+                <ul class="list-group list-group-flush">
+                    @foreach (var p in doTipo)
+                    {
+                        <li class="list-group-item d-flex flex-wrap align-items-start gap-2 @(p.Ativa ? "" : "text-muted")" @key="p.PerguntaId">
+                            <div style="flex: 1 1 16rem;">
+                                <div>@p.Texto @if (!p.Ativa) { <span class="etiqueta">desligada</span> }</div>
+                                <div class="small text-muted">@string.Join(" / ", p.Respostas) · feita @p.Usos @(p.Usos == 1 ? "vez" : "vezes")</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => Editar(p)">Editar</button>
+                            @if (_excluindo == p.PerguntaId)
+                            {
+                                <button type="button" class="btn btn-sm btn-danger" disabled="@_salvando" @onclick="() => ExcluirAsync(p)">Confirmar</button>
+                            }
+                            else
+                            {
+                                <button type="button" class="btn btn-sm btn-outline-danger" @onclick="() => _excluindo = p.PerguntaId">Excluir</button>
+                            }
+                        </li>
+                    }
+                </ul>
+            </details>
+        }
+
+        <div class="secao-titulo mt-4"><h2>Últimas respostas</h2></div>
+        @if (_dados.Respondidas.Count == 0)
+        {
+            <div class="alert alert-secondary">Nenhuma coletiva respondida ainda.</div>
+        }
+        else
+        {
+            <div class="card">
+                <ul class="list-group list-group-flush">
+                    @foreach (var (c, i) in _dados.Respondidas.SelectMany(c => c.Itens.Select(i => (c, i))))
+                    {
+                        <li class="list-group-item d-flex align-items-start gap-2" @key="i.ItemId">
+                            <div class="flex-grow-1 @(i.Oculta ? "text-muted text-decoration-line-through" : "")" style="min-width: 0; overflow-wrap: anywhere;">
+                                <div>“@i.Resposta”</div>
+                                <div class="small text-muted">@c.Quem?.NomeCurto (@c.TimeNome) · @i.Pergunta</div>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" disabled="@_salvando" @onclick="() => OcultarAsync(i)">@(i.Oculta ? "Pôr no ar" : "Tirar do ar")</button>
+                        </li>
+                    }
+                </ul>
+            </div>
+        }
+    }
+</div>
+
+@code {
+    private ColetivaAdminDto? _dados;
+    private string? _erro, _ok;
+    private bool _salvando;
+
+    private bool _ativa;
+    private int _moral, _horas;
+
+    private Guid? _editando, _excluindo;
+    private SituacaoColetiva _situacao = SituacaoColetiva.Venceu;
+    private string? _texto, _respostas;
+    private bool _perguntaAtiva = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            await RecarregarAsync();
+            (_ativa, _moral, _horas) = (_dados!.Ativa, _dados.Moral, _dados.HorasParaResponder);
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+    }
+
+    private async Task RecarregarAsync() => _dados = await ColetivaSvc.AdminAsync(CancellationToken.None);
+
+    private void Editar(ColetivaPerguntaDto p)
+    {
+        (_editando, _situacao, _texto, _respostas, _perguntaAtiva) = (p.PerguntaId, p.Situacao, p.Texto, string.Join("\n", p.Respostas), p.Ativa);
+        _ok = "Pergunta aberta para editar no formulário acima.";
+    }
+
+    private void Limpar() => (_editando, _texto, _respostas, _perguntaAtiva) = (null, null, null, true);
+
+    private Task SalvarConfigAsync() => RodarAsync(() => ColetivaSvc.SalvarConfigAsync(_ativa, _moral, _horas, CancellationToken.None), "Ajustes salvos.");
+
+    private Task SalvarPerguntaAsync() => RodarAsync(async () =>
+    {
+        await ColetivaSvc.SalvarPerguntaAsync(_editando, _situacao, _texto, (_respostas ?? "").Split('\n'), _perguntaAtiva, CancellationToken.None);
+        Limpar();
+    }, "Pergunta salva.");
+
+    private Task ExcluirAsync(ColetivaPerguntaDto p) => RodarAsync(async () =>
+    {
+        await ColetivaSvc.ExcluirPerguntaAsync(p.PerguntaId, CancellationToken.None);
+        if (_editando == p.PerguntaId) Limpar();
+        _excluindo = null;
+    }, "Pergunta excluída. As respostas já dadas continuam no site.");
+
+    private Task OcultarAsync(ColetivaItemDto i) => RodarAsync(
+        () => ColetivaSvc.OcultarAsync(i.ItemId, !i.Oculta, CancellationToken.None), i.Oculta ? "Resposta de volta no ar." : "Resposta fora do ar.");
+
+    private async Task RodarAsync(Func<Task> acao, string ok)
+    {
+        _salvando = true;
+        _erro = _ok = null;
+        try
+        {
+            await acao();
+            await RecarregarAsync();
+            _ok = ok;
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _salvando = false; }
+    }
+}

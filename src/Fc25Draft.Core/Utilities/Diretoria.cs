@@ -163,14 +163,16 @@ public enum EventoDiretoria
     /// <summary>Pedido aceito: o técnico novo começa com a confiança inicial.</summary>
     NovoTecnico = 2,
     /// <summary>O clube vendeu ou trocou um ídolo: a confiança cai <see cref="IdolosCriterios.SaidaNaConfianca"/>.</summary>
-    SaidaDeIdolo = 3
+    SaidaDeIdolo = 3,
+    /// <summary>O treinador falou com a imprensa: a confiança sobe o que a coletiva valia (<see cref="DiretoriaAjusteInput.Valor"/>).</summary>
+    Coletiva = 4
 }
 
 /// <summary>
 /// Ajuste da confiança de um time num momento (decisão sobre um pedido de demissão, saída de um ídolo).
-/// <paramref name="Detalhe"/>: o nome do ídolo, na saída de ídolo.
+/// <paramref name="Detalhe"/>: o nome do ídolo, na saída de ídolo. <paramref name="Valor"/>: quanto a coletiva rendeu.
 /// </summary>
-public record DiretoriaAjusteInput(Guid TimeId, DateTime Data, EventoDiretoria Evento, string? Detalhe = null);
+public record DiretoriaAjusteInput(Guid TimeId, DateTime Data, EventoDiretoria Evento, string? Detalhe = null, double Valor = 0);
 
 public enum SituacaoUltimato
 {
@@ -398,6 +400,7 @@ public static class Diretoria
                 {
                     EventoDiretoria.VotoDeConfianca => DiretoriaCriterios.ConfiancaVotoDeConfianca,
                     EventoDiretoria.SaidaDeIdolo => Math.Clamp(antes + IdolosCriterios.SaidaNaConfianca, 0, 100),
+                    EventoDiretoria.Coletiva => Math.Clamp(antes + a.Valor, 0, 100),
                     _ => DiretoriaCriterios.ConfiancaInicial
                 };
                 if (!pontos.TryGetValue(a.TimeId, out var lista)) pontos[a.TimeId] = lista = new List<PontoConfianca>();
@@ -526,6 +529,7 @@ public static class Diretoria
     {
         EventoDiretoria.VotoDeConfianca => "Voto de confiança",
         EventoDiretoria.SaidaDeIdolo => string.IsNullOrWhiteSpace(detalhe) ? "Saída de um ídolo" : $"Saída do ídolo {detalhe}",
+        EventoDiretoria.Coletiva => "Entrevista coletiva",
         _ => "Técnico novo"
     };
 
@@ -545,8 +549,9 @@ public static class Diretoria
 
         foreach (var p in pontos)
         {
-            // A saída de um ídolo só mexe no número: o ultimato segue (ou começa no próximo jogo, se a queda levou à crise).
-            if (p.Evento == EventoDiretoria.SaidaDeIdolo) continue;
+            // A saída de um ídolo e a coletiva só mexem no número: o ultimato segue (ou começa no próximo jogo, se a queda
+            // levou à crise). Sair da crise falando com a imprensa não cumpre ultimato: isso é em campo.
+            if (p.Evento is EventoDiretoria.SaidaDeIdolo or EventoDiretoria.Coletiva) continue;
             if (p.Evento is EventoDiretoria evento)
             {
                 atual = null;

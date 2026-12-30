@@ -35,6 +35,7 @@ internal static class AvisosDoTime
     public const string Classico = "CLASSICO";
     public const string Idolo = "IDOLO";
     public const string Academia = "ACADEMIA";
+    public const string Coletiva = "COLETIVA";
 
     public static void Criar(DraftDbContext db, Guid teamId, string tipo, string texto, string? link, DateTime quando)
     {

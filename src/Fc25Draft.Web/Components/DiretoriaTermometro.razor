@@ -1,7 +1,7 @@
 @using System.Globalization
 @using Fc25Draft.Core.Utilities
 
-@* Barra da confiança da diretoria (0 a 100) com a faixa e a variação do último jogo. *@
+@* Barra da confiança da diretoria (0 a 100) com a faixa e a última variação. *@
 <div class="termometro @Classe(Time.Faixa)">
     <span class="termometro-faixa">@DiretoriaLabels.Faixa(Time.Faixa)</span>
     <div class="termometro-barra" role="progressbar"
@@ -11,7 +11,7 @@
     <span class="termometro-valor">@Time.Confianca.ToString("0", Brasil)</span>
     @if (Time.UltimaVariacao is double v)
     {
-        <span class="termometro-variacao @(v > 0 ? "texto-vitoria" : v < 0 ? "texto-derrota" : "")" title="Último jogo">
+        <span class="termometro-variacao @(v > 0 ? "texto-vitoria" : v < 0 ? "texto-derrota" : "")" title="Última mudança">
             @if (v != 0)
             {
                 <Icone Nome="@(v > 0 ? "arrow-up" : "arrow-down")" Tamanho="12" />@Math.Abs(v).ToString("0.0", Brasil)

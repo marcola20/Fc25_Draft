@@ -201,6 +201,7 @@ public class PacoteGanho
     public const string OrigemDiaDeJogo = "diadejogo";
     public const string OrigemBolao = "bolao";
     public const string OrigemReciclagem = "reciclagem";
+    public const string OrigemColetiva = "coletiva";
 
     public Guid PacoteId { get; set; }
     public Guid TreinadorId { get; set; }

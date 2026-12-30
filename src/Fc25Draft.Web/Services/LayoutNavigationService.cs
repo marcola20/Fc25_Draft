@@ -52,6 +52,7 @@ public class LayoutNavigationService
             new("Comparar Jogadores", "/jogadores/comparar", "arrow-left-right"),
             new("Treinadores", "/treinadores", "briefcase"),
             new("Clássicos", "/classicos", "flame"),
+            new("Entrevista Coletiva", "/coletiva", "megaphone"),
             new("Ídolos dos Clubes", "/idolos", "crown"),
             new("Associação de Treinadores", "/associacao", "landmark"),
             new("Valor de Elenco", "/times/caixa", "banknote"),
@@ -108,6 +109,7 @@ public class LayoutNavigationService
             new("Gerenciar Premiação", "/admin/premiacao", "banknote"),
             new("Metas da Diretoria", "/admin/diretoria", "briefcase"),
             new("Clássicos", "/admin/classicos", "flame"),
+            new("Entrevista Coletiva", "/admin/coletiva", "message-square"),
             new("Prêmios da Temporada", "/admin/premios", "star"),
             new("Gerenciar Regulamento", "/admin/regulamento", "file-text"),
             new("Anúncios", "/admin/anuncios", "megaphone"),
@@ -805,6 +807,30 @@ public class LayoutNavigationService
                 new("Início", "/home"),
                 new("Admin"),
                 new("Jogos Anotados")
+            }
+        },
+        ["/coletiva"] = new PageDefinition
+        {
+            Route = "/coletiva",
+            Title = "Entrevista Coletiva",
+            Subtitle = "O que os treinadores disseram depois do jogo",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Clubes e Jogadores"),
+                new("Entrevista Coletiva")
+            }
+        },
+        ["/admin/coletiva"] = new PageDefinition
+        {
+            Route = "/admin/coletiva",
+            Title = "Entrevista Coletiva",
+            Subtitle = "Perguntas da imprensa e respostas — Admin",
+            Breadcrumbs = new List<BreadcrumbSegment>
+            {
+                new("Início", "/home"),
+                new("Admin"),
+                new("Entrevista Coletiva")
             }
         },
         ["/classicos"] = new PageDefinition

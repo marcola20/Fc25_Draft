@@ -13,6 +13,7 @@
 @inject IPicksDoDraftService PicksSvc
 @inject IAnuncioService AnuncioSvc
 @inject IAssociacaoService AssociacaoSvc
+@inject IColetivaService ColetivaSvc
 @inject IMosaicoService MosaicoSvc
 
 @implements IDisposable
@@ -103,7 +104,8 @@
         [
             DiretoriaSvc.GetNoticiasAsync(ct), AposentadoriaSvc.GetNoticiasAsync(ct), PremiosSvc.GetNoticiasAsync(ct),
             TreinadorNoticiasSvc.GetNoticiasAsync(ct), ParticipacaoSvc.GetNoticiasAsync(ct), TreinoSvc.GetNoticiasAsync(ct),
-            PicksSvc.GetNoticiasAsync(ct), AnuncioSvc.GetNoticiasAsync(ct), AssociacaoSvc.GetNoticiasAsync(ct)
+            PicksSvc.GetNoticiasAsync(ct), AnuncioSvc.GetNoticiasAsync(ct), AssociacaoSvc.GetNoticiasAsync(ct),
+            ColetivaSvc.GetNoticiasAsync(ct)
         ];
         // As falhas são tratadas uma a uma abaixo; aqui só espera todas terminarem.
         try { await Task.WhenAll([mosaico, liga, .. outras]); } catch { }

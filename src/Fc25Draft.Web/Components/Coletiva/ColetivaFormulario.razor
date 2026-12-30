@@ -1,0 +1,92 @@
+@using Fc25Draft.Core.Utilities
+@inject IColetivaService ColetivaSvc
+@inject AdminAuthService AdminAuth
+
+@* As perguntas de uma coletiva aberta: escolhe uma resposta pronta ou escreve a própria. *@
+<div class="card mb-3 coletiva-form">
+    <div class="card-header d-flex flex-wrap align-items-center gap-2">
+        <Icone Nome="megaphone" Tamanho="16" />
+        <strong>@Coletiva.Placar</strong>
+        <span class="small text-muted">@Coletiva.Competicao · @Coletiva.Etapa</span>
+        <span class="small text-muted ms-auto">responda até @BrazilTime.FormatDateTime(Coletiva.FechaEm, "dd/MM 'às' HH:mm")</span>
+    </div>
+    <div class="card-body">
+        @foreach (var item in Coletiva.Itens)
+        {
+            var escolha = _escolhas[item.ItemId];
+            <fieldset class="coletiva-pergunta" @key="item.ItemId">
+                <legend>@item.Pergunta</legend>
+                @for (var i = 0; i < item.Opcoes.Count; i++)
+                {
+                    var n = i;
+                    <label class="coletiva-opcao @(escolha.Opcao == n ? "marcada" : "")">
+                        <input type="radio" class="form-check-input mt-0" name="r-@item.ItemId" checked="@(escolha.Opcao == n)" @onchange="() => escolha.Opcao = n" />
+                        <span>@item.Opcoes[n]</span>
+                    </label>
+                }
+                <label class="coletiva-opcao @(escolha.Opcao == Propria ? "marcada" : "")">
+                    <input type="radio" class="form-check-input mt-0" name="r-@item.ItemId" checked="@(escolha.Opcao == Propria)" @onchange="() => escolha.Opcao = Propria" />
+                    <span>Responder com as minhas palavras</span>
+                </label>
+                @if (escolha.Opcao == Propria)
+                {
+                    <textarea class="form-control mt-1" rows="2" maxlength="@Coletivas.TamanhoDaResposta" aria-label="Sua resposta"
+                              value="@escolha.Texto" @oninput="e => escolha.Texto = e.Value?.ToString() ?? string.Empty"></textarea>
+                    <div class="small text-muted text-end">@escolha.Texto.Length de @Coletivas.TamanhoDaResposta</div>
+                }
+            </fieldset>
+        }
+        @if (_erro is not null)
+        {
+            <div class="alert alert-danger">@_erro</div>
+        }
+        <div class="d-flex flex-wrap align-items-center gap-2">
+            <button type="button" class="btn btn-primary" disabled="@(_enviando || !Completa)" @onclick="EnviarAsync">Encerrar a coletiva</button>
+            <span class="small text-muted">As respostas ficam públicas e não dá para mudar depois.</span>
+        </div>
+    </div>
+</div>
+
+@code {
+    private const int Propria = -1;
+
+    [Parameter, EditorRequired] public ColetivaDto Coletiva { get; set; } = null!;
+
+    /// <summary>Respondida: quanto a confiança da diretoria sobe.</summary>
+    [Parameter] public EventCallback<int> OnRespondida { get; set; }
+
+    private sealed class Escolha
+    {
+        public int? Opcao;
+        public string Texto = "";
+    }
+
+    private Guid _para;
+    private Dictionary<Guid, Escolha> _escolhas = new();
+    private bool _enviando;
+    private string? _erro;
+
+    private bool Completa => _escolhas.Values.All(e => e.Opcao is int o && (o != Propria || !string.IsNullOrWhiteSpace(e.Texto)));
+
+    protected override void OnParametersSet()
+    {
+        if (_para == Coletiva.ColetivaId) return;
+        _para = Coletiva.ColetivaId;
+        _escolhas = Coletiva.Itens.ToDictionary(i => i.ItemId, _ => new Escolha());
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_enviando || !Completa) return;
+        _enviando = true;
+        _erro = null;
+        try
+        {
+            var respostas = Coletiva.Itens.ToDictionary(i => i.ItemId, i => _escolhas[i.ItemId] is { Opcao: { } o } e && o != Propria ? i.Opcoes[o] : _escolhas[i.ItemId].Texto);
+            var moral = await ColetivaSvc.ResponderAsync(await AdminAuth.GetTokenAsync(), Coletiva.ColetivaId, respostas, CancellationToken.None);
+            await OnRespondida.InvokeAsync(moral);
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _enviando = false; }
+    }
+}

@@ -80,6 +80,7 @@ public class NotificacoesService : BackgroundService
             await TentarAsync("incomodados", s => s.GetRequiredService<IParticipacaoService>().AvisarIncomodadosAsync(ct));
             await TentarAsync("prêmios do bolão", s => s.GetRequiredService<IBolaoService>().PagarPremiosAsync(ct));
             await TentarAsync("prêmios dos clássicos", s => s.GetRequiredService<IClassicoService>().PagarPremiosAsync(ct));
+            await TentarAsync("coletivas", s => s.GetRequiredService<IColetivaService>().ProcessarAsync(ct));
             await TentarAsync("lembrete do treino", s => s.GetRequiredService<ITreinoService>().LembrarAsync(ct));
             await TentarAsync("pediu para sair", s => s.GetRequiredService<IPedidoDeSaidaService>().ProcessarAsync(ct));
         }

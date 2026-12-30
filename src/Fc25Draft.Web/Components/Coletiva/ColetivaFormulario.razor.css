@@ -1,0 +1,33 @@
+.coletiva-pergunta {
+    margin-bottom: 1.25rem;
+}
+
+    .coletiva-pergunta legend {
+        font-size: 1rem;
+        font-weight: 500;
+        margin-bottom: 0.5rem;
+    }
+
+.coletiva-opcao {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0.55rem 0.75rem;
+    margin-bottom: 0.35rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius);
+    cursor: pointer;
+}
+
+    .coletiva-opcao:hover {
+        background: var(--bs-tertiary-bg);
+    }
+
+    .coletiva-opcao.marcada {
+        border-color: var(--cbfv-acento);
+        background: var(--bs-tertiary-bg);
+    }
+
+    .coletiva-opcao input {
+        flex-shrink: 0;
+    }
