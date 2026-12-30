@@ -1013,8 +1013,8 @@ public partial class ResultadoPesService : IResultadoPesService
     /// <summary>
     /// Quem pode ser do time naquele jogo: o elenco atual e quem já atuou pelo time nesta
     /// competição (o PES grava jogo antigo com o elenco da época; o jogador pode ter saído).
-    /// Na liga de base o elenco é o da competição (<see cref="LigaBaseJogador"/>): os jogadores
-    /// continuam sem clube no site.
+    /// Na liga de base o elenco é o da competição (<see cref="LigaBaseJogador"/>), que é o de quando
+    /// a liga foi montada, mais quem entrou na academia depois e quem desceu do clube para a base.
     /// </summary>
     private async Task<List<NomesPes.Candidato>> CandidatosAsync(Guid timeId, Guid ligaId, CancellationToken ct)
     {
@@ -1025,6 +1025,11 @@ public partial class ResultadoPesService : IResultadoPesService
             .Where(c => c.TimeId == timeId && c.Tipo == TipoCessaoAcademia.Subida).Select(c => c.PlayerId).ToListAsync(ct));
         ids.UnionWith(await _db.LigaBaseJogadores.AsNoTracking()
             .Where(x => x.TimeId == timeId && x.LigaId == ligaId).Select(x => x.PlayerId).ToListAsync(ct));
+        // Time da base de uma academia: atletas dela e quem desceu do clube, mesmo que já tenham saído ou voltado.
+        ids.UnionWith(await _db.AcademiaVinculos.AsNoTracking()
+            .Where(v => v.Academia.TimeBaseId == timeId).Select(v => v.PlayerId).ToListAsync(ct));
+        ids.UnionWith(await _db.AcademiaCessoes.AsNoTracking()
+            .Where(c => c.Academia.TimeBaseId == timeId && c.Tipo == TipoCessaoAcademia.Descida).Select(c => c.PlayerId).ToListAsync(ct));
 
         var eventos = await _db.LigaEventos.AsNoTracking()
             .Where(e => e.TimeId == timeId && e.Partida.Rodada.LigaId == ligaId)
