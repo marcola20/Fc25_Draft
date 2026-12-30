@@ -175,23 +175,10 @@ public class AcademiaService : IAcademiaService
         if (detalhe is null) return null;
         var timeBase = detalhe.Resumo.TimeBaseId;
 
-        // Liga de Base mais recente em que o time da academia está.
-        var liga = await _db.Ligas.AsNoTracking()
-            .Where(l => l.Divisao == Divisao.Base && l.Tipo == TipoCompetition.Liga
-                        && (l.Times.Any(t => t.TimeId == timeBase) || l.Classificacoes.Any(c => c.TimeId == timeBase)))
-            .OrderByDescending(l => l.Temporada).ThenByDescending(l => l.CriadoEm)
-            .Select(l => new { l.LigaId, l.Nome })
-            .FirstOrDefaultAsync(ct);
-        if (liga is null)
+        if (await LigaBaseDoTimeAsync(timeBase, ct) is not { } liga)
             return new MinhaAcademiaDto(detalhe, null, null, Array.Empty<MinhaAcademiaJogoDto>(), new Dictionary<int, MinhaAcademiaNumerosDto>());
 
-        var tabela = await _db.LigaClassificacoes.AsNoTracking()
-            .Where(c => c.LigaId == liga.LigaId && c.Grupo == null)
-            .Select(c => new { c.TimeId, c.Posicao, c.Pontos, c.Jogos, c.Vitorias, c.Empates, c.Derrotas, c.GolsPro, c.GolsContra })
-            .ToListAsync(ct);
-        var minha = tabela.FirstOrDefault(c => c.TimeId == timeBase);
-        var linha = minha is null ? null : new MinhaAcademiaTabelaDto(minha.Posicao, tabela.Count, minha.Pontos, minha.Jogos, minha.Vitorias,
-            minha.Empates, minha.Derrotas, minha.GolsPro, minha.GolsContra);
+        var linha = await TabelaDoTimeAsync(liga.LigaId, timeBase, ct);
 
         var jogos = await _db.LigaPartidas.AsNoTracking()
             .Where(p => p.Rodada.LigaId == liga.LigaId && (p.TimeCasaId == timeBase || p.TimeForaId == timeBase))
@@ -203,24 +190,119 @@ public class AcademiaService : IAcademiaService
                 p.Status == PartidaStatus.Encerrada))
             .ToListAsync(ct);
 
-        var ids = detalhe.Atletas.Select(a => a.PlayerId).ToList();
+        var numeros = await NumerosNaLigaAsync(liga.LigaId, detalhe.Atletas.Select(a => a.PlayerId).ToList(), ct);
+        return new MinhaAcademiaDto(detalhe, liga.Nome, linha, jogos, numeros);
+    }
+
+    private sealed record LigaBaseLinha(Guid LigaId, string Nome, string? Formacao);
+
+    /// <summary>Liga de Base mais recente em que o time da academia está.</summary>
+    private Task<LigaBaseLinha?> LigaBaseDoTimeAsync(Guid timeBase, CancellationToken ct) =>
+        _db.Ligas.AsNoTracking()
+            .Where(l => l.Divisao == Divisao.Base && l.Tipo == TipoCompetition.Liga
+                        && (l.Times.Any(t => t.TimeId == timeBase) || l.Classificacoes.Any(c => c.TimeId == timeBase)))
+            .OrderByDescending(l => l.Temporada).ThenByDescending(l => l.CriadoEm)
+            .Select(l => new LigaBaseLinha(l.LigaId, l.Nome,
+                l.Times.Where(t => t.TimeId == timeBase).Select(t => t.Formacao).FirstOrDefault()))
+            .FirstOrDefaultAsync(ct);
+
+    private async Task<MinhaAcademiaTabelaDto?> TabelaDoTimeAsync(Guid ligaId, Guid timeBase, CancellationToken ct)
+    {
+        var tabela = await _db.LigaClassificacoes.AsNoTracking()
+            .Where(c => c.LigaId == ligaId && c.Grupo == null)
+            .Select(c => new { c.TimeId, c.Posicao, c.Pontos, c.Jogos, c.Vitorias, c.Empates, c.Derrotas, c.GolsPro, c.GolsContra })
+            .ToListAsync(ct);
+        var minha = tabela.FirstOrDefault(c => c.TimeId == timeBase);
+        return minha is null ? null : new MinhaAcademiaTabelaDto(minha.Posicao, tabela.Count, minha.Pontos, minha.Jogos, minha.Vitorias,
+            minha.Empates, minha.Derrotas, minha.GolsPro, minha.GolsContra);
+    }
+
+    /// <summary>Jogos, gols, assistências e média de cada jogador nesta Liga de Base.</summary>
+    private async Task<Dictionary<int, MinhaAcademiaNumerosDto>> NumerosNaLigaAsync(Guid ligaId, IReadOnlyCollection<int> ids, CancellationToken ct)
+    {
         var notas = await _db.LigaNotasJogadores.AsNoTracking()
-            .Where(n => ids.Contains(n.JogadorId) && n.Partida.Rodada.LigaId == liga.LigaId && n.Partida.Status == PartidaStatus.Encerrada)
+            .Where(n => ids.Contains(n.JogadorId) && n.Partida.Rodada.LigaId == ligaId && n.Partida.Status == PartidaStatus.Encerrada)
             .GroupBy(n => n.JogadorId)
             .Select(g => new { g.Key, Jogos = g.Count(), Media = g.Average(n => n.Nota) })
             .ToListAsync(ct);
         var stats = await _db.LigaEstatisticasJogadores.AsNoTracking()
-            .Where(e => e.JogadorId != null && ids.Contains(e.JogadorId.Value) && e.Partida.Rodada.LigaId == liga.LigaId)
+            .Where(e => e.JogadorId != null && ids.Contains(e.JogadorId.Value) && e.Partida.Rodada.LigaId == ligaId)
             .GroupBy(e => e.JogadorId!.Value)
             .Select(g => new { g.Key, Gols = g.Sum(e => e.Gols ?? 0), Assist = g.Sum(e => e.Assistencias ?? 0) })
             .ToListAsync(ct);
-        var numeros = ids.ToDictionary(pid => pid, pid =>
+        return ids.ToDictionary(pid => pid, pid =>
         {
             var n = notas.FirstOrDefault(x => x.Key == pid);
             var s = stats.FirstOrDefault(x => x.Key == pid);
             return new MinhaAcademiaNumerosDto(n?.Jogos ?? 0, s?.Gols ?? 0, s?.Assist ?? 0, n is null ? null : Math.Round(n.Media, 2));
         });
-        return new MinhaAcademiaDto(detalhe, liga.Nome, linha, jogos, numeros);
+    }
+
+    public Task<Guid?> AcademiaDoTimeAsync(Guid teamId, CancellationToken ct) => AcademiaDoTimeBase.AcademiaDoTimeAsync(_db, teamId, ct);
+
+    public async Task<AcademiaPaginaDto?> PaginaAsync(Guid id, string? token, CancellationToken ct)
+    {
+        var academiaId = await _db.Academias.AsNoTracking()
+            .Where(a => a.AcademiaId == id || a.TimeBaseId == id)
+            .Select(a => (Guid?)a.AcademiaId)
+            .FirstOrDefaultAsync(ct);
+        if (academiaId is null) return null;
+        // Sem token e sem principal: caixa, extrato e cobranças nem são lidos.
+        var detalhe = await DetalheAsync(academiaId.Value, null, principal: false, ct);
+        if (detalhe is null) return null;
+        var resumo = detalhe.Resumo;
+
+        var eu = await _db.TimeIdPorTokenAsync(token, ct);
+        var donosIds = new[] { resumo.Concessao?.AdministradorId, resumo.Concessao?.ParceiroId }.OfType<Guid>().ToList();
+        var tecnicos = await _db.Teams.AsNoTracking().Where(t => donosIds.Contains(t.TeamId))
+            .Select(t => new AcademiaPaginaDonoDto(t.TeamId, t.TeamName, t.OwnerName))
+            .ToListAsync(ct);
+        var donos = donosIds.Select(d => tecnicos.First(t => t.TimeId == d)).ToList();
+        var souDono = eu is Guid meu && donosIds.Contains(meu);
+        var mercadoAberto = !((await _db.TransferConfigs.AsNoTracking().FirstOrDefaultAsync(ct)) ?? TransferConfig.Default()).MercadoFechado;
+
+        // Sobe e desce valendo: quem subiu continua da academia; quem desceu só joga por ela.
+        var cessoes = await _db.CessoesValendo().AsNoTracking()
+            .Where(c => c.AcademiaId == resumo.AcademiaId)
+            .Select(c => new { c.PlayerId, c.Tipo, Clube = c.Time.TeamName })
+            .ToListAsync(ct);
+        var vinculos = detalhe.Atletas.ToDictionary(a => a.PlayerId);
+        var ids = vinculos.Keys.Concat(cessoes.Select(c => c.PlayerId)).Distinct().ToList();
+        var jogadores = await _db.Players.AsNoTracking().Include(p => p.Position)
+            .Where(p => ids.Contains(p.PlayerId)).ToListAsync(ct);
+
+        var minhas = eu is Guid comprador
+            ? await _db.AcademiaPropostas.AsNoTracking()
+                .Where(p => p.CompradorId == comprador && p.AcademiaId == resumo.AcademiaId && p.Status == StatusPropostaAcademia.Pendente)
+                .Select(p => new { p.PlayerId, Dto = new AcademiaPaginaPropostaDto(p.PropostaId, p.Valor) })
+                .ToListAsync(ct)
+            : new();
+
+        var liga = await LigaBaseDoTimeAsync(resumo.TimeBaseId, ct);
+        var tabela = liga is null ? null : await TabelaDoTimeAsync(liga.LigaId, resumo.TimeBaseId, ct);
+        var numeros = liga is null ? new() : await NumerosNaLigaAsync(liga.LigaId, ids, ct);
+
+        var elenco = jogadores.Select(p =>
+        {
+            var vinculo = vinculos.GetValueOrDefault(p.PlayerId);
+            var cessao = cessoes.FirstOrDefault(c => c.PlayerId == p.PlayerId);
+            var valor = AcademiaReceitas.ValorNoSite(_db, p);
+            return new AcademiaPaginaJogadorDto(p.PlayerId, p.Name, p.Position.Name, p.PositionId, p.Age, p.Overall,
+                vinculo?.Complemento == true,
+                cessao?.Tipo == TipoCessaoAcademia.Subida ? cessao.Clube : null,
+                cessao?.Tipo == TipoCessaoAcademia.Descida ? cessao.Clube : null,
+                valor,
+                decimal.Round(valor * AcademiasRegras.PercentualMinimoProposta, 0, MidpointRounding.AwayFromZero),
+                AceitaProposta: vinculo is { Complemento: false } && mercadoAberto && valor > 0,
+                minhas.FirstOrDefault(m => m.PlayerId == p.PlayerId)?.Dto,
+                numeros.GetValueOrDefault(p.PlayerId) ?? new MinhaAcademiaNumerosDto(0, 0, 0, null));
+        }).ToList();
+
+        return new AcademiaPaginaDto(resumo.AcademiaId, resumo.Nome, resumo.Categoria, resumo.TimeBaseId, resumo.TimeBase,
+            resumo.Vagas, resumo.Atletas, resumo.Complementos, donos, resumo.Concessao?.TemporadaInicio,
+            resumo.TreinadorBase, resumo.AuxiliarBase, resumo.LeilaoAberto is not null, mercadoAberto,
+            TenhoClube: eu is not null, souDono, elenco.Where(j => j.DesceuDe is null).Sum(j => j.Valor),
+            liga?.LigaId, liga?.Nome, liga?.Formacao, tabela, elenco, detalhe.Saidas);
     }
 
     // ── Admin: cadastro e elenco ─────────────────────────────────────────────────

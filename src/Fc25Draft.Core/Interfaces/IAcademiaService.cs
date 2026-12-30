@@ -16,6 +16,15 @@ public interface IAcademiaService
 
     Task<AcademiaDetalheDto?> DetalheAsync(Guid academiaId, string? token, bool principal, CancellationToken ct);
 
+    /// <summary>
+    /// Página pública de uma academia, pelo id dela ou do time da base. Sem caixa, departamentos, potencial ou propostas dos
+    /// outros; o token só diz se quem vê é dono e quais propostas são dele.
+    /// </summary>
+    Task<AcademiaPaginaDto?> PaginaAsync(Guid id, string? token, CancellationToken ct);
+
+    /// <summary>A academia dona deste time da Liga de Base; nulo para clube comum.</summary>
+    Task<Guid?> AcademiaDoTimeAsync(Guid teamId, CancellationToken ct);
+
     // ── Admin: cadastro e elenco ─────────────────────────────────────────────────
     /// <summary>Cria as 10 academias (uma por time da Liga de Base) que ainda não existem. Retorna quantas criou.</summary>
     Task<int> CriarPadraoAsync(CancellationToken ct);

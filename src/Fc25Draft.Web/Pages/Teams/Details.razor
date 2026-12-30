@@ -19,6 +19,7 @@
 @inject IEmprestimoService EmprestimoSvc
 @inject EscudoService Escudos
 @inject IIdoloService IdoloSvc
+@inject IAcademiaService AcademiaSvc
 
 @implements IDisposable
 
@@ -37,6 +38,10 @@
 @if (isLoading)
 {
     <Esqueleto Formato="EsqueletoFormato.Perfil" />
+}
+else if (_academiaId is Guid academia)
+{
+    <AcademiaPagina Id="academia" />
 }
 else if (team is null)
 {
@@ -732,6 +737,7 @@ else
     private bool authInitialized;
     private readonly List<RosterPlayerViewModel> _rosterPlayers = new();
     private IReadOnlyList<RosterPlayerViewModel> _sortedRosterPlayers = Array.Empty<RosterPlayerViewModel>();
+    private Guid? _academiaId;
     private IReadOnlySet<int> _idolos = new HashSet<int>();
     private RosterSortColumn? _activeSortColumn = RosterSortColumn.Position;
     private bool _sortDescending;
@@ -783,6 +789,7 @@ else
         _perfil = null;
 
         await LoadTeamAsync();
+        if (_academiaId is not null) return;
         await LoadTrajetoriaAsync();
         await LoadPerfilAsync();
         await RefreshTeamTokenStateAsync();
@@ -840,6 +847,7 @@ else
     {
         isLoading = true;
         errorMessage = null;
+        _academiaId = null;
         roster = null;
         _rosterPlayers.Clear();
         _sortedRosterPlayers = Array.Empty<RosterPlayerViewModel>();
@@ -851,6 +859,13 @@ else
             {
                 errorMessage = "Time não encontrado.";
                 return;
+            }
+
+            // Time da Liga de Base (não tem elenco próprio: os atletas são da academia): mostra a página da academia.
+            if (team.Jogadores == 0)
+            {
+                _academiaId = await AcademiaSvc.AcademiaDoTimeAsync(Id, CancellationToken.None);
+                if (_academiaId is not null) return;
             }
 
             roster = await TeamsApiClient.GetRosterByIdAsync(Id);

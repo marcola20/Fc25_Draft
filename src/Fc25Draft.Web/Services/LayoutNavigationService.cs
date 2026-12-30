@@ -1146,6 +1146,7 @@ public class LayoutNavigationService
         ("/teams/", "users"),
         ("/times/", "users"),
         ("/players/", "user"),
+        ("/academias/", "sprout"),
         ("/treinadores/", "briefcase"),
         ("/market", "gavel"),
         ("/mercado", "gavel"),

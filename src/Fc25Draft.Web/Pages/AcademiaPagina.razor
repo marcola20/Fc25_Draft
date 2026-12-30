@@ -1,0 +1,434 @@
+@page "/academias/{Id:guid}"
+@using System.Globalization
+@using Fc25Draft.Core.Utilities
+@implements IDisposable
+@inject IAcademiaService AcademiaSvc
+@inject IAcademiaNegociosService NegociosSvc
+@inject ILigaPublicService LigaService
+@inject AdminAuthService AdminAuth
+@inject EscudoService Escudos
+@inject IJSRuntime JS
+@inject ILogger<AcademiaPagina> Logger
+
+@* Página pública da academia, no molde da página do time. O id pode ser o da academia ou o do time da base.
+   Caixa, departamentos, PD e potencial não aparecem: são da Minha Academia. *@
+<PageTitle>@(_a?.Nome ?? "Academia")</PageTitle>
+
+@if (_erro is not null)
+{
+    <div class="alert alert-danger" role="alert">@_erro</div>
+}
+@if (_ok is not null)
+{
+    <div class="alert alert-success" role="status">@_ok</div>
+}
+
+@if (_carregando)
+{
+    <Esqueleto Formato="EsqueletoFormato.Perfil" />
+}
+else if (_a is null)
+{
+    <div class="alert alert-secondary">Academia não encontrada. <a href="/times/elencos">Ver todas</a></div>
+}
+else
+{
+    <section class="time-topo" aria-label="@_a.Nome">
+        <img src="@Escudos.GetEscudo(_a.TimeBase)" alt="" class="time-escudo" width="80" height="80" />
+        <div class="time-identidade">
+            <h1>@_a.Nome</h1>
+            <p class="time-comissao">
+                @if (_a.Donos.Count == 0)
+                {
+                    <span>Sem dono: <strong>administrada pela CBFV</strong></span>
+                }
+                else
+                {
+                    <span>
+                        @(_a.Donos.Count > 1 ? "Donos" : "Dono")
+                        @for (var i = 0; i < _a.Donos.Count; i++)
+                        {
+                            var d = _a.Donos[i];
+                            @(i > 0 ? " e " : " ")<a href="/teams/details/@d.TimeId"><strong>@d.Time</strong></a>@(string.IsNullOrWhiteSpace(d.Tecnico) ? "" : $" ({d.Tecnico})")
+                        }
+                        @(_a.DonosDesde is int desde ? $" desde {desde}" : "")
+                    </span>
+                }
+                @if (_a.TreinadorBase is not null)
+                {
+                    <span>Treinador da base <strong>@_a.TreinadorBase</strong></span>
+                }
+                @if (_a.AuxiliarBase is not null)
+                {
+                    <span>Auxiliar da base <strong>@_a.AuxiliarBase</strong></span>
+                }
+            </p>
+            <div class="d-flex flex-wrap gap-2">
+                <span class="badge @Fc25Draft.Web.Pages.Admin.Academias.CorCategoria(_a.Categoria)">@AcademiasRegras.Nome(_a.Categoria)</span>
+                @if (_a.SouDono) { <span class="badge bg-success">sua</span> }
+                @if (_a.LeilaoAberto) { <a class="badge bg-warning text-dark text-decoration-none" href="/academias">leilão da concessão aberto</a> }
+            </div>
+        </div>
+
+        <dl class="time-numeros">
+            <div>
+                <dt>Atletas</dt>
+                <dd class="numero">@_a.Atletas/@_a.Vagas</dd>
+            </div>
+            <div>
+                <dt>Valor do elenco</dt>
+                <dd class="numero">@Dinheiro.Curto(_a.ValorDoElenco)</dd>
+            </div>
+            @if (_a.Tabela is { } t)
+            {
+                <div>
+                    <dt>@(_a.LigaBase ?? "Liga de Base")</dt>
+                    <dd class="numero">@(t.Jogos == 0 ? "—" : $"{t.Posicao}º · {t.Pontos} pts")</dd>
+                </div>
+            }
+        </dl>
+    </section>
+
+    <div class="time-acoes">
+        @if (_a.SouDono)
+        {
+            <a class="btn btn-outline-secondary btn-sm" href="/minha-academia"><Icone Nome="school" Tamanho="14" /> Minha Academia</a>
+        }
+        @if (_a.LigaBaseId is Guid liga)
+        {
+            <a class="btn btn-outline-secondary btn-sm" href="/liga?liga=@liga"><Icone Nome="list-ordered" Tamanho="14" /> Tabela da Liga de Base</a>
+        }
+    </div>
+
+    <TimeResumoFaixa Perfil="@_perfil" />
+
+    <ul class="nav nav-tabs mt-4 mb-4" role="tablist">
+        @foreach (var (aba, nome) in Abas)
+        {
+            <li class="nav-item" role="presentation">
+                <button type="button" class="nav-link @(_aba == aba ? "active" : "")" @onclick="() => _aba = aba">@nome</button>
+            </li>
+        }
+    </ul>
+
+    @if (_aba == Aba.Jogos)
+    {
+        <TimeJogosTab Perfil="@_perfil" />
+    }
+    else if (_aba == Aba.Saidas)
+    {
+        @if (_a.Saidas.Count == 0)
+        {
+            <p class="text-muted">Ninguém saiu desta academia ainda.</p>
+        }
+        else
+        {
+            <div class="table-responsive painel">
+                <table class="table table-hover align-middle mb-0 tabela-elenco">
+                    <thead>
+                        <tr><th>Jogador</th><th class="text-center">Posição</th><th class="text-center">Overall</th><th>Como saiu</th><th>Clube hoje</th><th class="text-center">Saída</th></tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var j in _a.Saidas)
+                        {
+                            <tr>
+                                <td class="text-nowrap">
+                                    <FotoJogador PlayerId="@j.PlayerId" Tamanho="28" Classe="me-2" />
+                                    <a href="/players/details/@j.PlayerId" class="jogador-nome">@j.Nome</a>
+                                </td>
+                                <td class="text-center text-nowrap">@j.Posicao</td>
+                                <td class="text-center numero fw-semibold">@j.Overall</td>
+                                <td>@ComoSaiu(j.MotivoSaida)</td>
+                                <td>@(j.ClubeAtual ?? "—")</td>
+                                <td class="text-center text-nowrap numero">@j.SaidaEm?.ToLocalTime().ToString("dd/MM/yy")</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        }
+    }
+    else
+    {
+        <div class="alert alert-secondary py-2 small" role="status">
+            @if (!_a.MercadoAberto)
+            {
+                <text><strong>Janela fechada.</strong> As propostas pelos atletas voltam quando o mercado abrir.</text>
+            }
+            else if (_a.SouDono)
+            {
+                <text>Você é dono: para levar um atleta, use a compra facilitada na <a href="/minha-academia">Minha Academia</a>.</text>
+            }
+            else if (!_a.TenhoClube)
+            {
+                <text><strong>Janela aberta.</strong> Entre com o token do seu clube para fazer proposta pelos atletas.</text>
+            }
+            else
+            {
+                <text>
+                    <strong>Janela aberta.</strong> Dá para fazer proposta pelos atletas a partir de @Pct(AcademiasRegras.PercentualMinimoProposta) do valor.
+                    O dinheiro só sai quando @(_a.Donos.Count switch { 0 => "a CBFV", 1 => "o dono", _ => "os dois donos" }) aceitar@(_a.Donos.Count > 1 ? "em" : "").
+                </text>
+            }
+        </div>
+
+        @if (_a.Elenco.Count == 0)
+        {
+            <p>Ninguém na academia ainda.</p>
+        }
+        else
+        {
+            <div class="table-responsive painel">
+                <table class="table table-hover align-middle mb-0 tabela-elenco">
+                    <thead>
+                        <tr class="align-middle">
+                            @foreach (var (col, nome, classe) in Colunas)
+                            {
+                                <th scope="col" class="text-nowrap @classe" aria-sort="@(_col != col ? "none" : _desc ? "descending" : "ascending")">
+                                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none ordenar @(_col == col ? "fw-semibold" : "")"
+                                            title="@(col >= Col.Jogos && col <= Col.Media ? _a.LigaBase : null)" @onclick="() => Ordenar(col)">
+                                        @nome
+                                        @if (_col == col) { <Icone Nome="@(_desc ? "arrow-down" : "arrow-up")" Tamanho="12" /> }
+                                    </button>
+                                </th>
+                                @* Logo depois do nome: no celular a tabela rola para o lado e o botão não pode sumir. *@
+                                @if (col == Col.Jogador && PossoPropor) { <th scope="col" class="text-center">Proposta</th> }
+                            }
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var j in ElencoOrdenado())
+                        {
+                            <tr @key="j.PlayerId">
+                                <td class="text-nowrap">
+                                    <FotoJogador PlayerId="@j.PlayerId" Tamanho="28" Classe="me-2" />
+                                    <a href="/players/details/@j.PlayerId" class="jogador-nome">@j.Nome</a>
+                                    @if (j.Complemento) { <span class="etiqueta ms-1" title="Só completa o time: não é atleta da academia e não aceita proposta">Complemento</span> }
+                                    @if (j.SubiuPara is not null) { <span class="etiqueta ms-1" title="Atleta da academia jogando pelo clube do sócio">No @j.SubiuPara</span> }
+                                    @if (j.DesceuDe is not null) { <span class="etiqueta ms-1" title="Jogador do clube do sócio jogando pela base">Do @j.DesceuDe</span> }
+                                </td>
+                                @if (PossoPropor)
+                                {
+                                    <td class="text-center text-nowrap">
+                                        @if (j.MinhaProposta is { } minha)
+                                        {
+                                            <span class="small">@Dinheiro.Curto(minha.Valor)</span>
+                                            <button type="button" class="btn btn-sm btn-outline-secondary ms-1" disabled="@_ocupado"
+                                                    aria-label="Cancelar a proposta por @j.Nome" @onclick="() => CancelarAsync(j)">Cancelar</button>
+                                        }
+                                        else if (j.AceitaProposta)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-primary" disabled="@_ocupado"
+                                                    aria-label="Fazer proposta por @j.Nome" @onclick="() => Abrir(j)">Propor</button>
+                                        }
+                                        else { <span class="text-muted">—</span> }
+                                    </td>
+                                }
+                                <td class="text-center text-nowrap">@j.Posicao</td>
+                                <td class="text-center numero fw-semibold">@j.Overall</td>
+                                <td class="text-center numero">@(j.Idade?.ToString() ?? "—")</td>
+                                <td class="text-center numero">@j.Numeros.Jogos</td>
+                                <td class="text-center numero">@j.Numeros.Gols</td>
+                                <td class="text-center numero">@j.Numeros.Assistencias</td>
+                                <td class="text-center numero">@(j.Numeros.Media?.ToString("0.00", Br) ?? "—")</td>
+                                <td class="text-end text-nowrap numero">@j.Valor.ToString("C0", Br)</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+            @if (_a.LigaBase is not null)
+            {
+                <p class="small text-muted mt-2 mb-0">Jogos, gols, assistências e média são da @_a.LigaBase.</p>
+            }
+        }
+    }
+
+    <div class="mt-4">
+        <a href="/times/elencos" class="small text-body-secondary"><Icone Nome="arrow-left" Tamanho="14" /> Todos os elencos</a>
+    </div>
+}
+
+@if (_alvo is { } alvo)
+{
+    <div class="modal fade show d-block" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="proposta-titulo">
+        <div class="modal-dialog">
+            <form class="modal-content" @onsubmit="EnviarAsync">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="proposta-titulo">Proposta por @alvo.Nome</h5>
+                    <button type="button" class="btn-close" aria-label="Fechar" disabled="@_ocupado" @onclick="() => _alvo = null"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-muted">
+                        Compra definitiva. Valor no site: @Dinheiro.Curto(alvo.Valor). Mínimo: <strong>@alvo.PropostaMinima.ToString("C0", Br)</strong>.
+                    </p>
+                    <label class="form-label" for="proposta-valor">Sua oferta (R$ milhões)</label>
+                    <input id="proposta-valor" type="number" class="form-control" step="any" min="0" required @bind="_ofertaMi" />
+                    @if (_erroProposta is not null)
+                    {
+                        <div class="alert alert-danger mt-3 mb-0" role="alert">@_erroProposta</div>
+                    }
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-outline-secondary" disabled="@_ocupado" @onclick="() => _alvo = null">Voltar</button>
+                    <button type="submit" class="btn btn-primary" disabled="@_ocupado">Enviar proposta</button>
+                </div>
+            </form>
+        </div>
+    </div>
+    <div class="modal-backdrop fade show"></div>
+}
+
+@code {
+    [Parameter] public Guid Id { get; set; }
+
+    private enum Aba { Elenco, Jogos, Saidas }
+    private static readonly (Aba, string)[] Abas = { (Aba.Elenco, "Elenco"), (Aba.Jogos, "Jogos"), (Aba.Saidas, "Quem já saiu") };
+
+    private enum Col { Jogador, Posicao, Overall, Idade, Jogos, Gols, Assist, Media, Valor }
+    private static readonly (Col, string, string)[] Colunas =
+    {
+        (Col.Jogador, "Jogador", "text-start"), (Col.Posicao, "Posição", "text-center"), (Col.Overall, "Overall", "text-center"),
+        (Col.Idade, "Idade", "text-center"), (Col.Jogos, "Jogos", "text-center"), (Col.Gols, "Gols", "text-center"),
+        (Col.Assist, "Assist.", "text-center"), (Col.Media, "Média", "text-center"), (Col.Valor, "Preço base", "text-end")
+    };
+
+    private static readonly CultureInfo Br = CultureInfo.GetCultureInfo("pt-BR");
+
+    private AcademiaPaginaDto? _a;
+    private TimePerfilDto? _perfil;
+    private Guid? _carregadoId;
+    private bool _carregando = true, _ocupado, _desc;
+    private string? _erro, _ok, _erroProposta;
+    private Aba _aba = Aba.Elenco;
+    private Col _col = Col.Posicao;
+    private AcademiaPaginaJogadorDto? _alvo;
+    private decimal _ofertaMi;
+
+    private bool PossoPropor => _a is { MercadoAberto: true, TenhoClube: true, SouDono: false };
+
+    protected override void OnInitialized() => AdminAuth.AuthenticationChanged += AoTrocarDeToken;
+    public void Dispose() => AdminAuth.AuthenticationChanged -= AoTrocarDeToken;
+
+    private void AoTrocarDeToken() => _ = InvokeAsync(async () =>
+    {
+        // O aviso também chega no meio da carga (a leitura do token dispara): ela mesma confere o token no fim.
+        if (_carregando) return;
+        _alvo = null;
+        await CarregarAsync();
+        StateHasChanged();
+    });
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (_carregadoId == Id) return;
+        _carregadoId = Id;
+        _carregando = true;
+        _a = null;
+        _perfil = null;
+        _alvo = null;
+        _erro = _ok = null;
+        _aba = Aba.Elenco;
+        await CarregarAsync();
+        if (_a is null) return;
+        // Forma e jogos são complementares: se falharem, o resto da página continua útil.
+        try { _perfil = await LigaService.GetPerfilTimeAsync(_a.TimeBaseId, CancellationToken.None); }
+        catch (Exception) { _perfil = null; }
+    }
+
+    private async Task CarregarAsync()
+    {
+        try
+        {
+            string? token;
+            do
+            {
+                token = await AdminAuth.GetTokenAsync();
+                _a = await AcademiaSvc.PaginaAsync(Id, token, CancellationToken.None);
+            } while (token != AdminAuth.Token);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Falha ao carregar a página da academia {Id}", Id);
+            _erro = "Não foi possível carregar a academia. Tente de novo em instantes.";
+        }
+        finally { _carregando = false; }
+    }
+
+    private void Ordenar(Col col)
+    {
+        if (_col == col) _desc = !_desc;
+        else { _col = col; _desc = col is not (Col.Jogador or Col.Posicao or Col.Idade); }
+    }
+
+    private IEnumerable<AcademiaPaginaJogadorDto> ElencoOrdenado()
+    {
+        IComparable? Chave(AcademiaPaginaJogadorDto j) => _col switch
+        {
+            Col.Jogador => j.Nome,
+            Col.Posicao => j.PositionId,
+            Col.Overall => j.Overall,
+            Col.Idade => j.Idade,
+            Col.Jogos => j.Numeros.Jogos,
+            Col.Gols => j.Numeros.Gols,
+            Col.Assist => j.Numeros.Assistencias,
+            Col.Media => j.Numeros.Media,
+            _ => j.Valor
+        };
+        // Sem valor (média de quem não jogou) fica sempre no fim.
+        var comValor = _a!.Elenco.Where(j => Chave(j) is not null);
+        var ordenada = _desc ? comValor.OrderByDescending(Chave) : comValor.OrderBy(Chave);
+        return ordenada.ThenByDescending(j => j.Overall).ThenBy(j => j.Nome).Concat(_a.Elenco.Where(j => Chave(j) is null));
+    }
+
+    private void Abrir(AcademiaPaginaJogadorDto j)
+    {
+        _erroProposta = _ok = null;
+        // Mínimo arredondado para cima, de meio em meio milhão.
+        _ofertaMi = Math.Ceiling(j.PropostaMinima / 500_000m) / 2m;
+        _alvo = j;
+    }
+
+    private async Task EnviarAsync()
+    {
+        if (_alvo is not { } j || _ocupado) return;
+        _ocupado = true;
+        _erroProposta = null;
+        try
+        {
+            _ok = await NegociosSvc.FazerPropostaAsync(j.PlayerId, await AdminAuth.GetTokenAsync(), decimal.Round(_ofertaMi * 1_000_000m, 0), CancellationToken.None);
+            _alvo = null;
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erroProposta = ex.Message; }
+        finally { _ocupado = false; }
+    }
+
+    private async Task CancelarAsync(AcademiaPaginaJogadorDto j)
+    {
+        if (j.MinhaProposta is not { } p || !await JS.InvokeAsync<bool>("confirm", $"Cancelar a proposta de {Dinheiro.Curto(p.Valor)} por {j.Nome}?")) return;
+        _ocupado = true;
+        _erro = _ok = null;
+        try
+        {
+            _ok = await NegociosSvc.CancelarPropostaAsync(p.PropostaId, await AdminAuth.GetTokenAsync(), admin: false, CancellationToken.None);
+            await CarregarAsync();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _ocupado = false; }
+    }
+
+    private static string Pct(decimal v) => $"{v:P0}".Replace(" %", "%");
+
+    private static string ComoSaiu(string? motivo) => motivo switch
+    {
+        "DRAFT" => "Escolhido no draft",
+        "LEILAO" => "Leilão",
+        "IDADE" => "Passou da idade",
+        "TRANSFERIDO" => "Foi para outra academia",
+        "ADMIN" => "Tirado pela CBFV",
+        "PROPOSTA" => "Vendido por proposta",
+        "COMPRA" => "Compra facilitada",
+        _ => "—"
+    };
+}

@@ -7,7 +7,7 @@
 @inject LayoutState LayoutState
 @inject LayoutNavigationService NavigationService
 @inject ILogger<Fc25Draft.Web.Pages.Teams.Roster> Logger
-@inject ConexaoPropria<ILigaBaseService> LigaBase
+@inject IAcademiaService AcademiaSvc
 
 @implements IDisposable
 
@@ -52,25 +52,27 @@ else
     </div>
 }
 
-@* Liga de base: times da Série B do PES com os jovens sem clube (vitrine do draft). Não têm elenco no site:
-   o cartão abre a aba Elencos da liga de base com o time em destaque. *@
-@if (_base is { Times.Count: > 0 } liga)
+@* Academias: cada uma é o time dela na Liga de Base e tem página própria, como a dos clubes. *@
+@if (_academias.Count > 0)
 {
-    <h2 class="h5 mt-4 mb-1">Liga de Base</h2>
+    <h2 class="h5 mt-4 mb-1">Academias</h2>
     <p class="text-muted small mb-3">
-        Os times das academias da CBFV, com os jovens sem clube. Eles saem pelo draft, pelo leilão ou por proposta:
-        abra o time e clique no jogador com o selo <span class="badge bg-success">proposta</span> para fazer a sua oferta.
+        Os times da Liga de Base, com os jovens sem clube. Abra a academia para ver os donos e o elenco e, com a janela
+        aberta, fazer proposta pelos atletas.
     </p>
     <div class="clubes">
-        @foreach (var t in liga.Times)
+        @foreach (var a in _academias)
         {
-            <a class="clube" href="@($"/liga?liga={liga.LigaId}&aba=elencos&time={t.TimeId}")">
-                <span class="clube-faixa" style="background: @Faixa(t.Time)" aria-hidden="true"></span>
-                <img class="clube-escudo" src="@GetTeamEscudo(t.Time)" alt="" width="48" height="48" />
+            var jogadores = a.Atletas + a.Complementos;
+            <a class="clube" href="/academias/@a.AcademiaId">
+                <span class="clube-faixa" style="background: @Faixa(a.TimeBase)" aria-hidden="true"></span>
+                <img class="clube-escudo" src="@GetTeamEscudo(a.TimeBase)" alt="" width="48" height="48" />
                 <span class="clube-texto">
-                    <span class="clube-nome">@t.Time</span>
-                    <span class="clube-comissao">@liga.Liga@(t.Formacao is null ? "" : $" · {t.Formacao}")</span>
-                    <span class="clube-elenco"><span class="numero">@t.Jogadores.Count(j => j.AssinouCom is null)</span> jogador@(t.Jogadores.Count(j => j.AssinouCom is null) == 1 ? "" : "es")</span>
+                    <span class="clube-nome">@a.Nome</span>
+                    <span class="clube-comissao">
+                        @(a.Concessao is { } c ? $"{c.Administrador}{(c.Parceiro is null ? "" : $" · {c.Parceiro}")}" : "Administrada pela CBFV")
+                    </span>
+                    <span class="clube-elenco"><span class="numero">@jogadores</span> jogador@(jogadores == 1 ? "" : "es")</span>
                 </span>
                 <Icone Nome="chevron-right" Tamanho="16" Classe="clube-seta" />
             </a>
@@ -80,7 +82,7 @@ else
 
 @code {
     private readonly List<TeamListItemDto> teams = new();
-    private LigaBaseAtualDto? _base;
+    private IReadOnlyList<AcademiaResumoDto> _academias = [];
     private bool isLoading = true;
     private string? errorMessage;
     private CancellationTokenSource? loadCts;
@@ -173,11 +175,12 @@ else
             teams.AddRange(result.Items);
             try
             {
-                _base = await LigaBase.Servico.GetAtualAsync(loadCts.Token);
+                _academias = (await AcademiaSvc.ListarAsync(null, principal: false, loadCts.Token))
+                    .OrderBy(a => a.Nome, StringComparer.CurrentCultureIgnoreCase).ToList();
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                Logger.LogWarning(ex, "Sem os times da liga de base na página de elencos.");   // os clubes seguem
+                Logger.LogWarning(ex, "Sem as academias na página de elencos.");   // os clubes seguem
             }
         }
         catch (OperationCanceledException)
