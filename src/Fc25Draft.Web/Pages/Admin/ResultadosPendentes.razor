@@ -81,6 +81,16 @@
                         }
                         <button class="btn btn-sm btn-outline-secondary" disabled="@_ocupado" @onclick="() => Destravar(t)">Desmarcar</button>
                     </div>
+                    @foreach (var m in _depoisDoJogo.Where(m => m.RodadaId == t.RodadaId))
+                    {
+                        <div class="w-100 d-flex align-items-center gap-2 flex-wrap small border-top pt-1">
+                            <span>
+                                <strong>@m.Nome</strong> salvou às @Brasilia(m.MudouEm).ToString("dd/MM HH:mm"), depois da escalação que foi
+                                para o jogo (@Brasilia(m.NoJogoDesde).ToString("dd/MM HH:mm")).@DiferencaDoJogo(m)
+                            </span>
+                            <button class="btn btn-sm btn-outline-primary ms-auto" disabled="@_ocupado" @onclick="() => UsarADoJogo(m)">Usar a que está no jogo</button>
+                        </div>
+                    }
                 </div>
             }
             <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -201,6 +211,7 @@
     private readonly List<string> _ok = new();
     private IReadOnlyList<ResultadoPesPendenteDto> _pendentes = Array.Empty<ResultadoPesPendenteDto>();
     private IReadOnlyList<RodadaTravadaDto> _travadas = Array.Empty<RodadaTravadaDto>();
+    private IReadOnlyList<RetratoDepoisDoJogoDto> _depoisDoJogo = Array.Empty<RetratoDepoisDoJogoDto>();
     private IReadOnlyList<RodadaParaTravarDto> _paraTravar = Array.Empty<RodadaParaTravarDto>();
     private Guid _rodadaEscolhida;
 
@@ -242,6 +253,7 @@
     private async Task CarregarTravas()
     {
         _travadas = await TravaSvc.RodadasTravadasAsync(CancellationToken.None);
+        _depoisDoJogo = await TravaSvc.RetratosDepoisDoJogoAsync(CancellationToken.None);
         _paraTravar = await TravaSvc.RodadasParaTravarAsync(CancellationToken.None);
         var livres = _paraTravar.Where(r => !_travadas.Any(t => t.RodadaId == r.RodadaId)).ToList();
         if (!livres.Any(r => r.RodadaId == _rodadaEscolhida))
@@ -273,6 +285,27 @@
         {
             await TravaSvc.GravarAsync(t.RodadaId, CancellationToken.None);
             _ok.Add($"O Editor PES agora recebe as escalações de {t.Competicao} · rodada {t.Numero}. Atualize o save antes de gravar.");
+            await CarregarTravas();
+        }
+        catch (Exception ex) { _erro = ex.Message; }
+        finally { _ocupado = false; }
+    }
+
+    private static string DiferencaDoJogo(RetratoDepoisDoJogoDto m) =>
+        m.Entram.Count == 0 && m.Saem.Count == 0
+            ? " Mesmos titulares; mudou lugar, banco, função ou instrução."
+            : $" No jogo: {string.Join(", ", m.Entram)} no lugar de {string.Join(", ", m.Saem)}.";
+
+    private async Task UsarADoJogo(RetratoDepoisDoJogoDto m)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm",
+                $"Usar nesta rodada a escalação do {m.Nome} que foi para o jogo em {Brasilia(m.NoJogoDesde):dd/MM HH:mm}?{DiferencaDoJogo(m)} A escalação que o time salvou depois continua valendo para a próxima rodada."))
+            return;
+        _erro = null; _ok.Clear(); _ocupado = true;
+        try
+        {
+            await TravaSvc.UsarADoJogoAsync(m.RodadaId, m.TimeId, CancellationToken.None);
+            _ok.Add($"{m.Nome}: esta rodada vale com a escalação que está no jogo.");
             await CarregarTravas();
         }
         catch (Exception ex) { _erro = ex.Message; }

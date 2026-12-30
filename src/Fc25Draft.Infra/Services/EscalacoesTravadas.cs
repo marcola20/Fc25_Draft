@@ -34,6 +34,22 @@ public static class EscalacoesTravadas
             .Select(s => new RetratoLugar(s.SlotCode, s.DisplayName, s.IsBench, s.Order, s.PlayerId))
             .ToList());
 
+    /// <summary>O mesmo retrato a partir da escalação guardada como vista (<c>TeamLineup.LastSeenSnapshotJson</c>).</summary>
+    public static RetratoEscalacao Retrato(TeamLineupDto l) => new(
+        l.LineupId, l.Name, l.Formation, l.AutoSubstitution, l.UpdatedAtUtc,
+        l.Roles.Captain?.PlayerId, l.Roles.ShortFreeKick1?.PlayerId, l.Roles.ShortFreeKick2?.PlayerId, l.Roles.LongFreeKick?.PlayerId,
+        l.Roles.Penalties?.PlayerId, l.Roles.CornerLeft?.PlayerId, l.Roles.CornerRight?.PlayerId,
+        l.Roles.AttackingPlayer1?.PlayerId, l.Roles.AttackingPlayer2?.PlayerId, l.Roles.AttackingPlayer3?.PlayerId,
+        l.OffensiveInstructions,
+        l.DefensiveInstructions,
+        l.AdvancedInstructions is { } a
+            ? new TeamLineupAdvancedInstructionsSaveDto(a.Attack1, a.AttackPlayer1Id, a.Attack2, a.AttackPlayer2Id,
+                a.Defense1, a.DefensePlayer1Id, a.Defense2, a.DefensePlayer2Id)
+            : null,
+        l.Starters.Concat(l.Bench).OrderBy(s => s.IsBench).ThenBy(s => s.Order)
+            .Select(s => new RetratoLugar(s.SlotCode, s.DisplayName, s.IsBench, s.Order, s.Player?.PlayerId))
+            .ToList());
+
     public static string Serializar(RetratoEscalacao r) => JsonSerializer.Serialize(r, Opcoes);
 
     public static RetratoEscalacao? Ler(string? json) =>

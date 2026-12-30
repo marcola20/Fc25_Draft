@@ -36,5 +36,13 @@ public sealed record RodadaTravadaDto(
 
 public sealed record TimeTravadoDto(Guid TimeId, string Nome, bool SemEscalacao);
 
+/// <summary>
+/// Time travado com uma escalação salva depois da última que foi para o jogo. <paramref name="Entram"/> e
+/// <paramref name="Saem"/>: titulares que mudam se o retrato voltar para a que está no jogo.
+/// </summary>
+public sealed record RetratoDepoisDoJogoDto(
+    Guid RodadaId, Guid TimeId, string Nome, DateTime MudouEm, DateTime NoJogoDesde,
+    IReadOnlyList<string> Entram, IReadOnlyList<string> Saem);
+
 /// <summary>Aviso da tela de escalação: o jogo do time está sendo gravado com a escalação de quando travou.</summary>
 public sealed record TravaDoTimeDto(string Competicao, int Rodada, string Adversario, DateTime TravadaEm, bool MudouDesdeEntao);

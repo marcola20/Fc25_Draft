@@ -26,6 +26,18 @@ public interface ITravaEscalacaoService
     /// <summary>Desmarca: os times voltam a valer com a escalação ativa de agora.</summary>
     Task DestravarAsync(Guid rodadaId, CancellationToken ct);
 
+    /// <summary>
+    /// Times cujo retrato foi salvo depois da última escalação que o Editor PES pôs no jogo (a "vista"): acontece
+    /// quando a rodada começou a ser gravada antes de ser marcada.
+    /// </summary>
+    Task<IReadOnlyList<RetratoDepoisDoJogoDto>> RetratosDepoisDoJogoAsync(CancellationToken ct);
+
+    /// <summary>
+    /// Troca o retrato do time nessa rodada pela última escalação vista (a que está no jogo). A escalação ativa do
+    /// time não muda.
+    /// </summary>
+    Task UsarADoJogoAsync(Guid rodadaId, Guid timeId, CancellationToken ct);
+
     /// <summary>Trava mais recente do time (para o aviso na tela de escalação), ou nulo.</summary>
     Task<TravaDoTimeDto?> TravaDoTimeAsync(Guid timeId, CancellationToken ct);
 }

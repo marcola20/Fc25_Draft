@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
 using Fc25Draft.Core.Enums;
@@ -135,6 +136,72 @@ public class TravaEscalacaoService : ITravaEscalacaoService
 
     public async Task DestravarAsync(Guid rodadaId, CancellationToken ct) =>
         await _db.EscalacoesTravadas.Where(x => x.RodadaId == rodadaId).ExecuteDeleteAsync(ct);
+
+    public async Task<IReadOnlyList<RetratoDepoisDoJogoDto>> RetratosDepoisDoJogoAsync(CancellationToken ct)
+    {
+        var achados = await RetratosComVistaAsync(null, null, ct);
+        var ids = achados
+            .SelectMany(a => Titulares(a.Retrato).Concat(Titulares(a.Vista)))
+            .Distinct().ToList();
+        var nomes = await _db.Players.AsNoTracking()
+            .Where(p => ids.Contains(p.PlayerId))
+            .ToDictionaryAsync(p => p.PlayerId, p => p.Name, ct);
+        List<string> Nomes(IEnumerable<int> jogadores) => jogadores.Select(id => nomes.GetValueOrDefault(id) ?? $"#{id}").ToList();
+
+        return achados
+            .OrderBy(a => a.Nome)
+            .Select(a => new RetratoDepoisDoJogoDto(a.RodadaId, a.TimeId, a.Nome, a.Retrato.UpdatedAt, a.VistaEm,
+                Nomes(Titulares(a.Vista).Except(Titulares(a.Retrato))),
+                Nomes(Titulares(a.Retrato).Except(Titulares(a.Vista)))))
+            .ToList();
+    }
+
+    public async Task UsarADoJogoAsync(Guid rodadaId, Guid timeId, CancellationToken ct)
+    {
+        var achados = await RetratosComVistaAsync(rodadaId, timeId, ct);
+        if (achados.Count == 0)
+            throw new InvalidOperationException("Este time já está com a escalação que foi para o jogo.");
+
+        foreach (var a in achados)
+        {
+            var json = EscalacoesTravadas.Serializar(a.Vista);
+            await _db.EscalacoesTravadas.Where(x => x.Id == a.Id)
+                .ExecuteUpdateAsync(s => s.SetProperty(x => x.Retrato, json), ct);
+        }
+    }
+
+    private sealed record RetratoComVista(
+        Guid Id, Guid RodadaId, Guid TimeId, string Nome, RetratoEscalacao Retrato, RetratoEscalacao Vista, DateTime VistaEm);
+
+    /// <summary>Retratos salvos pelo time depois da última vez que a escalação foi vista, com a versão vista.</summary>
+    private async Task<List<RetratoComVista>> RetratosComVistaAsync(Guid? rodadaId, Guid? timeId, CancellationToken ct)
+    {
+        var travadas = await _db.EscalacoesTravadas.AsNoTracking()
+            .Where(x => x.Retrato != null && x.Partida.Status != PartidaStatus.Encerrada
+                        && (rodadaId == null || x.RodadaId == rodadaId) && (timeId == null || x.TimeId == timeId))
+            .Select(x => new { x.Id, x.RodadaId, x.TimeId, Nome = x.Time.TeamName, x.Retrato })
+            .ToListAsync(ct);
+        var retratos = travadas.Select(x => (Linha: x, Retrato: EscalacoesTravadas.Ler(x.Retrato)!)).ToList();
+
+        var ids = retratos.Select(x => x.Retrato.LineupId).Distinct().ToList();
+        var vistas = await _db.TeamLineups.AsNoTracking()
+            .Where(l => ids.Contains(l.LineupId) && l.LastSeenSnapshotJson != null && l.LastSeenAtUtc != null)
+            .Select(l => new { l.LineupId, Json = l.LastSeenSnapshotJson!, Em = l.LastSeenAtUtc!.Value })
+            .ToDictionaryAsync(l => l.LineupId, ct);
+
+        var achados = new List<RetratoComVista>();
+        foreach (var (linha, retrato) in retratos)
+        {
+            if (!vistas.TryGetValue(retrato.LineupId, out var v) || retrato.UpdatedAt <= v.Em) continue;
+            if (JsonSerializer.Deserialize<TeamLineupDto>(v.Json) is not { } vista) continue;
+            achados.Add(new RetratoComVista(linha.Id, linha.RodadaId, linha.TimeId, linha.Nome, retrato,
+                EscalacoesTravadas.Retrato(vista), v.Em));
+        }
+        return achados;
+    }
+
+    private static IEnumerable<int> Titulares(RetratoEscalacao r) =>
+        r.Lugares.Where(l => !l.IsBench && l.PlayerId is not null).Select(l => l.PlayerId!.Value);
 
     public async Task<TravaDoTimeDto?> TravaDoTimeAsync(Guid timeId, CancellationToken ct)
     {
