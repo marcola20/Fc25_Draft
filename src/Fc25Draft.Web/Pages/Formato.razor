@@ -532,7 +532,18 @@
             A <strong>janela de transferências</strong> fecha na véspera da <strong>Supercopa</strong>, que abre a temporada,
             e a <strong>Série A</strong> estreia no sábado seguinte. Daí em diante o ritmo é fixo: <strong>Série B</strong> na terça,
             <strong>Série A</strong> na quinta e <strong>Copa</strong> no sábado. A Série A tem mais rodadas e termina depois;
-            a temporada fecha com o <strong>playoff de acesso</strong>.
+            @if (_calendario.FirstOrDefault(d => d.Tipo == TipoCompetition.Copa && d.Detalhe == CalendarioTemporada.FinalDaCopa) is { } finalDaCopa
+                 && finalDaCopa.Quando.DayOfWeek != CalendarioTemporada.DiaDaCopa)
+            {
+                <text>
+                    o <strong>playoff de acesso</strong> decide a última vaga, e a <strong>final da Copa</strong> é
+                    na @finalDaCopa.Quando.ToString("dddd, dd/MM", Br).
+                </text>
+            }
+            else
+            {
+                <text>a temporada fecha com o <strong>playoff de acesso</strong>.</text>
+            }
             @if (_calendario.FirstOrDefault(d => d.Abre is not null) is { Abre: DateTime abreNoMeio } janelaDoMeio)
             {
                 <text>
@@ -545,6 +556,10 @@
                 <text>
                     A <strong>Liga de Base</strong> (os jovens sem clube, vitrine do draft) joga em turno único, 9 rodadas,
                     três por semana: <strong>segunda, quarta e sexta</strong>, e termina antes do fim da temporada.
+                    @if (_calendario.Any(d => d.Divisao == Divisao.Base && d.Edicao > 1 && d.Quando.DayOfWeek == DayOfWeek.Sunday))
+                    {
+                        <text>A 2ª edição joga também no <strong>domingo</strong>.</text>
+                    }
                     Empate em pontos no 1º lugar vai a uma <strong>final</strong> em jogo único.
                 </text>
             }

@@ -89,6 +89,10 @@ internal static class CalendarioDaTemporada
             .Select(r => new { r.Liga.Tipo, r.Liga.Divisao, r.LigaId, r.Numero, DataHora = r.DataHora!.Value })
             .ToListAsync(ct);
         var edicaoDaLiga = await EdicoesDaBaseAsync(db, temporada, ct);
+        var finalDaCopa = await db.AberturasTemporada.AsNoTracking()
+            .Where(a => a.Temporada == temporada)
+            .Select(a => a.FinalDaCopa)
+            .FirstOrDefaultAsync(ct);
 
         return CalendarioTemporada.ComDatasGravadas(calendario, d =>
             d.Tipo == TipoCompetition.Supercopa
@@ -96,7 +100,8 @@ internal static class CalendarioDaTemporada
                 : d.Rodada is int numero
                     ? rodadas.FirstOrDefault(r => r.Tipo == d.Tipo && r.Divisao == d.Divisao && r.Numero == numero
                                                   && (d.Divisao != Divisao.Base || edicaoDaLiga.GetValueOrDefault(r.LigaId, 1) == (d.Edicao ?? 1)))?.DataHora
-                    : null);
+                    : null,
+            finalDaCopa);
     }
 
     /// <summary>Edição de cada Liga de Base da temporada (1, 2…), na ordem em que foram criadas.</summary>
