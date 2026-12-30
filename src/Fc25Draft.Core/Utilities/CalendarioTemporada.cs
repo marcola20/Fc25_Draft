@@ -148,10 +148,9 @@ public static class CalendarioTemporada
 
     /// <summary>
     /// Troca a data das rodadas que já têm data gravada (mudada à mão ou aplicada antes) e põe o
-    /// calendário na ordem cronológica, renumerando. O mata-mata da Copa não tem data própria: a
-    /// primeira fase fica uma semana depois da última rodada dos grupos (mesmo dia e hora) e as
-    /// seguintes no sábado de cada semana depois dela (decisão de 13/12/2026: em 2011 a fase de liga
-    /// acaba numa segunda, o playoff fica na segunda seguinte e o resto volta para o sábado). O resto
+    /// calendário na ordem cronológica, renumerando. O mata-mata da Copa não tem data própria: cada fase
+    /// fica num sábado, a partir do primeiro depois da última rodada dos grupos, na hora dela (decisão
+    /// de 29/12/2026: em 2011 a fase de liga acabou no domingo 27/12 e o playoff é no sábado 02/01). O resto
     /// (mercado, playoff de acesso) segue a conta a partir da abertura.
     /// </summary>
     public static IReadOnlyList<DataDaTemporada> ComDatasGravadas(
@@ -166,14 +165,12 @@ public static class CalendarioTemporada
             .MaxBy(d => d.Rodada);
         if (ultimaDosGrupos is not null)
         {
-            DateTime? anterior = null;
+            var anterior = ultimaDosGrupos.Quando;
             datas = datas
                 .Select(d =>
                 {
                     if (d.Tipo != TipoCompetition.Copa || d.Rodada is not null) return d;
-                    var quando = anterior is DateTime fase
-                        ? ProximoDia(fase.Date, DiaDaCopa) + ultimaDosGrupos.Quando.TimeOfDay
-                        : ultimaDosGrupos.Quando.AddDays(7);
+                    var quando = ProximoDia(anterior.Date, DiaDaCopa) + ultimaDosGrupos.Quando.TimeOfDay;
                     anterior = quando;
                     return d with { Quando = quando };
                 })
