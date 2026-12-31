@@ -299,7 +299,7 @@ public class AposentadoriaService : IAposentadoriaService
     public async Task<IReadOnlyList<PlantaoNoticiaDto>> GetNoticiasAsync(CancellationToken ct)
     {
         var jogadores = await _db.Players.AsNoTracking()
-            .Where(p => p.DespedidaAnunciadaEm != null || p.AposentadoEm != null)
+            .Where(p => p.InativoEm == null && (p.DespedidaAnunciadaEm != null || p.AposentadoEm != null))
             .Select(p => new
             {
                 p.PlayerId, p.Name, p.Age, p.UltimaTemporada, p.DespedidaAnunciadaEm, p.AposentadoNaTemporada, p.AposentadoEm,

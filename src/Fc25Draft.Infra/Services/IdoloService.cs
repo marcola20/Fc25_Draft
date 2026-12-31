@@ -128,7 +128,8 @@ public class IdoloService : IIdoloService
     private async Task<IReadOnlyList<IdoloDto>> MontarAsync(int? jogadorId, Guid? timeId, CancellationToken ct)
     {
         var linhas = await _db.Idolos.AsNoTracking()
-            .Where(i => (jogadorId == null || i.JogadorId == jogadorId) && (timeId == null || i.TimeId == timeId))
+            // Inativado pelo admin não aparece; a linha fica guardada e volta se ele for reativado.
+            .Where(i => i.Jogador.InativoEm == null && (jogadorId == null || i.JogadorId == jogadorId) && (timeId == null || i.TimeId == timeId))
             .Select(i => new
             {
                 i.IdoloId, i.JogadorId, i.Jogador.Name, Posicao = i.Jogador.Position.Name, i.Jogador.Overall,

@@ -14,7 +14,7 @@ internal static class CamisasAposentadas
     /// <summary>As camisas aposentadas dos clubes pedidos (o filtro vem antes de montar a linha, para o EF traduzir).</summary>
     public static IQueryable<Linha> DosTimes(DraftDbContext db, IReadOnlyCollection<Guid> times) =>
         db.Idolos
-            .Where(i => times.Contains(i.TimeId)
+            .Where(i => times.Contains(i.TimeId) && i.Jogador.InativoEm == null
                         && i.Jogador.AposentadoEm != null && i.Jogador.TimeAoSeAposentar == i.TimeId
                         && i.Jogador.NumeroAoSeAposentar != null)
             .Select(i => new Linha(i.TimeId, i.Jogador.NumeroAoSeAposentar!.Value, i.JogadorId, i.Jogador.Name));

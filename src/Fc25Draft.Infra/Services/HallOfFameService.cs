@@ -165,6 +165,7 @@ public class HallOfFameService : IHallOfFameService
     public async Task<IReadOnlyList<HallDaFamaJogadorDto>> JogadoresAsync(CancellationToken ct)
     {
         var lista = await _db.Set<HallDaFamaJogador>().AsNoTracking()
+            .Where(h => h.Player.InativoEm == null)
             .Select(h => new
             {
                 h.HallDaFamaJogadorId, h.PlayerId, h.Player.Name, Posicao = h.Player.Position.Name, h.Player.Overall,
