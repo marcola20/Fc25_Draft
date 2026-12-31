@@ -136,6 +136,7 @@ public class TermometroMercadoService : ITermometroMercadoService
         TransferType.TeamSale => chegando ? "Compra" : "Venda",
         TransferType.TeamTrade => "Troca",
         TransferType.QuickSell => "Venda rápida",
+        TransferType.Organizacao => "Organização",
         TransferType.ExpansionDraft => "Draft de expansão",
         TransferType.Loan => chegando ? "Empréstimo" : "Emprestado",
         TransferType.LoanReturn => chegando ? "Volta de empréstimo" : "Fim de empréstimo",

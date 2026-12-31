@@ -17,3 +17,6 @@ public record AdminSwapPlayersRequestDto(
     string? Reason);
 
 public record AdminMovePlayerRequestDto(Guid PlayerId, Guid ToTeamId, string? Reason);
+
+/// <summary>Quem sai do time (fica livre) e quem entra (jogador livre). Um dos dois pode ficar vazio.</summary>
+public record AdminTirarEColocarRequestDto(Guid TeamId, Guid? SaiPlayerId, int? EntraPlayerId, string? Reason);

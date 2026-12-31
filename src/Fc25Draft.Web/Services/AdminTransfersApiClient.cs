@@ -38,6 +38,13 @@ public class AdminTransfersApiClient
         return await ReadMessageAsync(response);
     }
 
+    public async Task<string> TirarEColocarAsync(AdminTirarEColocarRequestDto request, CancellationToken ct = default)
+    {
+        var client = await _clientFactory.CreateAsync(includeAdminToken: true);
+        var response = await client.PostAsJsonAsync("api/admin/transfer/tirar-e-colocar", request, ct);
+        return await ReadMessageAsync(response);
+    }
+
     public async Task<string> AdjustBudgetAsync(AdminAdjustBudgetRequestDto request, CancellationToken ct = default)
     {
         var client = await _clientFactory.CreateAsync(includeAdminToken: true);

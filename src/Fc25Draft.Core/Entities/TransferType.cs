@@ -12,5 +12,7 @@ public enum TransferType
     LoanReturn = 7,
     LoanPurchase = 8,
     /// <summary>Saiu do clube porque se aposentou (sem destino).</summary>
-    Aposentadoria = 9
+    Aposentadoria = 9,
+    /// <summary>A organização tirou do time (sem destino) ou colocou um jogador livre nele (sem origem).</summary>
+    Organizacao = 10
 }

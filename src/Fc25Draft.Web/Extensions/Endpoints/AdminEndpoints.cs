@@ -245,6 +245,36 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 }
             });
 
+            // Tira um jogador do time (fica livre) e/ou coloca um jogador livre nele.
+            adminTransferApi.MapPost("/tirar-e-colocar", async (
+                HttpContext httpContext,
+                AdminTirarEColocarRequestDto request,
+                AdminTransferService adminTransferService,
+                CancellationToken ct) =>
+            {
+                if (!EndpointHelpers.TryGetAdminToken(httpContext, out var adminToken, out var errorResult))
+                    return errorResult!;
+
+                try
+                {
+                    var message = await adminTransferService.TirarEColocarAsync(
+                        adminToken!, request.TeamId, request.SaiPlayerId, request.EntraPlayerId, request.Reason, ct);
+                    return Results.Ok(new { message });
+                }
+                catch (AdminForbiddenException ex)
+                {
+                    return Results.Json(new { message = ex.Message }, statusCode: StatusCodes.Status403Forbidden);
+                }
+                catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+                {
+                    return Results.BadRequest(new { message = ex.Message });
+                }
+                catch (KeyNotFoundException ex)
+                {
+                    return Results.NotFound(new { message = ex.Message });
+                }
+            });
+
             adminTransferApi.MapPost("/move", async (
                 HttpContext httpContext,
                 AdminMovePlayerRequestDto request,

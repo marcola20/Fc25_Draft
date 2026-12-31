@@ -606,17 +606,7 @@ public partial class AdminTransferService
                 .ConfigureAwait(false);
             if (hasActiveListing) throw new InvalidOperationException("Remova o jogador do mercado antes de concluir a movimentação.");
 
-            // Atleta de academia sai só por draft ou leilão (é o que paga a academia e registra a saída). Complemento sai à mão.
-            var vinculoAcademia = await _dbContext.AcademiaVinculos
-                .FirstOrDefaultAsync(v => v.PlayerId == player.PlayerId && v.SaidaEm == null, ctoken).ConfigureAwait(false);
-            if (vinculoAcademia is { Complemento: false })
-                throw new InvalidOperationException(
-                    $"{player.Name} é atleta de academia: sai pelo draft ou pelo leilão. Para movê-lo à mão, tire-o da academia antes (Admin → Academias).");
-            if (vinculoAcademia is not null)
-            {
-                vinculoAcademia.SaidaEm = now;
-                vinculoAcademia.MotivoSaida = "ADMIN";
-            }
+            await TirarDaAcademiaAsync(player, now, ctoken).ConfigureAwait(false);
 
             var currentToTeamCount = await _dbContext.Players.CountAsync(p => p.CurrentTeamId == toTeamId, ctoken).ConfigureAwait(false);
             var finalToTeamCount = currentToTeamCount + (fromTeamId != toTeamId ? 1 : 0);
@@ -669,6 +659,131 @@ public partial class AdminTransferService
             await _dbContext.AdminActionsLogs.AddAsync(logEntry, ctoken).ConfigureAwait(false);
             await _dbContext.SaveChangesAsync(ctoken).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Tira um jogador do time (ele fica livre) e/ou coloca um jogador livre no lugar, de uma vez. Não mexe em caixa,
+    /// overall nem nos limites da temporada.
+    /// </summary>
+    public async Task<string> TirarEColocarAsync(string adminToken, Guid teamId, Guid? saiPlayerId, int? entraPlayerId, string? reason, CancellationToken ct)
+    {
+        if (teamId == Guid.Empty) throw new ArgumentException("Selecione o time.", nameof(teamId));
+        if (saiPlayerId is null && entraPlayerId is null) throw new ArgumentException("Escolha quem sai, quem entra ou os dois.");
+
+        var adminTokenGuid = await EnsureValidAdminTokenAsync(adminToken, ct).ConfigureAwait(false);
+        var normalizedReason = NormalizeReason(reason);
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
+        var mensagem = "";
+
+        await RunInExecutionStrategyAsync(async ctoken =>
+        {
+            var timeNome = await _dbContext.Teams.Where(t => t.TeamId == teamId).Select(t => t.TeamName)
+                .FirstOrDefaultAsync(ctoken).ConfigureAwait(false)
+                ?? throw new KeyNotFoundException("Time não encontrado.");
+
+            Player? sai = null, entra = null;
+            if (saiPlayerId is Guid saiId)
+            {
+                sai = await _dbContext.Players.Include(p => p.TeamRosters)
+                    .FirstOrDefaultAsync(p => p.PlayerGuid == saiId, ctoken).ConfigureAwait(false)
+                    ?? throw new KeyNotFoundException("O jogador que sai não foi encontrado.");
+                if (!PlayerBelongsToTeam(sai, teamId))
+                    throw new InvalidOperationException($"{sai.Name} não está no {timeNome}.");
+            }
+            if (entraPlayerId is int entraId)
+            {
+                entra = await _dbContext.Players.Include(p => p.TeamRosters)
+                    .FirstOrDefaultAsync(p => p.PlayerId == entraId, ctoken).ConfigureAwait(false)
+                    ?? throw new KeyNotFoundException("O jogador que entra não foi encontrado.");
+                if (entra.InativoEm is not null)
+                    throw new InvalidOperationException($"{entra.Name} está inativo: reative-o em Jogadores antes.");
+                if (entra.AposentadoNaTemporada is not null)
+                    throw new InvalidOperationException($"{entra.Name} está aposentado.");
+                if (entra.CurrentTeamId is not null || entra.TeamRosters.Count > 0)
+                    throw new InvalidOperationException($"{entra.Name} já está em um time. Use a aba Troca ou Mover.");
+            }
+
+            var ids = new[] { sai, entra }.OfType<Player>().Select(p => p.PlayerId).ToArray();
+            await EnsureNotOnLoanAsync(ids, ctoken).ConfigureAwait(false);
+            var noMercado = await _dbContext.MarketItems.AsNoTracking()
+                .Where(i => ids.Contains(i.PlayerId) && i.Status == MarketItemStatus.Active)
+                .Select(i => i.Player.Name).FirstOrDefaultAsync(ctoken).ConfigureAwait(false);
+            if (noMercado is not null)
+                throw new InvalidOperationException($"{noMercado} está no leilão. Tire-o do mercado antes.");
+
+            if (entra is not null)
+            {
+                await TirarDaAcademiaAsync(entra, now, ctoken).ConfigureAwait(false);
+                var elenco = await _dbContext.Players.CountAsync(p => p.CurrentTeamId == teamId, ctoken).ConfigureAwait(false);
+                var maximo = await MaximoDeElencoAsync(ctoken).ConfigureAwait(false);
+                if (sai is null && elenco + 1 > maximo)
+                    throw new InvalidOperationException($"O {timeNome} passaria do limite de {maximo} jogadores. Escolha também quem sai.");
+            }
+
+            await PropostasPendentes.CancelarComJogadoresAsync(_dbContext, ids, null,
+                "a organização mudou um jogador dela de time.", now, ctoken).ConfigureAwait(false);
+
+            if (sai is not null)
+            {
+                sai.CurrentTeamId = null;
+                _dbContext.TeamRosters.RemoveRange(sai.TeamRosters.ToList());
+                _dbContext.TransferHistories.Add(Historico(sai, teamId, null));
+            }
+            if (entra is not null)
+            {
+                entra.CurrentTeamId = teamId;
+                _dbContext.TeamRosters.Add(new TeamRoster { PlayerId = entra.PlayerId, TeamId = teamId });
+                _dbContext.TransferHistories.Add(Historico(entra, null, teamId));
+            }
+
+            _dbContext.AdminActionsLogs.Add(new AdminActionsLog
+            {
+                ActionId = Guid.NewGuid(),
+                ActionType = AdminActionType.TirarEColocarJogador,
+                PerformedBy = adminTokenGuid.ToString(),
+                PayloadJson = JsonSerializer.Serialize(new { teamId, saiu = sai?.Name, entrou = entra?.Name, reason = normalizedReason }, JsonOptions),
+                CreatedAtUtc = now
+            });
+            await _dbContext.SaveChangesAsync(ctoken).ConfigureAwait(false);
+
+            mensagem = (sai, entra) switch
+            {
+                (not null, not null) => $"{timeNome}: saiu {sai.Name} (agora está livre) e entrou {entra.Name}.",
+                (not null, null) => $"{sai.Name} saiu do {timeNome} e agora está livre.",
+                _ => $"{entra!.Name} entrou no {timeNome}."
+            };
+        }, ct).ConfigureAwait(false);
+
+        return mensagem;
+
+        TransferHistory Historico(Player p, Guid? de, Guid? para) => new()
+        {
+            TransferId = Guid.NewGuid(),
+            Type = TransferType.Organizacao,
+            PlayerId = p.PlayerId,
+            FromTeamId = de,
+            ToTeamId = para,
+            Notes = normalizedReason,
+            PerformedBy = adminTokenGuid.ToString(),
+            PerformedAtUtc = now,
+            OldOverall = p.Overall,
+            NewOverall = p.Overall
+        };
+    }
+
+    /// <summary>
+    /// Atleta de academia sai só por draft ou leilão (é o que paga a academia e registra a saída). Complemento sai à mão.
+    /// </summary>
+    private async Task TirarDaAcademiaAsync(Player player, DateTime now, CancellationToken ct)
+    {
+        var vinculo = await _dbContext.AcademiaVinculos
+            .FirstOrDefaultAsync(v => v.PlayerId == player.PlayerId && v.SaidaEm == null, ct).ConfigureAwait(false);
+        if (vinculo is null) return;
+        if (!vinculo.Complemento)
+            throw new InvalidOperationException(
+                $"{player.Name} é atleta de academia: sai pelo draft ou pelo leilão. Para movê-lo à mão, tire-o da academia antes (Admin → Academias).");
+        vinculo.SaidaEm = now;
+        vinculo.MotivoSaida = "ADMIN";
     }
 
     private async Task<Guid> EnsureValidAdminTokenAsync(string adminToken, CancellationToken ct)

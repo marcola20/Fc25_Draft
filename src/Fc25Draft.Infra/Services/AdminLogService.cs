@@ -67,6 +67,7 @@ public class AdminLogService : IAdminLogService
         AdminActionType.TirarLenda => "Tirou uma lenda do álbum",
         AdminActionType.AtualizarAlbum => "Atualizou o álbum com os elencos de hoje",
         AdminActionType.FigurinhasEspeciais => "Mexeu nas páginas especiais do álbum",
+        AdminActionType.TirarEColocarJogador => "Tirou/colocou jogador no time",
         AdminActionType.LimparPacotesAntigos => "Tirou os pacotes fechados da temporada passada",
         _ => tipo.ToString()
     };

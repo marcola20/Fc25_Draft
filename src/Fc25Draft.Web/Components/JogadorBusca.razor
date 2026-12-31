@@ -33,6 +33,8 @@
 
 @code {
     [Parameter] public string Placeholder { get; set; } = "Buscar jogador pelo nome";
+    /// <summary>Só quem está sem time.</summary>
+    [Parameter] public bool SoLivres { get; set; }
     [Parameter] public EventCallback<PlayerListItemDto> OnEscolhido { get; set; }
 
     private const int MaxResultados = 8;
@@ -60,7 +62,7 @@
         try
         {
             await Task.Delay(250, cts.Token);
-            var pagina = await PlayersApi.GetAsync(_termo.Trim(), null, onlyAvailable: false, null, null,
+            var pagina = await PlayersApi.GetAsync(_termo.Trim(), null, onlyAvailable: SoLivres, null, null,
                 "overall", "desc", 1, MaxResultados, ct: cts.Token);
             if (cts.IsCancellationRequested) return;
 

@@ -60,6 +60,12 @@ else
             </button>
         </li>
         <li class="nav-item">
+            <button type="button" class="nav-link @(selectedTab == "tirar" ? "active" : null)"
+                    @onclick='() => SelectTab("tirar")'>
+                Tirar e colocar
+            </button>
+        </li>
+        <li class="nav-item">
             <button type="button" class="nav-link @(selectedTab == "budget" ? "active" : null)"
                     @onclick='() => SelectTab("budget")'>
                 Ajustar orçamento
@@ -418,6 +424,62 @@ else
                 </EditForm>
             </div>
             break;
+        case "tirar":
+            <div>
+                @if (!string.IsNullOrEmpty(tirarSuccessMessage))
+                {
+                    <div class="alert alert-success" role="alert">@tirarSuccessMessage</div>
+                }
+                @if (!string.IsNullOrEmpty(tirarErrorMessage))
+                {
+                    <div class="alert alert-danger" role="alert">@tirarErrorMessage</div>
+                }
+
+                <p class="text-muted">Quem sai fica livre, sem time. Quem entra precisa estar livre. O caixa, o overall e os limites da temporada não mudam.</p>
+
+                <div class="row g-3">
+                    <div class="col-lg-4">
+                        <label class="form-label" for="tirar-time">Time</label>
+                        <select id="tirar-time" class="form-select" @bind="tirarTeamId" @bind:after="() => tirarSaiId = Guid.Empty">
+                            <option value="@Guid.Empty">Selecione</option>
+                            @foreach (var team in teams)
+                            {
+                                <option value="@team.TeamId">@team.TeamName</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-4">
+                        <label class="form-label" for="tirar-sai">Quem sai</label>
+                        <select id="tirar-sai" class="form-select" @bind="tirarSaiId" disabled="@(tirarTeamId == Guid.Empty)">
+                            <option value="@Guid.Empty">Ninguém</option>
+                            @foreach (var player in GetPlayersForTeam(tirarTeamId))
+                            {
+                                <option value="@player.PlayerId">@player.Name (@player.Position) - OVR @player.Overall</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="col-lg-4">
+                        <span class="form-label d-inline-block">Quem entra</span>
+                        @if (tirarEntra is null)
+                        {
+                            <JogadorBusca Placeholder="Buscar jogador livre pelo nome" SoLivres="true" OnEscolhido="p => tirarEntra = p" />
+                        }
+                        else
+                        {
+                            <div class="d-flex align-items-center gap-2">
+                                <span>@tirarEntra.Name (@tirarEntra.PositionName) - OVR @tirarEntra.Overall</span>
+                                <button type="button" class="btn btn-sm btn-outline-secondary" @onclick="() => tirarEntra = null">Trocar</button>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="mt-3">
+                    <button type="button" class="btn btn-primary" @onclick="SubmitTirarEColocarAsync"
+                            disabled="@(isSubmittingTirar || tirarTeamId == Guid.Empty || (tirarSaiId == Guid.Empty && tirarEntra is null))">Confirmar</button>
+                </div>
+            </div>
+            break;
         case "budget":
             <div>
                 @if (!string.IsNullOrEmpty(budgetSuccessMessage))
@@ -744,6 +806,12 @@ else
     private string? swapErrorMessage;
     private string? moveSuccessMessage;
     private string? moveErrorMessage;
+    private Guid tirarTeamId;
+    private Guid tirarSaiId;
+    private PlayerListItemDto? tirarEntra;
+    private bool isSubmittingTirar;
+    private string? tirarSuccessMessage;
+    private string? tirarErrorMessage;
     private string? budgetSuccessMessage;
     private string? budgetErrorMessage;
     private string? marketSuccessMessage;
@@ -1446,6 +1514,39 @@ else
         }
     }
 
+    private async Task SubmitTirarEColocarAsync()
+    {
+        if (isSubmittingTirar) return;
+
+        var sai = playersById.GetValueOrDefault(tirarSaiId);
+        var acoes = new List<string>();
+        if (sai is not null) acoes.Add($"tirar {sai.Name}");
+        if (tirarEntra is not null) acoes.Add($"colocar {tirarEntra.Name}");
+        if (acoes.Count == 0 || !teamsById.TryGetValue(tirarTeamId, out var time)) return;
+
+        isSubmittingTirar = true;
+        tirarErrorMessage = null;
+        tirarSuccessMessage = null;
+        try
+        {
+            if (!await JSRuntime.InvokeAsync<bool>("confirm", $"{time.TeamName}: {string.Join(" e ", acoes)}?")) return;
+
+            tirarSuccessMessage = await AdminTransfersApiClient.TirarEColocarAsync(
+                new AdminTirarEColocarRequestDto(tirarTeamId, sai?.PlayerId, tirarEntra?.PlayerId, null));
+            tirarSaiId = Guid.Empty;
+            tirarEntra = null;
+            await LoadDataAsync();
+        }
+        catch (Exception ex)
+        {
+            tirarErrorMessage = ex.Message;
+        }
+        finally
+        {
+            isSubmittingTirar = false;
+        }
+    }
+
     private async Task SubmitAdjustBudgetAsync()
     {
         if (adjustModel.TeamId == Guid.Empty)
@@ -1615,6 +1716,8 @@ else
         swapErrorMessage = null;
         moveSuccessMessage = null;
         moveErrorMessage = null;
+        tirarSuccessMessage = null;
+        tirarErrorMessage = null;
         budgetSuccessMessage = null;
         budgetErrorMessage = null;
     }

@@ -15,6 +15,7 @@ public static class TransferTypeExtensions
         TransferType.LoanReturn => "Fim de empréstimo",
         TransferType.LoanPurchase => "Compra após empréstimo",
         TransferType.Aposentadoria => "Aposentadoria",
+        TransferType.Organizacao => "Organização",
         _ => type.ToString()
     };
 }

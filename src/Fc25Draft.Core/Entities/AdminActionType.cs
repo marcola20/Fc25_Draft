@@ -24,5 +24,8 @@ public enum AdminActionType
     FigurinhasEspeciais = 17,
 
     /// <summary>Tirou os pacotes ainda fechados de antes do lançamento do álbum ativo (os da temporada passada).</summary>
-    LimparPacotesAntigos = 18
+    LimparPacotesAntigos = 18,
+
+    /// <summary>Tirou um jogador do time (fica livre) e/ou colocou um jogador livre nele.</summary>
+    TirarEColocarJogador = 19
 }
