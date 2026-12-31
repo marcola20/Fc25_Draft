@@ -604,7 +604,7 @@ public partial class ResultadoPesService : IResultadoPesService
                 // Liga de base: o time não tem escalação no site; valem os titulares do elenco da base (o sorteio).
                 avisos.Add($"{time.TeamName}: titulares das notas incompletos ({titulares.Count} de 11 identificados); usados os titulares do elenco da base.");
                 var daBase = await _db.LigaBaseJogadores.AsNoTracking()
-                    .Where(j => j.LigaId == liga.LigaId && j.TimeId == time.TeamId && j.Titular)
+                    .Where(j => j.LigaId == liga.LigaId && j.TimeId == time.TeamId && j.Titular && j.Jogador.InativoEm == null)
                     .OrderBy(j => j.Ordem)
                     .Select(j => j.PlayerId)
                     .ToListAsync(ct);

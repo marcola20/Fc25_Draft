@@ -163,8 +163,8 @@ public class PlayerService : IPlayerService
             throw new InvalidOperationException($"{jogador.Name} está no leilão do mercado: tire-o de lá ou espere acabar.");
         if (await _db.AcademiaVinculos.AnyAsync(v => v.PlayerId == id && v.SaidaEm == null, ct))
             throw new InvalidOperationException($"{jogador.Name} está numa academia: tire-o de lá (Admin → Academias) antes de inativar.");
-        if (await _db.LigaBaseJogadores.AnyAsync(j => j.PlayerId == id && j.Liga.Status != LigaStatus.Encerrada, ct))
-            throw new InvalidOperationException($"{jogador.Name} está inscrito numa liga de base em andamento: espere ela acabar.");
+        // A inscrição na liga de base não impede: ela é o elenco de quando a liga foi montada e fica gravada mesmo
+        // depois que ele sai da academia. Os jogos já feitos continuam reconhecendo o jogador por ela.
 
         // Sem clube, qualquer escalação em que ainda apareça é sobra do time antigo.
         foreach (var vaga in await _db.TeamLineupSlots.Where(s => s.PlayerId == id).ToListAsync(ct))
