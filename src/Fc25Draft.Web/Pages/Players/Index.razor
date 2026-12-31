@@ -31,6 +31,7 @@
                 }
                 <InputFile @key="importInputKey" OnChange="OnCsvSelected" accept=".csv" class="d-none" disabled="@isImporting" />
             </label>
+            <button class="btn btn-sm btn-outline-secondary @(verInativos ? "active" : "")" aria-pressed="@(verInativos ? "true" : "false")" @onclick="AlternarInativosAsync">Inativos</button>
         </div>
     }
     <div class="ms-auto">
@@ -162,6 +163,30 @@
     </div>
 }
 
+@if (verInativos && AdminAuth.Pode(Fc25Draft.Core.Enums.AreaAdmin.Jogadores))
+{
+    <div class="painel p-3 mb-3">
+        <h2 class="h6">Jogadores inativos</h2>
+        <p class="text-body-secondary small">Só o admin vê esta lista. Inativo não aparece na busca, no mercado nem no draft, e a página dele não abre.</p>
+        @if (inativos.Count == 0)
+        {
+            <p class="mb-0">Nenhum jogador inativo.</p>
+        }
+        else
+        {
+            <ul class="list-unstyled mb-0">
+                @foreach (var inativo in inativos)
+                {
+                    <li @key="inativo.PlayerId" class="d-flex align-items-center gap-2 py-1">
+                        <span class="flex-grow-1">@inativo.Name <span class="text-body-secondary">(@inativo.PositionName, @inativo.Overall)</span></span>
+                        <button class="btn btn-sm btn-outline-secondary" aria-label="Reativar @inativo.Name" @onclick="() => ReativarAsync(inativo.PlayerId)">Reativar</button>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+}
+
 @if (isLoading)
 {
     <Esqueleto Formato="EsqueletoFormato.Tabela" />
@@ -226,6 +251,7 @@ else
                         {
                             <td class="text-end text-nowrap">
                                 <button class="btn btn-sm btn-outline-secondary btn-icone" title="Editar" aria-label="Editar @player.Name" @onclick="() => EditPlayer(player.PlayerId)"><Icone Nome="pencil" Tamanho="14" /></button>
+                                <button class="btn btn-sm btn-outline-secondary" title="Esconde o jogador do site, sem apagar o histórico" aria-label="Inativar @player.Name" @onclick="() => InativarAsync(player)">Inativar</button>
                                 <button class="btn btn-sm btn-outline-secondary btn-icone acao-perigo" title="Excluir" aria-label="Excluir @player.Name" @onclick="() => ConfirmDelete(player.PlayerId)"><Icone Nome="x" Tamanho="14" /></button>
                             </td>
                         }
@@ -554,6 +580,50 @@ else
         {
             await PlayersApiClient.DeleteAsync(id);
             await LoadPlayersAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private bool verInativos;
+    private IReadOnlyList<PlayerInativoDto> inativos = [];
+
+    private async Task AlternarInativosAsync()
+    {
+        verInativos = !verInativos;
+        if (verInativos) await TentarAsync(CarregarInativosAsync);
+    }
+
+    private async Task CarregarInativosAsync() => inativos = await PlayersApiClient.ListarInativosAsync();
+
+    private async Task InativarAsync(PlayerListItemDto jogador)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", $"Inativar {jogador.Name}? Ele some do site para todo mundo. Dá para reativar depois."))
+            return;
+
+        await TentarAsync(async () =>
+        {
+            await PlayersApiClient.InativarAsync(jogador.PlayerId);
+            await LoadPlayersAsync();
+            if (verInativos) await CarregarInativosAsync();
+        });
+    }
+
+    private Task ReativarAsync(int id) => TentarAsync(async () =>
+    {
+        await PlayersApiClient.ReativarAsync(id);
+        await CarregarInativosAsync();
+        await LoadPlayersAsync();
+    });
+
+    private async Task TentarAsync(Func<Task> acao)
+    {
+        errorMessage = null;
+        try
+        {
+            await acao();
         }
         catch (Exception ex)
         {

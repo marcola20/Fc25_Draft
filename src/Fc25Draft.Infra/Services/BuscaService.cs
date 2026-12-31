@@ -24,6 +24,7 @@ public class BuscaService : IBuscaService
         if (busca.Length < 2) return BuscaResultadoDto.Vazio;
 
         var jogadores = await _db.Players.AsNoTracking()
+            .Where(p => p.InativoEm == null)
             .Select(p => new BuscaJogadorDto(
                 p.PlayerId, p.Name, p.Position.Name, p.Overall,
                 p.CurrentTeam != null ? p.CurrentTeam.TeamName : null))

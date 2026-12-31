@@ -4840,6 +4840,9 @@ namespace Fc25Draft.Infra.Migrations
                     b.Property<DateTime?>("DespedidaAnunciadaEm")
                         .HasColumnType("timestamp without time zone");
 
+                    b.Property<DateTime?>("InativoEm")
+                        .HasColumnType("timestamp without time zone");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(80)

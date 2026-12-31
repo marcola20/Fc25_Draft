@@ -31,7 +31,7 @@ public class AposentadoriaService : IAposentadoriaService
         var aniversariosDepois = await _db.EnvelhecimentosTemporada.AsNoTracking().CountAsync(e => e.Temporada > temporada, ct);
 
         var jogadores = (await _db.Players.AsNoTracking()
-                .Where(p => p.Age != null || p.AposentadoNaTemporada != null)
+                .Where(p => p.InativoEm == null && (p.Age != null || p.AposentadoNaTemporada != null))
                 .Select(p => new
                 {
                     p.PlayerId, p.Name, p.Age, p.Overall, p.PositionId, Posicao = p.Position.Name,

@@ -62,7 +62,7 @@ public class DraftWishlistService : IDraftWishlistService
 
         var players = await _db.Players
             .AsNoTracking()
-            .Where(p => ids.Contains(p.PlayerId))
+            .Where(p => ids.Contains(p.PlayerId) && p.InativoEm == null)
             .Select(p => new { p.PlayerId, p.Name, p.Overall, p.Age, Escolhido = p.TeamRosters.Any() || p.AposentadoNaTemporada != null })
             .ToListAsync(ct);
 
@@ -121,7 +121,7 @@ public class DraftWishlistService : IDraftWishlistService
 
         var rows = await _db.DraftWishlistEntries
             .AsNoTracking()
-            .Where(e => e.Versao == edicao.Numero)
+            .Where(e => e.Versao == edicao.Numero && e.Player.InativoEm == null)
             .Select(e => new
             {
                 e.TeamId,
@@ -159,7 +159,7 @@ public class DraftWishlistService : IDraftWishlistService
 
         var rows = await _db.DraftWishlistEntries
             .AsNoTracking()
-            .Where(e => e.Versao == edicao.Numero)
+            .Where(e => e.Versao == edicao.Numero && e.Player.InativoEm == null)
             .Select(e => new
             {
                 e.PlayerId,
@@ -312,7 +312,7 @@ public class DraftWishlistService : IDraftWishlistService
     {
         var rows = await _db.DraftWishlistEntries
             .AsNoTracking()
-            .Where(e => e.Versao == edicao.Numero && e.TeamId == teamId)
+            .Where(e => e.Versao == edicao.Numero && e.TeamId == teamId && e.Player.InativoEm == null)
             .OrderBy(e => e.Ordem)
             .Select(e => new
             {

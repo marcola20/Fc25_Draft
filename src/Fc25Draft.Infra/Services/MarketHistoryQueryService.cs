@@ -27,7 +27,7 @@ public class MarketHistoryQueryService : IMarketHistoryQueryService
 
         var q =
             from m in _dbContext.MarketTransactions.AsNoTracking()
-            join p in _dbContext.Players.AsNoTracking() on m.PlayerId equals p.PlayerId
+            join p in _dbContext.Players.AsNoTracking().Where(p => p.InativoEm == null) on m.PlayerId equals p.PlayerId
             join pos in _dbContext.Positions.AsNoTracking() on p.PositionId equals pos.PositionId
             join tf0 in _dbContext.Teams.AsNoTracking() on m.TeamId equals tf0.TeamId into gjFrom
             from tf in gjFrom.DefaultIfEmpty()
@@ -135,7 +135,7 @@ public class MarketHistoryQueryService : IMarketHistoryQueryService
 
         var q =
             from m in _dbContext.MarketTransactions.AsNoTracking()
-            join p in _dbContext.Players.AsNoTracking() on m.PlayerId equals p.PlayerId
+            join p in _dbContext.Players.AsNoTracking().Where(p => p.InativoEm == null) on m.PlayerId equals p.PlayerId
             join pos in _dbContext.Positions.AsNoTracking() on p.PositionId equals pos.PositionId
             join tf0 in _dbContext.Teams.AsNoTracking() on m.TeamId equals tf0.TeamId into gjFrom
             from tf in gjFrom.DefaultIfEmpty()

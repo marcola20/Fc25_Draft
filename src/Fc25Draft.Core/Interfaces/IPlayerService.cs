@@ -15,5 +15,9 @@ public interface IPlayerService
     /// <summary>Cria ou atualiza os atributos do PES do jogador.</summary>
     Task SalvarAtributosAsync(int id, PlayerAtributosDto dto);
     Task DeleteAsync(int id);
+    /// <summary>Esconde o jogador do site inteiro, sem apagar o histórico. Só quem está sem clube, academia ou leilão.</summary>
+    Task InativarAsync(int id, CancellationToken ct = default);
+    Task ReativarAsync(int id, CancellationToken ct = default);
+    Task<IReadOnlyList<PlayerInativoDto>> ListarInativosAsync(CancellationToken ct = default);
     Task<PlayerImportResultDto> ImportCsvAsync(Stream csvStream, CancellationToken ct = default);
 }

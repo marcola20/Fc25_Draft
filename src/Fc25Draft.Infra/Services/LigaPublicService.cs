@@ -1846,6 +1846,7 @@ public class LigaPublicService : ILigaPublicService
         var transferencias = await _db.TransferHistories.AsNoTracking()
             .Where(t => t.Type == TransferType.MarketAuction || t.Type == TransferType.TeamSale || t.Type == TransferType.TeamTrade
                         || t.Type == TransferType.Loan || t.Type == TransferType.LoanPurchase)
+            .Where(t => t.Player.InativoEm == null)
             .Select(t => new PlantaoTransferenciaInput(t.PerformedAtUtc, t.Type, t.PlayerId, t.Player.Name, t.FromTeamId, t.ToTeamId, t.Amount))
             .ToListAsync(ct);
 
@@ -1971,7 +1972,7 @@ public class LigaPublicService : ILigaPublicService
             .OrderByDescending(t => t.PerformedAtUtc)
             .Select(t => new
             {
-                t.PerformedAtUtc, t.Type, t.PlayerId, JogadorNome = t.Player.Name,
+                t.PerformedAtUtc, t.Type, t.PlayerId, JogadorNome = t.Player.Name, Inativo = t.Player.InativoEm != null,
                 t.FromTeamId, FromNome = t.FromTeam != null ? t.FromTeam.TeamName : null,
                 ToNome = t.ToTeam != null ? t.ToTeam.TeamName : null,
                 t.Amount
@@ -1997,18 +1998,20 @@ public class LigaPublicService : ILigaPublicService
             .Where(m => !m.Entrada && m.Tipo is TransferType.TeamSale or TransferType.QuickSell or TransferType.ExpansionDraft or TransferType.LoanPurchase)
             .Sum(m => m.Valor ?? 0m);
 
+        // Jogador inativado some da lista, mas o dinheiro dele continua nos totais do clube.
+        var visiveis = movimentacoes.Where((_, i) => !historico[i].Inativo).ToList();
         return new TimeTransferenciasDto(
-            movimentacoes.Count(m => m.Entrada),
-            movimentacoes.Count(m => !m.Entrada),
+            visiveis.Count(m => m.Entrada),
+            visiveis.Count(m => !m.Entrada),
             gasto,
             recebido,
-            movimentacoes);
+            visiveis);
     }
 
     public async Task<JogadorCarreiraDto?> GetCarreiraJogadorAsync(int jogadorId, CancellationToken ct)
     {
         var jogador = await _db.Players.AsNoTracking()
-            .Where(p => p.PlayerId == jogadorId)
+            .Where(p => p.PlayerId == jogadorId && p.InativoEm == null)
             .Select(p => new
             {
                 p.PlayerId, p.Name, p.PositionId, PositionName = p.Position.Name, p.Overall, p.Age,

@@ -19,6 +19,9 @@ public record PlayerListItemDto(
     string? TeamName,
     string? Pais = null);
 
+/// <summary>Jogador inativado pelo admin (só aparece para ele).</summary>
+public record PlayerInativoDto(int PlayerId, string Name, string PositionName, int Overall, int? Age, DateTime InativoEm);
+
 public record PlayerDetailsDto(
     int PlayerId,
     string Name,

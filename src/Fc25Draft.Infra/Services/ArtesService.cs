@@ -167,7 +167,7 @@ public class ArtesService : IArtesService
         // Contratações: depois de ligado, as que passam do valor ou do over mínimo.
         var desde = cfg.TransferenciasDesdeUtc ?? AgoraUtc;
         var transferencias = await _db.TransferHistories.AsNoTracking()
-            .Where(t => t.PerformedAtUtc >= desde && TiposDeContratacao.Contains(t.Type) && t.ToTeamId != null)
+            .Where(t => t.PerformedAtUtc >= desde && TiposDeContratacao.Contains(t.Type) && t.ToTeamId != null && t.Player.InativoEm == null)
             .Select(t => new
             {
                 t.TransferId,

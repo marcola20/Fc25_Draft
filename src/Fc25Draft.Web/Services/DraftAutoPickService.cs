@@ -390,7 +390,7 @@ public class DraftAutoPickService
 
         var itens = await _db.DraftAutoPickItens
             .AsNoTracking()
-            .Where(i => i.DraftId == draft.DraftId && i.TeamId == teamId)
+            .Where(i => i.DraftId == draft.DraftId && i.TeamId == teamId && i.Player.InativoEm == null)
             .Select(i => new ItemFlat(i.PositionId, i.Ordem, i.PlayerId, i.Player.Name, i.Player.PositionId,
                 i.Player.Position.Name, i.Player.Overall, i.Player.Age))
             .ToListAsync(ct);
@@ -424,7 +424,7 @@ public class DraftAutoPickService
 
         var itens = await _db.DraftAutoPickPreviaItens
             .AsNoTracking()
-            .Where(i => i.TeamId == teamId)
+            .Where(i => i.TeamId == teamId && i.Player.InativoEm == null)
             .Select(i => new ItemFlat(i.PositionId, i.Ordem, i.PlayerId, i.Player.Name, i.Player.PositionId,
                 i.Player.Position.Name, i.Player.Overall, i.Player.Age))
             .ToListAsync(ct);

@@ -413,7 +413,8 @@ public class TransferOfferService : ITransferOfferService
     {
         var offers = await QueryOffers()
             .Where(o => (o.FromTeamId == teamId || o.ToTeamId == teamId)
-                && (o.Status == OfferStatus.Accepted || o.Status == OfferStatus.Rejected || o.Status == OfferStatus.Countered || o.Status == OfferStatus.Cancelled))
+                && (o.Status == OfferStatus.Accepted || o.Status == OfferStatus.Rejected || o.Status == OfferStatus.Countered || o.Status == OfferStatus.Cancelled)
+                && !o.Players.Any(p => p.Player.InativoEm != null))
             .OrderByDescending(o => o.UpdatedAtUtc)
             .ToListAsync(ct);
 

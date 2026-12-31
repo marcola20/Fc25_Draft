@@ -153,6 +153,26 @@ public class PlayersApiClient
         await EnsureSuccessAsync(response);
     }
 
+    public async Task<IReadOnlyList<PlayerInativoDto>> ListarInativosAsync(CancellationToken ct = default)
+    {
+        var client = await _clientFactory.CreateAsync(includeAdminToken: true);
+        var response = await client.GetAsync("api/admin/players/inativos", ct);
+        await EnsureSuccessAsync(response);
+        return await response.Content.ReadFromJsonAsync<List<PlayerInativoDto>>(cancellationToken: ct) ?? [];
+    }
+
+    public async Task InativarAsync(int id, CancellationToken ct = default)
+    {
+        var client = await _clientFactory.CreateAsync(includeAdminToken: true);
+        await EnsureSuccessAsync(await client.PostAsync($"api/admin/players/{id}/inativar", null, ct));
+    }
+
+    public async Task ReativarAsync(int id, CancellationToken ct = default)
+    {
+        var client = await _clientFactory.CreateAsync(includeAdminToken: true);
+        await EnsureSuccessAsync(await client.PostAsync($"api/admin/players/{id}/reativar", null, ct));
+    }
+
     public async Task<PlayerImportResultDto> ImportAsync(IBrowserFile file, CancellationToken ct = default)
     {
         var client = await _clientFactory.CreateAsync(includeAdminToken: true);

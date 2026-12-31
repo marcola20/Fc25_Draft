@@ -40,7 +40,7 @@ public class TransfersQueryService : ITransfersQueryService
         var size = Math.Min(filter.PageSize, 100);
         var query = _dbContext.TransferHistories
             .AsNoTracking()
-            .AsQueryable();
+            .Where(h => h.Player.InativoEm == null);
 
         if (filter.TeamId.HasValue)
         {
@@ -126,7 +126,7 @@ public class TransfersQueryService : ITransfersQueryService
 
         return await _dbContext.TransferHistories
             .AsNoTracking()
-            .Where(h => h.TransferId == transferId)
+            .Where(h => h.TransferId == transferId && h.Player.InativoEm == null)
             .Select(h => new TransferDetailsDto
             {
                 TransferId = h.TransferId,

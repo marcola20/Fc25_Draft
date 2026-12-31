@@ -86,7 +86,7 @@ public class PreviaDosLinks
     {
         await using var db = await _bancos.CreateDbContextAsync(ct);
         var jogador = await db.Players.AsNoTracking()
-            .Where(p => p.PlayerId == jogadorId)
+            .Where(p => p.PlayerId == jogadorId && p.InativoEm == null)
             .Select(p => new
             {
                 p.Name,

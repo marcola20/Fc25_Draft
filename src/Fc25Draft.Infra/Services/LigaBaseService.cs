@@ -130,7 +130,7 @@ public sealed class LigaBaseService : ILigaBaseService
         var pedidos = request.Times.SelectMany(t => t.Jogadores).Select(j => j.PlayerId).ToList();
         var jogadores = await _db.Players.AsNoTracking()
             .Where(p => pedidos.Contains(p.PlayerId))
-            .Select(p => new { p.PlayerId, p.Name, p.AposentadoEm, Clube = p.TeamRosters.Select(r => r.Team.TeamName).FirstOrDefault() })
+            .Select(p => new { p.PlayerId, p.Name, p.AposentadoEm, p.InativoEm, Clube = p.TeamRosters.Select(r => r.Team.TeamName).FirstOrDefault() })
             .ToDictionaryAsync(p => p.PlayerId, ct);
         await _db.LigaBaseJogadores.Where(x => x.LigaId == liga.LigaId).ExecuteDeleteAsync(ct);
         var total = 0;
@@ -141,6 +141,11 @@ public sealed class LigaBaseService : ILigaBaseService
                 if (!jogadores.TryGetValue(j.PlayerId, out var p))
                 {
                     avisos.Add($"{times[i].TeamName}: jogador {j.PlayerId} não existe no site — ficou de fora.");
+                    continue;
+                }
+                if (p.InativoEm is not null)
+                {
+                    avisos.Add($"{p.Name} ({times[i].TeamName}) está inativo no site — ficou de fora.");
                     continue;
                 }
                 if (p.AposentadoEm is not null)
@@ -265,7 +270,7 @@ public sealed class LigaBaseService : ILigaBaseService
             .Select(t => new { t.TimeId, t.Time.TeamName, t.Formacao })
             .ToListAsync(ct);
         var jogadores = await _db.LigaBaseJogadores.AsNoTracking()
-            .Where(j => j.LigaId == ligaId)
+            .Where(j => j.LigaId == ligaId && j.Jogador.InativoEm == null)
             .Select(j => new
             {
                 j.TimeId,

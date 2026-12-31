@@ -35,7 +35,7 @@ public class TermometroMercadoService : ITermometroMercadoService
 
         // Itens que chegaram ao mercado (rascunhos e cancelados não contam).
         var itensQuery = _db.MarketItems.AsNoTracking()
-            .Where(i => i.Status != MarketItemStatus.Draft && i.Status != MarketItemStatus.Canceled);
+            .Where(i => i.Status != MarketItemStatus.Draft && i.Status != MarketItemStatus.Canceled && i.Player.InativoEm == null);
         if (cicloIds is not null)
             itensQuery = itensQuery.Where(i => cicloIds.Contains(i.CycleId));
 
@@ -54,7 +54,7 @@ public class TermometroMercadoService : ITermometroMercadoService
         // Leilões pelo ciclo; vendas entre times e vendas rápidas pela data da janela.
         var tipos = new List<TransferType> { TransferType.MarketAuction, TransferType.TeamSale, TransferType.QuickSell };
         var transfQuery = _db.TransferHistories.AsNoTracking()
-            .Where(t => tipos.Contains(t.Type) && t.Amount != null);
+            .Where(t => tipos.Contains(t.Type) && t.Amount != null && t.Player.InativoEm == null);
         if (escolhida is not null)
         {
             var (inicio, fim) = (escolhida.Dto.Inicio, escolhida.Dto.Fim);
@@ -78,7 +78,7 @@ public class TermometroMercadoService : ITermometroMercadoService
         var nomes = await _db.Teams.AsNoTracking().ToDictionaryAsync(t => t.TeamId, t => t.TeamName, ct);
 
         // Mesmo recorte do termômetro: leilão pelo ciclo da janela, o resto pela data.
-        var query = _db.TransferHistories.AsNoTracking().Where(t => t.Type != TransferType.None);
+        var query = _db.TransferHistories.AsNoTracking().Where(t => t.Type != TransferType.None && t.Player.InativoEm == null);
         if (janela is int numero)
         {
             var escolhida = (await MontarJanelasAsync(ct)).FirstOrDefault(j => j.Dto.Numero == numero);

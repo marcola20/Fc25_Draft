@@ -76,7 +76,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             {
                 var player = await db.Players
                     .AsNoTracking()
-                    .Where(p => p.PlayerId == id)
+                    .Where(p => p.PlayerId == id && p.InativoEm == null)
                     .Select(p => new PlayerDetailsDto(
                         p.PlayerId,
                         p.Name,
@@ -254,6 +254,16 @@ namespace Fc25Draft.Web.Extensions.Endpoints
                 }
             });
 
+            // Inativo: some do site (busca, página, mercado, draft), mas o histórico fica no banco.
+            adminPlayersApi.MapGet("/inativos", async (IPlayerService playerService, CancellationToken ct) =>
+                Results.Ok(await playerService.ListarInativosAsync(ct)));
+
+            adminPlayersApi.MapPost("/{id:int}/inativar", (IPlayerService playerService, int id, CancellationToken ct) =>
+                MudarAtividadeAsync(() => playerService.InativarAsync(id, ct)));
+
+            adminPlayersApi.MapPost("/{id:int}/reativar", (IPlayerService playerService, int id, CancellationToken ct) =>
+                MudarAtividadeAsync(() => playerService.ReativarAsync(id, ct)));
+
             adminPlayersApi.MapGet("/pes", (IBasePesService basePes, string? q) =>
                 Results.Ok(basePes.Buscar(q ?? string.Empty)));
 
@@ -282,6 +292,23 @@ namespace Fc25Draft.Web.Extensions.Endpoints
         }
 
         #region Helper
+        private static async Task<IResult> MudarAtividadeAsync(Func<Task> mudar)
+        {
+            try
+            {
+                await mudar();
+                return Results.NoContent();
+            }
+            catch (KeyNotFoundException)
+            {
+                return Results.NotFound();
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new { message = ex.Message });
+            }
+        }
+
         private static IQueryable<Player> BuildFilteredQuery(
             DraftDbContext db,
             string? q,
@@ -292,7 +319,7 @@ namespace Fc25Draft.Web.Extensions.Endpoints
             int? ageMin = null,
             int? ageMax = null)
         {
-            var query = db.Players.AsNoTracking().AsQueryable();
+            var query = db.Players.AsNoTracking().Where(p => p.InativoEm == null);
 
             if (!string.IsNullOrWhiteSpace(q))
             {

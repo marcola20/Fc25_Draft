@@ -359,7 +359,7 @@ public class AcademiaService : IAcademiaService
                 .Select(j => j.PlayerId).ToListAsync(ct)
             : new List<int>();
 
-        var q = _db.Players.AsNoTracking().Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any());
+        var q = _db.Players.AsNoTracking().Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.InativoEm == null);
         if (!string.IsNullOrWhiteSpace(busca))
         {
             var termo = $"%{busca.Trim()}%";
@@ -400,7 +400,7 @@ public class AcademiaService : IAcademiaService
 
             var ids = playerIds.Distinct().ToList();
             var jogadores = await _db.Players.Where(p => ids.Contains(p.PlayerId))
-                .Select(p => new { p.PlayerId, p.Name, p.Age, p.Overall, p.CurrentTeamId, ComClube = p.TeamRosters.Any() })
+                .Select(p => new { p.PlayerId, p.Name, p.Age, p.Overall, p.CurrentTeamId, ComClube = p.TeamRosters.Any(), Inativo = p.InativoEm != null })
                 .ToListAsync(ct);
             // Potencial dinâmico: calculado na 1ª entrada em academia (complemento não tem).
             var comPotencial = (await _db.AcademiaPotenciais.Where(x => ids.Contains(x.PlayerId)).Select(x => x.PlayerId).ToListAsync(ct))
@@ -413,6 +413,8 @@ public class AcademiaService : IAcademiaService
             var lotados = 0;
             foreach (var j in jogadores)
             {
+                if (j.Inativo)
+                    throw new InvalidOperationException($"{j.Name} está inativo.");
                 if (j.CurrentTeamId is not null || j.ComClube)
                     throw new InvalidOperationException($"{j.Name} tem clube: só jogador sem clube vai para a academia.");
                 if (j.Age is not int idade)

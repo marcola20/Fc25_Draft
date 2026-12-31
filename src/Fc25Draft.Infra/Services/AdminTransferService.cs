@@ -593,6 +593,9 @@ public partial class AdminTransferService
 
             var fromTeamId = player.CurrentTeamId;
 
+            if (player.InativoEm is not null)
+                throw new InvalidOperationException($"{player.Name} está inativo: reative-o em Jogadores antes de movê-lo.");
+
             await EnsureNotOnLoanAsync(new[] { player.PlayerId }, ctoken).ConfigureAwait(false);
 
             var toTeamExists = await _dbContext.Teams.AnyAsync(t => t.TeamId == toTeamId, ctoken).ConfigureAwait(false);

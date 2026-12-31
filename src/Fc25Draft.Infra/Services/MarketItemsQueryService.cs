@@ -32,7 +32,7 @@ public class MarketItemsQueryService : IMarketItemsQueryService
         var itemsQuery = _dbContext.MarketItems
             .AsNoTracking()
             .Where(i => cycleIds.Length == 0 || cycleIds.Contains(i.CycleId))
-            .Where(i => i.Cycle.Status != MarketCycleStatus.Draft)
+            .Where(i => i.Cycle.Status != MarketCycleStatus.Draft && i.Player.InativoEm == null)
             .Include(i => i.Player)
                 .ThenInclude(p => p.Position)
             .Include(i => i.CurrentLeaderTeam)

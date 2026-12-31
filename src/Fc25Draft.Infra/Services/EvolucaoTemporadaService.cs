@@ -68,7 +68,7 @@ public class EvolucaoTemporadaService : IEvolucaoTemporadaService
 
         var jogadores = await _db.Players.AsNoTracking()
             // Quem anunciou que esta é a última temporada se aposenta na virada: não evolui mais.
-            .Where(p => p.Age != null && p.AposentadoNaTemporada == null && (p.UltimaTemporada == null || p.UltimaTemporada > temporada))
+            .Where(p => p.Age != null && p.InativoEm == null && p.AposentadoNaTemporada == null && (p.UltimaTemporada == null || p.UltimaTemporada > temporada))
             .Select(p => new
             {
                 p.PlayerId, p.Name, Idade = p.Age!.Value - aniversariosDepois, p.Overall, p.PositionId, Posicao = p.Position.Name,

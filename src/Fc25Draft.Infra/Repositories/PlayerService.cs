@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Fc25Draft.Core.DTOs;
 using Fc25Draft.Core.Entities;
+using Fc25Draft.Core.Enums;
 using Fc25Draft.Core.Interfaces;
 using Fc25Draft.Core.Utilities;
 using Fc25Draft.Infra.Data;
@@ -29,7 +30,7 @@ public class PlayerService : IPlayerService
         ArgumentOutOfRangeException.ThrowIfLessThan(page, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(pageSize, 1);
 
-        var query = _db.Players.Include(p => p.Position).AsQueryable();
+        var query = _db.Players.Include(p => p.Position).Where(p => p.InativoEm == null);
 
         if (!string.IsNullOrWhiteSpace(q))
         {
@@ -148,6 +149,45 @@ public class PlayerService : IPlayerService
                 $"Não foi possível excluir \"{entity.Name}\" porque ele está vinculado a outros registros.", ex);
         }
     }
+
+    public async Task InativarAsync(int id, CancellationToken ct = default)
+    {
+        var jogador = await _db.Players.FirstOrDefaultAsync(p => p.PlayerId == id, ct)
+                      ?? throw new KeyNotFoundException("Jogador não encontrado.");
+        if (jogador.InativoEm is not null) return;
+
+        if (jogador.CurrentTeamId is not null || await _db.TeamRosters.AnyAsync(r => r.PlayerId == id, ct))
+            throw new InvalidOperationException($"{jogador.Name} está no elenco de um time: tire-o de lá antes de inativar.");
+        if (await _db.MarketItems.AnyAsync(m => m.PlayerId == id
+                && (m.Status == MarketItemStatus.Active || m.Status == MarketItemStatus.Draft), ct))
+            throw new InvalidOperationException($"{jogador.Name} está no leilão do mercado: tire-o de lá ou espere acabar.");
+        if (await _db.AcademiaVinculos.AnyAsync(v => v.PlayerId == id && v.SaidaEm == null, ct))
+            throw new InvalidOperationException($"{jogador.Name} está numa academia: tire-o de lá (Admin → Academias) antes de inativar.");
+        if (await _db.LigaBaseJogadores.AnyAsync(j => j.PlayerId == id && j.Liga.Status != LigaStatus.Encerrada, ct))
+            throw new InvalidOperationException($"{jogador.Name} está inscrito numa liga de base em andamento: espere ela acabar.");
+
+        // Sem clube, qualquer escalação em que ainda apareça é sobra do time antigo.
+        foreach (var vaga in await _db.TeamLineupSlots.Where(s => s.PlayerId == id).ToListAsync(ct))
+            vaga.PlayerId = null;
+
+        jogador.InativoEm = DateTime.UtcNow;
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task ReativarAsync(int id, CancellationToken ct = default)
+    {
+        var jogador = await _db.Players.FirstOrDefaultAsync(p => p.PlayerId == id, ct)
+                      ?? throw new KeyNotFoundException("Jogador não encontrado.");
+        jogador.InativoEm = null;
+        await _db.SaveChangesAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<PlayerInativoDto>> ListarInativosAsync(CancellationToken ct = default) =>
+        await _db.Players.AsNoTracking()
+            .Where(p => p.InativoEm != null)
+            .OrderBy(p => p.Name)
+            .Select(p => new PlayerInativoDto(p.PlayerId, p.Name, p.Position.Name, p.Overall, p.Age, p.InativoEm!.Value))
+            .ToListAsync(ct);
 
     private async Task<List<string>> GetDeleteBlockersAsync(int id)
     {

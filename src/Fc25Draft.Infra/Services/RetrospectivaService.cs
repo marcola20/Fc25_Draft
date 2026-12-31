@@ -177,7 +177,7 @@ public class RetrospectivaService : IRetrospectivaService
                         && t.PerformedAtUtc >= inicio && t.PerformedAtUtc < fim)
             .Select(t => new
             {
-                t.Type, t.PlayerId, Nome = t.Player.Name, t.FromTeamId, t.ToTeamId, t.Amount,
+                t.Type, t.PlayerId, Nome = t.Player.Name, Inativo = t.Player.InativoEm != null, t.FromTeamId, t.ToTeamId, t.Amount,
                 De = t.FromTeam != null ? t.FromTeam.TeamName : null,
                 Para = t.ToTeam != null ? t.ToTeam.TeamName : null
             })
@@ -185,11 +185,11 @@ public class RetrospectivaService : IRetrospectivaService
         var chegadas = movimentos.Where(m => m.ToTeamId == timeId).ToList();
         var saidas = movimentos.Where(m => m.FromTeamId == timeId).ToList();
 
-        var maiorContratacao = chegadas.Where(m => m.Amount > 0).OrderByDescending(m => m.Amount)
+        var maiorContratacao = chegadas.Where(m => m.Amount > 0 && !m.Inativo).OrderByDescending(m => m.Amount)
             .Select(m => new RetrospectivaTransferenciaDto(m.PlayerId, m.Nome, m.Amount!.Value,
                 m.De ?? (m.Type == TransferType.MarketAuction ? "leilão" : null)))
             .FirstOrDefault();
-        var maiorVenda = saidas.Where(m => m.Amount > 0).OrderByDescending(m => m.Amount)
+        var maiorVenda = saidas.Where(m => m.Amount > 0 && !m.Inativo).OrderByDescending(m => m.Amount)
             .Select(m => new RetrospectivaTransferenciaDto(m.PlayerId, m.Nome, m.Amount!.Value,
                 m.Para ?? (m.Type == TransferType.QuickSell ? "venda rápida" : null)))
             .FirstOrDefault();

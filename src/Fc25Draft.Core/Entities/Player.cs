@@ -34,6 +34,12 @@ public class Player
     /// </summary>
     public short? NumeroAoSeAposentar { get; set; }
 
+    /// <summary>
+    /// Inativado pelo admin: some das buscas, da página do jogador, do mercado, do draft, das academias e das
+    /// listas de transferências. Só o admin de jogadores vê (e pode reativar). Nulo = ativo.
+    /// </summary>
+    public DateTime? InativoEm { get; set; }
+
     public Position Position { get; set; } = null!;
     public PlayerAtributos? Atributos { get; set; }
     public ICollection<DraftPick> DraftPicks { get; set; } = new List<DraftPick>();

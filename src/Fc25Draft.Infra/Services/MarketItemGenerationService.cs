@@ -351,11 +351,11 @@ public class MarketItemGenerationService : IMarketItemGenerationService
         var jogador = await _dbContext.Players
             .AsNoTracking()
             .Where(p => p.PlayerId == playerId)
-            .Select(p => new { p.Name, Aposentado = p.AposentadoNaTemporada != null, NoElenco = p.TeamRosters.Any() })
+            .Select(p => new { p.Name, Aposentado = p.AposentadoNaTemporada != null, Inativo = p.InativoEm != null, NoElenco = p.TeamRosters.Any() })
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
 
-        if (jogador is null)
+        if (jogador is null || jogador.Inativo)
             return "Jogador selecionado manualmente não encontrado.";
         if (jogador.Aposentado)
             return $"{jogador.Name} está aposentado.";
@@ -386,7 +386,7 @@ public class MarketItemGenerationService : IMarketItemGenerationService
 
         var query = _dbContext.Players
             .AsNoTracking()
-            .Where(player => !player.TeamRosters.Any() && player.AposentadoNaTemporada == null)
+            .Where(player => !player.TeamRosters.Any() && player.AposentadoNaTemporada == null && player.InativoEm == null)
             .Where(player => reservadoAte == null || player.Age == null || player.Age > reservadoAte)
             .Select(player => new
             {

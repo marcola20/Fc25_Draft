@@ -228,7 +228,7 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
 
             // Quem pode: sem clube, 15–23, que nunca saiu de academia para um clube.
             var elegiveis = await _db.Players.AsNoTracking()
-                .Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any()
+                .Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.InativoEm == null
                             && p.Age >= AcademiasRegras.IdadeMinima && p.Age <= AcademiasRegras.IdadeMaxima
                             && !_db.AcademiaEgressos.Any(e => e.PlayerId == p.PlayerId))
                 .Select(p => new { p.PlayerId, p.Overall, p.Age })
@@ -386,11 +386,13 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
             var noSorteio = d.Atletas.Where(a => a.OrdemSorteio is not null).ToList();
             var ids = noSorteio.Select(a => a.PlayerId).ToList();
             var jogadores = await _db.Players.Where(p => ids.Contains(p.PlayerId))
-                .Select(p => new { p.PlayerId, p.Name, p.Age, p.Overall, p.CurrentTeamId, ComClube = p.TeamRosters.Any() })
+                .Select(p => new { p.PlayerId, p.Name, p.Age, p.Overall, p.CurrentTeamId, ComClube = p.TeamRosters.Any(), Inativo = p.InativoEm != null })
                 .ToDictionaryAsync(p => p.PlayerId, ct);
             foreach (var a in noSorteio.Where(a => a.AcademiaId is not null))
             {
                 var j = jogadores[a.PlayerId];
+                if (j.Inativo)
+                    throw new InvalidOperationException($"{j.Name} foi inativado depois do sorteio: desfaça e sorteie de novo.");
                 if (j.CurrentTeamId is not null || j.ComClube)
                     throw new InvalidOperationException($"{j.Name} assinou com um clube depois do sorteio: desfaça e sorteie de novo.");
                 if (j.Age is not (>= AcademiasRegras.IdadeMinima and <= AcademiasRegras.IdadeMaxima))
@@ -461,7 +463,7 @@ public class AcademiaDistribuicaoService : IAcademiaDistribuicaoService
             }).ToList();
 
             var candidatos = (await _db.Players.AsNoTracking()
-                    .Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.AposentadoNaTemporada == null
+                    .Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.InativoEm == null && p.AposentadoNaTemporada == null
                                 && p.Age >= AcademiasRegras.IdadeMinimaComplemento && p.Age <= AcademiasRegras.IdadeMaximaComplemento
                                 && !_db.AcademiaVinculos.Any(v => v.PlayerId == p.PlayerId && v.SaidaEm == null))
                     .Select(p => new { p.PlayerId, p.PositionId, p.Age })

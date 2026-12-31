@@ -214,7 +214,7 @@ public class DraftStateService
 
     // Atleta protegido pela academia (19/12/2026) fica fora do draft até ele acabar.
     private IQueryable<Player> Livres() =>
-        _db.Players.AsNoTracking().Where(p => !p.TeamRosters.Any() && p.AposentadoNaTemporada == null
+        _db.Players.AsNoTracking().Where(p => !p.TeamRosters.Any() && p.AposentadoNaTemporada == null && p.InativoEm == null
                                               && !Fc25Draft.Infra.Services.AcademiaNegocios.ProtegidosNoDraft(_db).Contains(p.PlayerId));
 
     /// <summary>Livres com até a idade do próximo draft (o draft é de jovens; a idade vem das configurações).</summary>
@@ -429,7 +429,7 @@ public class DraftStateService
 
             var player = await _db.Players
                 .Include(p => p.Position)
-                .FirstOrDefaultAsync(p => p.PlayerId == playerId, ct)
+                .FirstOrDefaultAsync(p => p.PlayerId == playerId && p.InativoEm == null, ct)
                 ?? throw new InvalidOperationException("Jogador não encontrado.");
 
             if (roundLimits.OverallMin is int overallMin && player.Overall < overallMin)

@@ -104,7 +104,7 @@ public class MarketItemPublicationService : IMarketItemPublicationService
 
         var player = await _dbContext.Players
             .Include(p => p.Position)
-            .FirstOrDefaultAsync(p => p.PlayerId == request.PlayerId, ct)
+            .FirstOrDefaultAsync(p => p.PlayerId == request.PlayerId && p.InativoEm == null, ct)
             .ConfigureAwait(false);
 
         if (player is null)

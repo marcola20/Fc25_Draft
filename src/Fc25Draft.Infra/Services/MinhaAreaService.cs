@@ -163,7 +163,7 @@ public class MinhaAreaService : IMinhaAreaService
         if (removidos > 0)
             return false;
 
-        if (!await _db.Players.AnyAsync(p => p.PlayerId == playerId, ct))
+        if (!await _db.Players.AnyAsync(p => p.PlayerId == playerId && p.InativoEm == null, ct))
             throw new InvalidOperationException("Jogador não encontrado.");
 
         _db.TeamObservacoes.Add(new TeamObservacao { TeamId = teamId, PlayerId = playerId, CriadoEm = DateTime.UtcNow });
@@ -282,7 +282,7 @@ public class MinhaAreaService : IMinhaAreaService
     private async Task<IReadOnlyList<MinhaAreaObservadoDto>> ObservadosAsync(Guid teamId, Func<Guid?, string?> nome, CancellationToken ct)
     {
         var observados = await _db.TeamObservacoes.AsNoTracking()
-            .Where(o => o.TeamId == teamId)
+            .Where(o => o.TeamId == teamId && o.Player.InativoEm == null)
             .OrderBy(o => o.CriadoEm)
             .Select(o => new
             {

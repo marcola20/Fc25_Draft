@@ -232,7 +232,7 @@ public class AcademiaGestaoService : IAcademiaGestaoService
 
     /// <summary>Sem clube, 15–23 anos, fora das academias, nunca saiu de academia para clube e sem indicação pendente.</summary>
     private IQueryable<Player> Indicaveis() =>
-        _db.Players.Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any()
+        _db.Players.Where(p => p.CurrentTeamId == null && !p.TeamRosters.Any() && p.InativoEm == null
                                && p.Age >= AcademiasRegras.IdadeMinima && p.Age <= AcademiasRegras.IdadeMaxima
                                && !_db.AcademiaVinculos.Any(v => v.PlayerId == p.PlayerId && v.SaidaEm == null)
                                && !_db.AcademiaEgressos.Any(e => e.PlayerId == p.PlayerId)
